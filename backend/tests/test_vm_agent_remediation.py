@@ -200,11 +200,22 @@ def test_admin_queues_and_it_is_audited(client, db):
     assert entry.details["action_id"] == body["id"]
 
 
-def test_operator_reads_actions_viewer_does_not(client):
-    _enable(client)
-    _queue(client)
-    assert len(client.get(f"{API}/{AGENT_MINE}/actions", headers=_h("oper")).json()) == 1
-    assert client.get(f"{API}/{AGENT_MINE}/actions", headers=_h("viewer")).status_code == 403
+ADMIN_ONLY = [
+    ("get", "/"), ("get", "/1"), ("get", "/1/scans"), ("get", "/1/actions"),
+    ("put", "/1/remediation"), ("post", "/1/actions"), ("post", "/1/actions/1/cancel"),
+    ("delete", "/1"), ("get", "/1/install-command"),
+    ("post", "/enrollments"), ("get", "/enrollments"), ("delete", "/enrollments/1"),
+    ("get", "/settings/linux-agent"), ("put", "/settings/linux-agent"),
+]
+
+
+@pytest.mark.parametrize("method,path", ADMIN_ONLY)
+@pytest.mark.parametrize("user", ["oper", "viewer"])
+def test_every_agent_management_route_is_admin_only(client, method, path, user):
+    # Agent 1 is on a host the operator and viewer may reach: refused by role, not scope.
+    kw = {"json": {}} if method in ("post", "put") else {}
+    r = getattr(client, method)(API + path, headers=_h(user), **kw)
+    assert r.status_code == 403 and r.json()["detail"] == "Admin privileges required", (path, r.text)
 
 
 def test_queue_is_capped_per_agent(client):
@@ -387,23 +398,33 @@ def test_deleting_agent_removes_its_actions(client, db):
 
 # ── per-host scoping ────────────────────────────────────────────────────────
 
-def test_agent_list_is_scoped(client):
-    assert [a["id"] for a in client.get(f"{API}/", headers=_h("oper")).json()] == [AGENT_MINE]
+# The routes are admin-only (admins reach every host). The scoping helpers
+# stay in place so access can be widened later without exposing other hosts;
+# they are exercised directly here.
+
+def _user(db, uid):
+    return db.query(User).filter(User.id == uid).one()
+
+
+def test_admin_sees_every_agent(client):
     assert {a["id"] for a in client.get(f"{API}/", headers=ADMIN).json()} == {AGENT_MINE, AGENT_OTHER, AGENT_LOOSE}
-    assert client.get(f"{API}/", headers=_h("viewer")).status_code == 403
+    for agent_id in (AGENT_MINE, AGENT_OTHER, AGENT_LOOSE):
+        for path in ("", "/scans", "/actions"):
+            assert client.get(f"{API}/{agent_id}{path}", headers=ADMIN).status_code == 200
 
 
-@pytest.mark.parametrize("path", ["", "/scans", "/actions"])
+def test_list_helper_is_scoped_for_non_admins(db):
+    assert [a.id for a in vm_agent.list_agents(db=db, current_user=_user(db, 2))] == [AGENT_MINE]
+
+
 @pytest.mark.parametrize("agent_id", [AGENT_OTHER, AGENT_LOOSE])
-def test_agent_reads_refuse_other_hosts(client, path, agent_id):
-    r = client.get(f"{API}/{agent_id}{path}", headers=_h("oper"))
-    assert r.status_code == 403 and r.json()["detail"] == DENIED, (path, r.text)
-    assert client.get(f"{API}/{agent_id}{path}", headers=ADMIN).status_code == 200
-
-
-@pytest.mark.parametrize("path", ["", "/scans", "/actions"])
-def test_agent_reads_allow_own_host(client, path):
-    assert client.get(f"{API}/{AGENT_MINE}{path}", headers=_h("oper")).status_code == 200
+def test_agent_lookup_refuses_other_hosts_for_non_admins(db, agent_id):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as exc:
+        vm_agent._agent_for_user(agent_id, _user(db, 2), db)
+    assert exc.value.status_code == 403 and exc.value.detail == DENIED
+    assert vm_agent._agent_for_user(AGENT_MINE, _user(db, 2), db).id == AGENT_MINE
+    assert vm_agent._agent_for_user(agent_id, _user(db, 1), db).id == agent_id
 
 
 def test_new_routes_have_expected_roles():
@@ -413,9 +434,10 @@ def test_new_routes_have_expected_roles():
         ("PUT", "/vm-agent/{agent_id}/remediation"): "admin",
         ("POST", "/vm-agent/{agent_id}/actions"): "admin",
         ("POST", "/vm-agent/{agent_id}/actions/{action_id}/cancel"): "admin",
-        ("GET", "/vm-agent/{agent_id}/actions"): "operator",
-        ("GET", "/vm-agent/{agent_id}/scans"): "operator",
-        ("GET", "/vm-agent/"): "operator",
+        ("GET", "/vm-agent/{agent_id}/actions"): "admin",
+        ("GET", "/vm-agent/{agent_id}/scans"): "admin",
+        ("GET", "/vm-agent/{agent_id}"): "admin",
+        ("GET", "/vm-agent/"): "admin",
         # agent-token routes: no user login at all
         ("GET", "/vm-agent/actions/pending"): "none",
         ("POST", "/vm-agent/actions/result"): "none",

@@ -214,8 +214,8 @@ Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
   no way to run other commands. Each action is audit-logged, runs once and
   expires after 24 hours if not picked up. The agent fetches it over HTTPS on a
   5-minute check (nothing listens on the VM) and reports the exit status and the
-  end of the output, shown in the UI and the audit log. Operators can see agents,
-  findings and results for VMs on hosts they have access to; only admins can act.
+  end of the output, shown in the UI and the audit log. The agent pages and
+  routes are admin-only.
 - **Alerts** — rule-based alerting with an event history.
 - **Notifications** — in-app notification centre and webhook dispatch.
 - **Bulk operations** — act on many guests at once.

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.api.auth import ensure_host_access, get_current_user, require_admin, require_operator, scope_to_hosts
+from app.api.auth import ensure_host_access, get_current_user, require_admin, scope_to_hosts
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.database import (
@@ -1173,9 +1173,9 @@ def get_install_script(token: Optional[str] = None, db: Session = Depends(get_db
 @router.get("/", response_model=List[AgentResponse])
 def list_agents(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_operator),
+    current_user: User = Depends(require_admin),
 ):
-    """List registered agents on the Proxmox hosts the caller may reach."""
+    """List registered agents (admin only; scoped by host if access is ever widened)."""
     q = db.query(VmAgent).outerjoin(VirtualMachine, VmAgent.vm_id == VirtualMachine.id)
     agents = scope_to_hosts(q, VirtualMachine.proxmox_host_id, current_user, db).all()
     return [_agent_out(a) for a in agents]
@@ -1219,7 +1219,7 @@ def update_linux_agent_settings(
 def get_agent(
     agent_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_operator),
+    current_user: User = Depends(require_admin),
 ):
     """Get agent status for a specific agent."""
     return _agent_out(_agent_for_user(agent_id, current_user, db))
@@ -1230,7 +1230,7 @@ def get_agent_scans(
     agent_id: int,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_operator),
+    current_user: User = Depends(require_admin),
 ):
     """Get scan results for a specific agent."""
     _agent_for_user(agent_id, current_user, db)
@@ -1361,7 +1361,7 @@ def list_actions(
     agent_id: int,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_operator),
+    current_user: User = Depends(require_admin),
 ):
     """Remediation actions and their results for one agent."""
     agent = _agent_for_user(agent_id, current_user, db)

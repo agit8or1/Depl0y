@@ -246,6 +246,7 @@ def init_db():
                     notify_in_app BOOLEAN NOT NULL DEFAULT 1,
                     notify_webhook BOOLEAN NOT NULL DEFAULT 0,
                     notify_slack BOOLEAN NOT NULL DEFAULT 0,
+                    notify_pagerduty BOOLEAN NOT NULL DEFAULT 0,
                     cooldown_minutes INTEGER NOT NULL DEFAULT 60,
                     last_fired_at DATETIME,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -301,5 +302,21 @@ def init_db():
                 )
             """))
             conn.commit()
+        except Exception:
+            pass
+
+    # Columns added to existing tables by later releases (fresh connection per
+    # ALTER, see the pattern above; "duplicate column" errors are expected).
+    for table, col_name, col_def in [
+        ("alert_rules", "notify_pagerduty", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("ai_report_schedules", "deliver_email", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("ai_report_schedules", "deliver_webhook", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("ai_report_schedules", "deliver_slack", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("ai_report_schedules", "email_to", "VARCHAR(500)"),
+    ]:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+                conn.commit()
         except Exception:
             pass

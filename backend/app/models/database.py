@@ -740,6 +740,11 @@ class ReportSchedule(Base):
     next_run_at = Column(DateTime, nullable=True, index=True)
     include_executive_summary = Column(Boolean, default=True, nullable=False)
     include_raw_appendix = Column(Boolean, default=True, nullable=False)
+    # Delivery of finished runs (in-app notification is always sent)
+    deliver_email = Column(Boolean, default=False, nullable=False)
+    deliver_webhook = Column(Boolean, default=False, nullable=False)
+    deliver_slack = Column(Boolean, default=False, nullable=False)
+    email_to = Column(String(500), nullable=True)  # comma-separated; empty = smtp_to setting
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

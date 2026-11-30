@@ -222,6 +222,7 @@ class AlertEngine:
                                 e.acknowledged = True
                                 e.acknowledged_at = _dt.utcnow()
                             db.commit()
+                            self.dispatch_resolved_for_events(db, open_evts)
                             logger.info("Auto-acked %d PBS sync alerts for %s", len(open_evts), rule_key)
         except Exception as e:
             logger.debug("PBS sync-alert check errored: %s", e)
@@ -332,6 +333,7 @@ class AlertEngine:
             db.commit()
             # Clear the cooldown so a future genuine stop fires again immediately.
             self._alert_states.pop(rule_key, None)
+            self.dispatch_resolved_for_events(db, active)
             logger.info("Auto-resolved %d alert(s) for %s — VM is running", len(active), rule_key)
         except Exception as exc:
             db.rollback()
@@ -583,8 +585,6 @@ class AlertEngine:
         from app.models.database import Notification, User, UserRole
 
         rule_key = f"user_rule:{rule.id}"
-        if not self._should_fire(rule_key, rule.cooldown_minutes):
-            return
 
         triggered = False
         title = ""
@@ -609,6 +609,13 @@ class AlertEngine:
             return
 
         if not triggered:
+            # Condition cleared: resolve any open events for this rule so the
+            # channels that were told it fired (e.g. a PagerDuty incident) are
+            # told it is over.
+            self._auto_resolve(db, rule_key)
+            return
+
+        if not self._should_fire(rule_key, rule.cooldown_minutes):
             return
 
         # Record event
@@ -646,13 +653,81 @@ class AlertEngine:
         db.commit()
         self._record_fire(rule_key)
 
-        # Webhook + Slack + PagerDuty dispatch (fire-and-forget thread)
-        if rule.notify_webhook or rule.notify_slack:
+        # Webhook + Slack + PagerDuty dispatch (fire-and-forget thread) — only
+        # the channels ticked on the rule; any one of them alone is enough.
+        channels = self.rule_channels(rule)
+        if channels:
             threading.Thread(
                 target=self._dispatch_alert_fired,
-                args=(f"user_rule:{rule.id}", severity, title, message, rule.id, rule.name),
+                args=(rule_key, severity, title, message, rule.id, rule.name, channels),
                 daemon=True,
             ).start()
+
+    @staticmethod
+    def rule_channels(rule) -> List[str]:
+        """External channels ticked on a user alert rule."""
+        channels = []
+        if getattr(rule, "notify_webhook", False):
+            channels.append("webhook")
+        if getattr(rule, "notify_slack", False):
+            channels.append("slack")
+        if getattr(rule, "notify_pagerduty", False):
+            channels.append("pagerduty")
+        return channels
+
+    def _auto_resolve(self, db, rule_key: str):
+        """Acknowledge open events for ``rule_key`` (engine-resolved) and
+        dispatch alert.resolved for them."""
+        try:
+            from app.models.alert_models import AlertEvent
+            active = db.query(AlertEvent).filter(
+                AlertEvent.rule_key == rule_key,
+                AlertEvent.acknowledged == False,
+            ).all()
+            if not active:
+                return
+            now = datetime.utcnow()
+            for ev in active:
+                ev.acknowledged = True
+                ev.acknowledged_at = now
+                ev.acknowledged_by = None  # auto-resolved by the engine
+            db.commit()
+            self._alert_states.pop(rule_key, None)
+            self.dispatch_resolved_for_events(db, active)
+        except Exception as exc:
+            db.rollback()
+            logger.debug("auto-resolve %s failed: %s", rule_key, exc)
+
+    def dispatch_resolved_for_events(self, db, events):
+        """
+        Dispatch alert.resolved once per distinct rule key among ``events``
+        (AlertEvent rows that were just acknowledged/resolved).  User-rule
+        events go to the channels ticked on their rule; built-in events go to
+        webhooks/Slack and to PagerDuty per the PagerDuty settings.  The
+        PagerDuty dedup key is the rule key, the same one used on trigger.
+        """
+        try:
+            from app.models.alert_models import AlertRule
+            seen = set()
+            for ev in events:
+                key = ev.rule_key or (f"user_rule:{ev.rule_id}" if ev.rule_id else None)
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                channels = None
+                rule_name = None
+                if ev.rule_id:
+                    rule = db.query(AlertRule).filter(AlertRule.id == ev.rule_id).first()
+                    channels = self.rule_channels(rule) if rule else []
+                    rule_name = rule.name if rule else None
+                    if not channels:
+                        continue
+                self.dispatch_alert_resolved(
+                    key, ev.title, f"Resolved: {ev.message}", ev.rule_id, rule_name,
+                    channels=channels, severity=ev.severity,
+                )
+        except Exception as exc:
+            logger.debug("dispatch_resolved_for_events failed: %s", exc)
 
     def _eval_storage_usage_rule(self, db, rule):
         from app.models.database import ProxmoxHost
@@ -753,6 +828,7 @@ class AlertEngine:
         message: str,
         rule_id: Optional[int] = None,
         rule_name: Optional[str] = None,
+        channels: Optional[List[str]] = None,
     ):
         """Dispatch alert.fired to webhooks, Slack, and PagerDuty (runs in a separate thread)."""
         try:
@@ -775,6 +851,7 @@ class AlertEngine:
                             rule_id=rule_id,
                             rule_name=rule_name,
                             dedup_key=rule_key,
+                            channels=channels,
                         )
                     )
                 finally:
@@ -791,15 +868,20 @@ class AlertEngine:
         message: str,
         rule_id: Optional[int] = None,
         rule_name: Optional[str] = None,
+        channels: Optional[List[str]] = None,
+        severity: str = "info",
     ):
         """
         Public helper: dispatch alert.resolved to webhooks, Slack, and PagerDuty.
-        Intended to be called when an alert is acknowledged/resolved.
+        Called when an alert is acknowledged/resolved (by the engine or a user).
+        ``channels`` as for :meth:`WebhookDispatcher.dispatch_alert_event`
+        (None = built-in alert).  ``severity`` is the original alert's
+        severity, used only to decide whether a built-in alert had paged.
         Runs in a background thread.
         """
         threading.Thread(
             target=self._dispatch_alert_resolved_sync,
-            args=(rule_key, title, message, rule_id, rule_name),
+            args=(rule_key, title, message, rule_id, rule_name, channels, severity),
             daemon=True,
         ).start()
 
@@ -810,6 +892,8 @@ class AlertEngine:
         message: str,
         rule_id: Optional[int],
         rule_name: Optional[str],
+        channels: Optional[List[str]] = None,
+        severity: str = "info",
     ):
         """Synchronous worker for alert.resolved dispatch."""
         try:
@@ -828,10 +912,11 @@ class AlertEngine:
                             event_type="alert.resolved",
                             title=title,
                             message=message,
-                            severity="info",
+                            severity=severity,
                             rule_id=rule_id,
                             rule_name=rule_name,
                             dedup_key=rule_key,
+                            channels=channels,
                         )
                     )
                 finally:

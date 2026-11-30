@@ -117,6 +117,8 @@ api.interceptors.response.use(
           return `${field}: ${err.msg}`
         })
         toast.error('Validation error: ' + fieldErrors.join(' | '))
+      } else if (typeof detail === 'string' && detail) {
+        toast.error(detail)
       } else {
         toast.error('Validation error — please check your input')
       }
@@ -959,9 +961,11 @@ export default {
     // PagerDuty
     getPagerDuty: () => api.get('/integrations/pagerduty'),
     savePagerDuty: (data) => api.put('/integrations/pagerduty', data),
+    testPagerDuty: () => api.post('/integrations/pagerduty/test', null, { _silent: true }),
     // InfluxDB
     getInfluxDB: () => api.get('/integrations/influxdb'),
-    saveInfluxDB: (data) => api.put('/integrations/influxdb', data),
+    saveInfluxDB: (data) => api.put('/integrations/influxdb', data, { _silent: true }),
+    testInfluxDB: (data) => api.post('/integrations/influxdb/test', data, { _silent: true }),
     // OIDC
     getOIDC: () => api.get('/integrations/oidc'),
     saveOIDC: (data) => api.put('/integrations/oidc', data),

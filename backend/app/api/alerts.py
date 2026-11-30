@@ -26,6 +26,7 @@ class AlertRuleCreate(BaseModel):
     notify_in_app: bool = True
     notify_webhook: bool = False
     notify_slack: bool = False
+    notify_pagerduty: bool = False
     cooldown_minutes: int = 60
 
 
@@ -44,6 +45,7 @@ class AlertRuleOut(BaseModel):
     notify_in_app: bool
     notify_webhook: bool
     notify_slack: bool
+    notify_pagerduty: bool = False
     cooldown_minutes: int
     last_fired_at: Optional[datetime]
     created_at: datetime
@@ -70,6 +72,16 @@ class AlertEventOut(BaseModel):
 
 class SnoozeRequest(BaseModel):
     hours: Optional[float] = None   # None = snooze forever (same as dismiss)
+
+
+def _dispatch_resolved(db, events) -> None:
+    """Tell the alert's channels (webhooks, Slack, PagerDuty) it is resolved.
+    Never fails the request."""
+    try:
+        from app.services.alert_engine import alert_engine
+        alert_engine.dispatch_resolved_for_events(db, events)
+    except Exception as exc:
+        logger.debug(f"alert.resolved dispatch skipped: {exc}")
 
 
 # ── Active alerts ─────────────────────────────────────────────────────────────
@@ -110,10 +122,13 @@ async def dismiss_alert(
         event = db.query(AlertEvent).filter(AlertEvent.id == alert_id).first()
         if not event:
             raise HTTPException(status_code=404, detail="Alert not found")
+        was_open = not event.acknowledged
         event.acknowledged = True
         event.acknowledged_at = datetime.utcnow()
         event.acknowledged_by = current_user.id
         db.commit()
+        if was_open:
+            _dispatch_resolved(db, [event])
         return {"status": "dismissed"}
     except HTTPException:
         raise
@@ -163,6 +178,7 @@ async def dismiss_all_alerts(
     """Acknowledge all currently active (unacknowledged) alert events."""
     try:
         from app.models.alert_models import AlertEvent
+        open_events = db.query(AlertEvent).filter(AlertEvent.acknowledged == False).all()
         db.query(AlertEvent).filter(AlertEvent.acknowledged == False).update(
             {
                 "acknowledged": True,
@@ -172,6 +188,7 @@ async def dismiss_all_alerts(
             synchronize_session=False,
         )
         db.commit()
+        _dispatch_resolved(db, open_events)
         return {"status": "all dismissed"}
     except Exception as exc:
         db.rollback()
@@ -310,6 +327,7 @@ async def create_alert_rule(
             notify_in_app=data.notify_in_app,
             notify_webhook=data.notify_webhook,
             notify_slack=data.notify_slack,
+            notify_pagerduty=data.notify_pagerduty,
             cooldown_minutes=data.cooldown_minutes,
         )
         db.add(rule)
@@ -481,10 +499,13 @@ async def acknowledge_alert_event(
         event = db.query(AlertEvent).filter(AlertEvent.id == event_id).first()
         if not event:
             raise HTTPException(status_code=404, detail="Alert event not found")
+        was_open = not event.acknowledged
         event.acknowledged = True
         event.acknowledged_at = datetime.utcnow()
         event.acknowledged_by = current_user.id
         db.commit()
+        if was_open:
+            _dispatch_resolved(db, [event])
         return {"status": "acknowledged", "event_id": event_id}
     except HTTPException:
         raise

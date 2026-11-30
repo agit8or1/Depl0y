@@ -182,7 +182,8 @@
                 <span v-if="rule.notify_in_app" class="notif-badge notif-inapp" title="In-app">In-app</span>
                 <span v-if="rule.notify_webhook" class="notif-badge notif-webhook" title="Webhook">Webhook</span>
                 <span v-if="rule.notify_slack" class="notif-badge notif-slack" title="Slack">Slack</span>
-                <span v-if="!rule.notify_in_app && !rule.notify_webhook && !rule.notify_slack" class="col-muted">None</span>
+                <span v-if="rule.notify_pagerduty" class="notif-badge notif-pagerduty" title="PagerDuty">PagerDuty</span>
+                <span v-if="!rule.notify_in_app && !rule.notify_webhook && !rule.notify_slack && !rule.notify_pagerduty" class="col-muted">None</span>
               </td>
               <td>{{ rule.cooldown_minutes }}m</td>
               <td class="col-muted">
@@ -482,6 +483,10 @@
               <input type="checkbox" v-model="ruleForm.notify_slack" />
               <span class="notif-badge notif-slack" style="margin-left:0.4rem">Slack</span>
             </label>
+            <label class="checkbox-label" title="Uses the routing key from Integrations → PagerDuty; the incident is resolved when the alert clears or is acknowledged">
+              <input type="checkbox" v-model="ruleForm.notify_pagerduty" />
+              <span class="notif-badge notif-pagerduty" style="margin-left:0.4rem">PagerDuty</span>
+            </label>
           </div>
 
           <!-- Enabled toggle -->
@@ -617,6 +622,7 @@ const EMPTY_RULE_FORM = {
   notify_in_app: true,
   notify_webhook: false,
   notify_slack: false,
+  notify_pagerduty: false,
   cooldown_minutes: 60,
 }
 
@@ -963,6 +969,7 @@ export default {
         notify_in_app: rule.notify_in_app,
         notify_webhook: rule.notify_webhook,
         notify_slack: rule.notify_slack,
+        notify_pagerduty: !!rule.notify_pagerduty,
         cooldown_minutes: rule.cooldown_minutes,
       }
       this.showRuleModal = true
@@ -1481,6 +1488,7 @@ export default {
 .notif-inapp   { background: rgba(59,130,246,0.14); color: #60a5fa; }
 .notif-webhook { background: rgba(139,92,246,0.14); color: #a78bfa; }
 .notif-slack   { background: rgba(34,197,94,0.12);  color: #4ade80; }
+.notif-pagerduty { background: rgba(6,172,56,0.12); color: #22c55e; }
 
 /* ── Severity badge ───────────────────────────────────────────────────── */
 .severity-badge {

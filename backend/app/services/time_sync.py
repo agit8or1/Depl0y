@@ -766,6 +766,7 @@ def check_drift_and_alert(db: Session, threshold_seconds: Optional[int] = None) 
                         e.acknowledged = True
                         e.acknowledged_at = now
                     db.commit()
+                    alert_engine.dispatch_resolved_for_events(db, open_evts)
                     summary["resolved"] += len(open_evts)
             except Exception:
                 db.rollback()

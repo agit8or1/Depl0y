@@ -1229,10 +1229,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "pytest on every push and pull request (.github/workflows/security.yml). The one failure on GitHub runners since 2026-11-10 (test_host_scoping, cloud-images service creating /var/lib/depl0y at import) is fixed in 2.2.117; passes locally with an unwritable upload directory, awaiting its first green run on main."
+      "readiness": "ready",
+      "verified": "2026-11-30",
+      "note": "pytest on every push and pull request (.github/workflows/security.yml). 587 of 587 passed on main for bfa77bb (run 46527254777), the first green run since 2026-11-10; the failing test_host_scoping case was fixed in 2.2.117."
     },
     {
       "id": "readiness.dependency-audit",
@@ -1267,11 +1269,13 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
+      "readiness": "ready",
       "docs": "docs/STATUS_METHODOLOGY.md",
-      "note": "scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The single-figure version was verified on GitHub on 2026-11-30; this three-figure version awaits its first run on main."
+      "verified": "2026-11-30",
+      "note": "scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The three-figure version ran green on main (run 46527254575). The branch failure paths and the main publish path were verified on GitHub on 2026-11-30."
     },
     {
       "id": "readiness.security-advisories",
@@ -1293,9 +1297,12 @@
       "title": "Every GitHub Action pinned to a commit SHA",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
-      "readiness": "not_ready",
-      "note": "dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs (2.2.117); awaiting their first run on main."
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
+      "verified": "2026-11-30",
+      "note": "dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs; every job ran green on main with the pins (runs 46527254777 and 46527254575)."
     },
     {
       "id": "readiness.e2e",

@@ -7,12 +7,12 @@ As of 2026-11-30, across 92 current-release features:
 | Indicator | Progress |
 |---|---|
 | **Development completion** | `██████████████████░░` **93%** |
-| **Testing & validation** | `██████████░░░░░░░░░░` **54%** |
-| **Production readiness** | `████████░░░░░░░░░░░░` **44%** |
+| **Testing & validation** | `███████████░░░░░░░░░` **56%** |
+| **Production readiness** | `█████████░░░░░░░░░░░` **47%** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 93%, Testing &amp; validation 54%, Production readiness 44%">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 93%, Testing &amp; validation 56%, Production readiness 47%">
 </picture>
 
 Generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth, by `scripts/dev_status.py`. Machine-readable output: [`docs/dev-status.json`](docs/dev-status.json). Methodology: [`docs/STATUS_METHODOLOGY.md`](docs/STATUS_METHODOLOGY.md).
@@ -48,8 +48,8 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | [MSP and product integrations](#msp-and-product-integrations) | `███████░░░` 75% | 37% | 25% | 4 | 3 |
 | [User interface and experience](#user-interface-and-experience) | `██████████` 100% | 70% | 66% | 6 | 3 |
 | [Installation and upgrades](#installation-and-upgrades) | `█████████░` 95% | 60% | 60% | 5 | 3 |
-| [Testing and production readiness](#testing-and-production-readiness) | `████████░░` 87% | 58% | 33% | 6 | 1 |
-| **All categories** | `█████████░` **93%** | **54%** | **44%** | **92** | 15 |
+| [Testing and production readiness](#testing-and-production-readiness) | `████████░░` 87% | 91% | 83% | 6 | 1 |
+| **All categories** | `█████████░` **93%** | **56%** | **47%** | **92** | 15 |
 
 ## Proxmox cluster and host management
 
@@ -230,15 +230,15 @@ Development 95% · testing 60% · readiness 60% · 5 current-release features.
 
 ## Testing and production readiness
 
-Development 87% · testing 58% · readiness 33% · 6 current-release features.
+Development 87% · testing 91% · readiness 83% · 6 current-release features.
 
 | Feature | Implementation | Validation | Readiness | Notes |
 |---|---|---|---|---|
-| Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | 🟢 Implemented | Automated tests | — Not ready | pytest on every push and pull request (.github/workflows/security.yml). The one failure on GitHub runners since 2026-11-10 (test_host_scoping, cloud-images service creating /var/lib/depl0y at import) is fixed in 2.2.117; passes locally with an unwritable upload directory, awaiting its first green run on main. |
+| Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | pytest on every push and pull request (.github/workflows/security.yml). 587 of 587 passed on main for bfa77bb (run 46527254777), the first green run since 2026-11-10; the failing test_host_scoping case was fixed in 2.2.117. *Verified 2026-11-30.* |
 | Daily pip and npm dependency audit <br><sub>`readiness.dependency-audit`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Scheduled audit passing daily on main. *Verified 2026-11-30.* |
-| Feature inventory with separate development, testing and readiness figures <br><sub>`readiness.dev-status`</sub> | 🟢 Implemented | Automated tests | — Not ready | scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The single-figure version was verified on GitHub on 2026-11-30; this three-figure version awaits its first run on main. [Docs](docs/STATUS_METHODOLOGY.md) |
+| Feature inventory with separate development, testing and readiness figures <br><sub>`readiness.dev-status`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The three-figure version ran green on main (run 46527254575). The branch failure paths and the main publish path were verified on GitHub on 2026-11-30. *Verified 2026-11-30.* [Docs](docs/STATUS_METHODOLOGY.md) |
 | Private vulnerability reporting and published advisories <br><sub>`readiness.security-advisories`</sub> | 🟢 Implemented | Production | ✅ Ready | Two GitHub security advisories published for 2.2.111 and 2.2.114. *Verified 2026-11-10.* [Docs](SECURITY.md) |
-| Every GitHub Action pinned to a commit SHA <br><sub>`readiness.action-pinning`</sub> | 🟢 Implemented | Untested | — Not ready | dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs (2.2.117); awaiting their first run on main. |
+| Every GitHub Action pinned to a commit SHA <br><sub>`readiness.action-pinning`</sub> | 🟢 Implemented | Production | ✅ Ready | dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs; every job ran green on main with the pins (runs 46527254777 and 46527254575). *Verified 2026-11-30.* |
 | Frontend unit tests <br><sub>`readiness.frontend-tests`</sub> | 🔴 Early implementation | Automated tests | — Not ready | One test file (report HTML sanitising), run by npm test in CI; views, stores, router and API client untested. |
 | Browser end-to-end tests against the mock demo *(future)* <br><sub>`readiness.e2e`</sub> | 🔴 Early implementation | Untested | — Not ready | The screenshot harness drives a browser against mock servers but asserts only themes and off-box requests; no CI job. |
 
@@ -246,7 +246,7 @@ Development 87% · testing 58% · readiness 33% · 6 current-release features.
 
 Fully built; counted as complete for development, not yet for testing or readiness.
 
-### No test evidence, or mock demo only (26)
+### No test evidence, or mock demo only (25)
 
 - **Several clusters and standalone hosts in one installation, with a federated dashboard and site map** (`proxmox.multi-endpoint`)
 - **Node shutdown and reboot through the Proxmox API** (`proxmox.os-power`)
@@ -273,9 +273,8 @@ Fully built; counted as complete for development, not yet for testing or readine
 - **Topology graph** (`ux.topology-map`)
 - **Global task bar for long-running Proxmox tasks** (`ux.task-tracker`)
 - **install.sh on Debian** (`install.installer-debian`)
-- **Every GitHub Action pinned to a commit SHA** (`readiness.action-pinning`)
 
-### Automated tests only, awaiting real infrastructure (10)
+### Automated tests only, awaiting real infrastructure (8)
 
 - **Node maintenance preview (where each guest would go and why)** (`proxmox.node-maintenance-preview`)
 - **Verified node evacuation** (`proxmox.node-evacuation`)
@@ -285,8 +284,6 @@ Fully built; counted as complete for development, not yet for testing or readine
 - **Per-host permissions for operators and viewers** (`security.host-scoping`)
 - **Mandatory 2FA policy covering API keys and consoles** (`security.mandatory-2fa`)
 - **REST API with API keys and in-app explorer** (`integrations.rest-api`)
-- **Backend test suite in CI** (`readiness.backend-tests`)
-- **Feature inventory with separate development, testing and readiness figures** (`readiness.dev-status`)
 
 ## Still being built
 

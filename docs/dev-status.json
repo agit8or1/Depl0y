@@ -39,24 +39,24 @@
       }
     },
     "testing": {
-      "percent": 54,
-      "points": 5025,
+      "percent": 56,
+      "points": 5225,
       "max": 9200,
       "counts": {
-        "production": 43,
-        "automated": 12,
+        "production": 46,
+        "automated": 10,
         "demo": 5,
-        "none": 32
+        "none": 31
       }
     },
     "readiness": {
-      "percent": 44,
-      "points": 4100,
+      "percent": 47,
+      "points": 4400,
       "max": 9200,
       "counts": {
-        "ready": 39,
+        "ready": 42,
         "limited": 4,
-        "not_ready": 49
+        "not_ready": 46
       }
     }
   },
@@ -497,24 +497,24 @@
         }
       },
       "testing": {
-        "percent": 58,
-        "points": 350,
+        "percent": 91,
+        "points": 550,
         "max": 600,
         "counts": {
-          "production": 2,
-          "automated": 3,
+          "production": 5,
+          "automated": 1,
           "demo": 0,
-          "none": 1
+          "none": 0
         }
       },
       "readiness": {
-        "percent": 33,
-        "points": 200,
+        "percent": 83,
+        "points": 500,
         "max": 600,
         "counts": {
-          "ready": 2,
+          "ready": 5,
           "limited": 0,
-          "not_ready": 4
+          "not_ready": 1
         }
       }
     }
@@ -545,8 +545,7 @@
       "automation.time-sync",
       "ux.topology-map",
       "ux.task-tracker",
-      "install.installer-debian",
-      "readiness.action-pinning"
+      "install.installer-debian"
     ],
     "implementedAwaitingProductionVerification": [
       "proxmox.node-maintenance-preview",
@@ -556,9 +555,7 @@
       "security.accounts-roles",
       "security.host-scoping",
       "security.mandatory-2fa",
-      "integrations.rest-api",
-      "readiness.backend-tests",
-      "readiness.dev-status"
+      "integrations.rest-api"
     ],
     "incomplete": [
       "provisioning.cloud-image-catalogue",

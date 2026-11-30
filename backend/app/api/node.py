@@ -1,5 +1,5 @@
 """Node-level Proxmox management: status, RRD charts, tasks, storage content, network"""
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Body
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Body, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, validator
 from typing import Optional, List, Any, Dict
@@ -2074,6 +2074,204 @@ def scrub_zfs_pool(host_id: int, node: str, name: str,
 
 
 # ── Ceph management ───────────────────────────────────────────────────────────
+#
+# Reads are open to anyone with access to the host. Everything that changes
+# the cluster is admin-only, audit-logged with its parameters, and checked
+# against the live cluster state first (app.services.ceph): unsafe requests
+# are refused with 409 and an explanation instead of being passed to Proxmox.
+# Destroying an OSD, a pool or a CephFS also needs `confirm` set to its name.
+#
+# Installing the Ceph packages (`pveceph install`) is not part of the Proxmox
+# REST API; see ceph_setup_state for why Depl0y shows the command instead of
+# running it over SSH.
+
+_CEPH_TASK_LABELS = {
+    "cephcreateosd": "Create Ceph OSD", "cephdestroyosd": "Destroy Ceph OSD",
+    "cephcreatemon": "Create Ceph monitor", "cephdestroymon": "Destroy Ceph monitor",
+    "cephcreatemgr": "Create Ceph manager", "cephdestroymgr": "Destroy Ceph manager",
+    "cephcreatemds": "Create Ceph MDS", "cephdestroymds": "Destroy Ceph MDS",
+    "cephfscreate": "Create CephFS", "cephdestroyfs": "Destroy CephFS",
+    "cephcreatepool": "Create Ceph pool", "cephdestroypool": "Destroy Ceph pool",
+    "srvstart": "Start Ceph service", "srvstop": "Stop Ceph service",
+}
+
+
+class CephInitRequest(BaseModel):
+    network: str = Field(..., description="Public network (CIDR), e.g. 10.10.10.0/24")
+    cluster_network: Optional[str] = Field(None, description="Separate OSD replication network (CIDR)")
+    size: Optional[int] = Field(None, ge=1, le=7, description="Default replica count")
+    min_size: Optional[int] = Field(None, ge=1, le=7, description="Default minimum replicas")
+    pg_bits: Optional[int] = Field(None, ge=6, le=14)
+
+
+class CephOsdCreateRequest(BaseModel):
+    dev: str
+    db_dev: Optional[str] = None
+    db_dev_size: Optional[float] = Field(None, gt=0, description="GiB")
+    wal_dev: Optional[str] = None
+    wal_dev_size: Optional[float] = Field(None, gt=0, description="GiB")
+    encrypted: bool = False
+    crush_device_class: Optional[str] = None
+
+
+class CephNamedCreateRequest(BaseModel):
+    mon_address: Optional[str] = None      # monitors only
+    hotstandby: bool = False               # MDS only
+
+
+class CephFsCreateRequest(BaseModel):
+    pg_num: Optional[int] = Field(None, ge=8, le=32768)
+    add_storage: bool = True
+
+
+def _ceph_audit(request: Request, db: Session, user, action: str, host_id: int, node: str,
+                success: bool = True, **details):
+    from app.api.audit import log_audit_event
+    log_audit_event(
+        db, action, user_id=getattr(user, "id", None), resource_type="ceph",
+        details={"host_id": host_id, "node": node, **details},
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+        success=success, http_method=request.method, request_path=request.url.path,
+    )
+
+
+def _ceph_refuse(request: Request, db: Session, user, action: str, host_id: int, node: str,
+                 reason: str, status: int = 409, **details):
+    _ceph_audit(request, db, user, action, host_id, node, success=False, refused=reason, **details)
+    raise HTTPException(status_code=status, detail=reason)
+
+
+def _ceph_task(result, host_id: int, node: str, user, description: str) -> dict:
+    """Register a returned UPID with the task tracker (GlobalTaskBar)."""
+    if isinstance(result, str) and result.startswith("UPID:"):
+        task_type = task_tracker._infer_type(result)
+        task_tracker.register(result, host_id, node,
+                              f"{_CEPH_TASK_LABELS.get(task_type, description)}: {description}",
+                              user_id=getattr(user, "id", None), task_type=task_type)
+        return {"upid": result}
+    return {"success": True}
+
+
+def _ceph_fail(request: Request, db: Session, user, action: str, host_id: int, node: str, exc: Exception,
+               **details):
+    _ceph_audit(request, db, user, action, host_id, node, success=False, error=str(exc)[:500], **details)
+    raise HTTPException(status_code=500, detail=str(exc))
+
+
+def _cmd_safety(pve, node: str, service: str, ident, action: str):
+    """Ceph's own ok-to-stop / safe-to-destroy check (PVE 7.2+). None when unavailable."""
+    try:
+        res = pve.nodes(node).ceph("cmd-safety").get(service=service, id=str(ident), action=action)
+    except Exception as e:  # older PVE, or the check itself failed: rely on our checks and PVE's
+        logger.info("ceph cmd-safety %s %s %s on %s unavailable: %s", service, ident, action, node, e)
+        return None
+    if isinstance(res, dict) and "safe" in res:
+        return bool(res["safe"]) and res["safe"] not in (0, "0"), res.get("status") or ""
+    return None
+
+
+def _pool_api(pve, node: str, method: str, *args, **kw):
+    """ceph/pool (PVE 7.2+), falling back to the older ceph/pools path."""
+    last = None
+    for path in ("pool", "pools"):
+        ep = getattr(pve.nodes(node).ceph, path)
+        if args:
+            ep = ep(*args)
+        try:
+            return getattr(ep, method)(**kw)
+        except Exception as e:
+            if getattr(e, "status_code", None) in (404, 501):
+                last = e
+                continue
+            raise
+    raise last
+
+
+@router.get("/{host_id}/nodes/{node}/ceph/setup-state")
+def ceph_setup_state(host_id: int, node: str, db: Session = Depends(get_db),
+                     current_user=Depends(get_current_user)):
+    """Whether Ceph is installed and initialised on a node.
+
+    `pveceph install` is CLI-only (the Proxmox UI runs it in an interactive
+    terminal). Depl0y does not run it over SSH: it rewrites the node's APT
+    sources and installs packages as root, prompts for confirmation, runs for
+    minutes with no task UPID to track or cancel, and must be repeated on
+    every node. Instead the exact command is returned for the admin to run in
+    the node shell.
+    """
+    from app.services import ceph as ceph_svc
+    host = _get_host(host_id, db)
+    out = {"node": node, "install_commands": {v: ceph_svc.install_command(v) for v in ceph_svc.CEPH_RELEASES}}
+    try:
+        status = _pve(host).nodes(node).ceph.status.get()
+        return {**out, "state": "ok", "installed": True, "initialised": True,
+                "fsid": (status or {}).get("fsid"), "message": None}
+    except Exception as e:
+        if _is_offline_error(e):
+            raise HTTPException(status_code=502, detail=f"Node {node} is unreachable: {e}")
+        state = ceph_svc.classify_status_error(str(e))
+        if state == "no_monitor":
+            # Monitors that exist but do not answer are a quorum problem, not a
+            # cluster waiting for its first monitor.
+            try:
+                if _pve(host).nodes(node).ceph.mon.get():
+                    state = "no_quorum"
+            except Exception:
+                pass
+        return {**out, "state": state, "installed": state != "not_installed",
+                "initialised": state in ("no_monitor", "no_quorum"), "fsid": None, "message": str(e)}
+
+
+@router.post("/{host_id}/nodes/{node}/ceph/init")
+def ceph_init(host_id: int, node: str, body: CephInitRequest, request: Request,
+              db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Write the initial Ceph configuration (POST nodes/{node}/ceph/init)."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_init"
+    params = {"network": body.network}
+    if not ceph_svc.valid_network(body.network):
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     "network must be a CIDR such as 10.10.10.0/24", status=400)
+    if body.cluster_network:
+        if not ceph_svc.valid_network(body.cluster_network):
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         "cluster_network must be a CIDR such as 10.10.20.0/24", status=400)
+        params["cluster-network"] = body.cluster_network
+    if body.size is not None:
+        params["size"] = body.size
+    if body.min_size is not None:
+        if body.size is not None and body.min_size > body.size:
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         "min_size cannot be larger than size", status=400)
+        params["min_size"] = body.min_size
+    if body.pg_bits is not None:
+        params["pg_bits"] = body.pg_bits
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        status = pve.nodes(node).ceph.status.get()
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     f"Ceph is already initialised on this cluster (fsid {(status or {}).get('fsid', '?')}).",
+                     **params)
+    except HTTPException:
+        raise
+    except Exception as e:
+        state = ceph_svc.classify_status_error(str(e))
+        if state == "not_installed":
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         f"The Ceph packages are not installed on {node}. Run "
+                         f"'{ceph_svc.install_command()}' in the node shell first.", **params)
+        if state == "no_monitor":
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         "Ceph is already initialised; create the first monitor instead.", **params)
+    try:
+        result = pve.nodes(node).ceph.init.post(**params)
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **params)
+    _ceph_audit(request, db, current_user, action, host_id, node, **params)
+    return _ceph_task(result, host_id, node, current_user, f"init on {node}")
+
 
 @router.get("/{host_id}/nodes/{node}/ceph/status")
 def ceph_status(host_id: int, node: str, db: Session = Depends(get_db),
@@ -2097,6 +2295,101 @@ def ceph_osd(host_id: int, node: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/{host_id}/nodes/{node}/ceph/disks")
+def ceph_candidate_disks(host_id: int, node: str, db: Session = Depends(get_db),
+                         current_user=Depends(get_current_user)):
+    """Disks on a node, each marked `eligible` for a new OSD or with the `reason` it is not."""
+    from app.services import ceph as ceph_svc
+    host = _get_host(host_id, db)
+    try:
+        disks = _pve(host).nodes(node).disks.list.get(**{"include-partitions": 0})
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return ceph_svc.classify_disks(disks)
+
+
+@router.post("/{host_id}/nodes/{node}/ceph/osd")
+def create_ceph_osd(host_id: int, node: str, body: CephOsdCreateRequest, request: Request,
+                    db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Create an OSD on an unused disk (POST nodes/{node}/ceph/osd). Returns the task UPID."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_osd_create"
+    params = {"dev": body.dev}
+    for key, value in (("db_dev", body.db_dev), ("wal_dev", body.wal_dev)):
+        if value:
+            params[key] = value
+    for path in params.values():
+        if not ceph_svc.DEVPATH_RE.match(path):
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         f"{path} is not a device path (expected /dev/...)", status=400)
+    if body.db_dev_size is not None:
+        if not body.db_dev:
+            _ceph_refuse(request, db, current_user, action, host_id, node, "db_dev_size needs db_dev", status=400)
+        params["db_dev_size"] = body.db_dev_size
+    if body.wal_dev_size is not None:
+        if not body.wal_dev:
+            _ceph_refuse(request, db, current_user, action, host_id, node, "wal_dev_size needs wal_dev", status=400)
+        params["wal_dev_size"] = body.wal_dev_size
+    if body.encrypted:
+        params["encrypted"] = 1
+    if body.crush_device_class:
+        if not ceph_svc.DEVICE_CLASS_RE.match(body.crush_device_class):
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         "crush_device_class may only contain letters, digits, '-' and '_'", status=400)
+        params["crush-device-class"] = body.crush_device_class
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        disks = pve.nodes(node).disks.list.get(**{"include-partitions": 0})
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **params)
+    problem = ceph_svc.osd_create_problem(disks, body.dev, body.db_dev, body.wal_dev)
+    if problem:
+        _ceph_refuse(request, db, current_user, action, host_id, node, problem, **params)
+    try:
+        result = pve.nodes(node).ceph.osd.post(**params)
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **params)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, **params)
+    return _ceph_task(result, host_id, node, current_user, f"{body.dev} on {node}")
+
+
+@router.delete("/{host_id}/nodes/{node}/ceph/osd/{osdid}")
+def destroy_ceph_osd(host_id: int, node: str, osdid: int, request: Request,
+                     confirm: str = "", cleanup: bool = False,
+                     db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Destroy an OSD that is already OUT and DOWN (DELETE nodes/{node}/ceph/osd/{osdid}).
+
+    `confirm` must be "osd.<id>". `cleanup` also wipes the disk's partition table and LVM.
+    """
+    from app.services import ceph as ceph_svc
+    action = "ceph_osd_destroy"
+    details = {"osdid": osdid, "cleanup": cleanup}
+    if confirm != f"osd.{osdid}":
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     f"Type osd.{osdid} to confirm destroying this OSD.", status=400, **details)
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        tree = pve.nodes(node).ceph.osd.get()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **details)
+    problem = ceph_svc.osd_destroy_problem(tree, osdid, node)
+    if problem:
+        _ceph_refuse(request, db, current_user, action, host_id, node, problem, **details)
+    safety = _cmd_safety(pve, node, "osd", osdid, "destroy")
+    if safety is not None and not safety[0]:
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     f"Ceph reports osd.{osdid} is not safe to destroy yet: {safety[1] or 'data still depends on it'}. "
+                     f"Wait for recovery to finish (all PGs active+clean) and try again.", **details)
+    try:
+        result = pve.nodes(node).ceph.osd(osdid).delete(cleanup=1 if cleanup else 0)
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **details)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, **details)
+    return _ceph_task(result, host_id, node, current_user, f"osd.{osdid} on {node}")
+
+
 @router.get("/{host_id}/nodes/{node}/ceph/mon")
 def ceph_mon(host_id: int, node: str, db: Session = Depends(get_db),
              current_user=Depends(get_current_user)):
@@ -2108,19 +2401,276 @@ def ceph_mon(host_id: int, node: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/{host_id}/nodes/{node}/ceph/mon/{monid}")
+def create_ceph_mon(host_id: int, node: str, monid: str, request: Request,
+                    body: CephNamedCreateRequest = Body(default=CephNamedCreateRequest()),
+                    db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Create a monitor (and, if none exists yet, a manager) on this node. Returns the task UPID."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_mon_create"
+    if not ceph_svc.valid_name(monid):
+        _ceph_refuse(request, db, current_user, action, host_id, node, "Invalid monitor id", status=400)
+    params = {}
+    if body.mon_address:
+        try:
+            import ipaddress
+            for a in body.mon_address.split(","):
+                ipaddress.ip_address(a.strip())
+        except ValueError:
+            _ceph_refuse(request, db, current_user, action, host_id, node,
+                         "mon_address must be one or more IP addresses", status=400)
+        params["mon-address"] = body.mon_address
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mons = pve.nodes(node).ceph.mon.get()
+    except Exception:
+        mons = []   # no monitor yet: the list can fail before the first one exists
+    if any(isinstance(m, dict) and m.get("name") == monid for m in mons or []):
+        _ceph_refuse(request, db, current_user, action, host_id, node, f"Monitor {monid} already exists.", monid=monid)
+    try:
+        result = pve.nodes(node).ceph.mon(monid).post(**params)
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, monid=monid, **params)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, monid=monid, **params)
+    return _ceph_task(result, host_id, node, current_user, f"mon.{monid}")
+
+
+@router.delete("/{host_id}/nodes/{node}/ceph/mon/{monid}")
+def destroy_ceph_mon(host_id: int, node: str, monid: str, request: Request,
+                     db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Remove a monitor, unless it is the last one or its removal would break quorum."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_mon_destroy"
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mons = pve.nodes(node).ceph.mon.get()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, monid=monid)
+    problem = ceph_svc.mon_removal_problem(mons, monid, node)
+    if problem:
+        _ceph_refuse(request, db, current_user, action, host_id, node, problem, monid=monid)
+    safety = _cmd_safety(pve, node, "mon", monid, "destroy")
+    if safety is not None and not safety[0]:
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     f"Ceph reports monitor {monid} cannot be removed safely: {safety[1] or 'quorum would be lost'}.",
+                     monid=monid)
+    try:
+        result = pve.nodes(node).ceph.mon(monid).delete()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, monid=monid)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, monid=monid)
+    return _ceph_task(result, host_id, node, current_user, f"mon.{monid}")
+
+
+@router.get("/{host_id}/nodes/{node}/ceph/mgr")
+def ceph_mgr(host_id: int, node: str, db: Session = Depends(get_db),
+             current_user=Depends(get_current_user)):
+    """List Ceph managers."""
+    host = _get_host(host_id, db)
+    try:
+        return _pve(host).nodes(node).ceph.mgr.get()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{host_id}/nodes/{node}/ceph/mgr/{mgrid}")
+def create_ceph_mgr(host_id: int, node: str, mgrid: str, request: Request,
+                    db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Create a manager on this node. Returns the task UPID."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_mgr_create"
+    if not ceph_svc.valid_name(mgrid):
+        _ceph_refuse(request, db, current_user, action, host_id, node, "Invalid manager id", status=400)
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mgrs = pve.nodes(node).ceph.mgr.get()
+    except Exception:
+        mgrs = []
+    if any(isinstance(m, dict) and m.get("name") == mgrid for m in mgrs or []):
+        _ceph_refuse(request, db, current_user, action, host_id, node, f"Manager {mgrid} already exists.", mgrid=mgrid)
+    try:
+        result = pve.nodes(node).ceph.mgr(mgrid).post()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, mgrid=mgrid)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, mgrid=mgrid)
+    return _ceph_task(result, host_id, node, current_user, f"mgr.{mgrid}")
+
+
+@router.delete("/{host_id}/nodes/{node}/ceph/mgr/{mgrid}")
+def destroy_ceph_mgr(host_id: int, node: str, mgrid: str, request: Request,
+                     db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Remove a manager, unless it is the last one."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_mgr_destroy"
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mgrs = pve.nodes(node).ceph.mgr.get()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, mgrid=mgrid)
+    problem = ceph_svc.mgr_removal_problem(mgrs, mgrid, node)
+    if problem:
+        _ceph_refuse(request, db, current_user, action, host_id, node, problem, mgrid=mgrid)
+    try:
+        result = pve.nodes(node).ceph.mgr(mgrid).delete()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, mgrid=mgrid)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, mgrid=mgrid)
+    return _ceph_task(result, host_id, node, current_user, f"mgr.{mgrid}")
+
+
+@router.get("/{host_id}/nodes/{node}/ceph/mds")
+def ceph_mds(host_id: int, node: str, db: Session = Depends(get_db),
+             current_user=Depends(get_current_user)):
+    """List Ceph metadata servers."""
+    host = _get_host(host_id, db)
+    try:
+        return _pve(host).nodes(node).ceph.mds.get()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{host_id}/nodes/{node}/ceph/mds/{name}")
+def create_ceph_mds(host_id: int, node: str, name: str, request: Request,
+                    body: CephNamedCreateRequest = Body(default=CephNamedCreateRequest()),
+                    db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Create a metadata server on this node. Returns the task UPID."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_mds_create"
+    if not ceph_svc.valid_name(name):
+        _ceph_refuse(request, db, current_user, action, host_id, node, "Invalid MDS name", status=400)
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mdss = pve.nodes(node).ceph.mds.get()
+    except Exception:
+        mdss = []
+    if any(isinstance(m, dict) and m.get("name") == name for m in mdss or []):
+        _ceph_refuse(request, db, current_user, action, host_id, node, f"Metadata server {name} already exists.",
+                     name=name)
+    params = {"hotstandby": 1} if body.hotstandby else {}
+    try:
+        result = pve.nodes(node).ceph.mds(name).post(**params)
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, name=name)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, name=name, **params)
+    return _ceph_task(result, host_id, node, current_user, f"mds.{name}")
+
+
+@router.delete("/{host_id}/nodes/{node}/ceph/mds/{name}")
+def destroy_ceph_mds(host_id: int, node: str, name: str, request: Request,
+                     db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Remove a metadata server, unless it is the last one serving an existing CephFS."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_mds_destroy"
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mdss = pve.nodes(node).ceph.mds.get()
+        filesystems = pve.nodes(node).ceph.fs.get()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, name=name)
+    problem = ceph_svc.mds_removal_problem(mdss, filesystems, name, node)
+    if problem:
+        _ceph_refuse(request, db, current_user, action, host_id, node, problem, name=name)
+    try:
+        result = pve.nodes(node).ceph.mds(name).delete()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, name=name)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, name=name)
+    return _ceph_task(result, host_id, node, current_user, f"mds.{name}")
+
+
+@router.get("/{host_id}/nodes/{node}/ceph/fs")
+def ceph_fs(host_id: int, node: str, db: Session = Depends(get_db),
+            current_user=Depends(get_current_user)):
+    """List CephFS filesystems."""
+    host = _get_host(host_id, db)
+    try:
+        return _pve(host).nodes(node).ceph.fs.get()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{host_id}/nodes/{node}/ceph/fs/{name}")
+def create_ceph_fs(host_id: int, node: str, name: str, request: Request,
+                   body: CephFsCreateRequest = Body(default=CephFsCreateRequest()),
+                   db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Create a CephFS (data + metadata pools), optionally adding it as PVE storage. Returns the task UPID."""
+    from app.services import ceph as ceph_svc
+    action = "ceph_fs_create"
+    if not ceph_svc.valid_name(name):
+        _ceph_refuse(request, db, current_user, action, host_id, node, "Invalid filesystem name", status=400)
+    params = {"add-storage": 1 if body.add_storage else 0}
+    if body.pg_num is not None:
+        params["pg_num"] = body.pg_num
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        mdss = pve.nodes(node).ceph.mds.get()
+        filesystems = pve.nodes(node).ceph.fs.get()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, name=name)
+    problem = ceph_svc.fs_create_problem(mdss, filesystems, name)
+    if problem:
+        _ceph_refuse(request, db, current_user, action, host_id, node, problem, name=name)
+    try:
+        result = pve.nodes(node).ceph.fs(name).post(**params)
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, name=name, **params)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, name=name, **params)
+    return _ceph_task(result, host_id, node, current_user, f"CephFS {name}")
+
+
+@router.delete("/{host_id}/nodes/{node}/ceph/fs/{name}")
+def destroy_ceph_fs(host_id: int, node: str, name: str, request: Request,
+                    confirm: str = "", remove_pools: bool = False, remove_storages: bool = False,
+                    db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Destroy a CephFS (DELETE nodes/{node}/ceph/fs/{name}). `confirm` must be the filesystem name.
+
+    Proxmox refuses while the filesystem is still mounted or served by an MDS.
+    """
+    action = "ceph_fs_destroy"
+    details = {"name": name, "remove_pools": remove_pools, "remove_storages": remove_storages}
+    if confirm != name:
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     f"Type the filesystem name ({name}) to confirm destroying it.", status=400, **details)
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        filesystems = pve.nodes(node).ceph.fs.get()
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **details)
+    if not any(isinstance(f, dict) and f.get("name") == name for f in filesystems or []):
+        _ceph_refuse(request, db, current_user, action, host_id, node, f"CephFS {name} does not exist.",
+                     status=404, **details)
+    try:
+        result = pve.nodes(node).ceph.fs(name).delete(**{
+            "remove-pools": 1 if remove_pools else 0,
+            "remove-storages": 1 if remove_storages else 0,
+        })
+    except Exception as e:
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **details)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, **details)
+    return _ceph_task(result, host_id, node, current_user, f"CephFS {name}")
+
+
 @router.get("/{host_id}/nodes/{node}/ceph/pools")
 def ceph_pools(host_id: int, node: str, db: Session = Depends(get_db),
                current_user=Depends(get_current_user)):
     """List Ceph pools."""
     host = _get_host(host_id, db)
     try:
-        return _pve(host).nodes(node).ceph.pools.get()
+        return _pool_api(_pve(host), node, "get")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/pools")
-def create_ceph_pool(host_id: int, node: str, data: dict = Body(default={}),
+def create_ceph_pool(host_id: int, node: str, request: Request, data: dict = Body(default={}),
                      db: Session = Depends(get_db),
                      current_user=Depends(require_admin)):
     """Create a new Ceph pool."""
@@ -2128,39 +2678,76 @@ def create_ceph_pool(host_id: int, node: str, data: dict = Body(default={}),
     if not data.get("name"):
         raise HTTPException(status_code=400, detail="'name' is required")
     try:
-        result = _pve(host).nodes(node).ceph.pools.post(**data)
-        return {"upid": result} if result else {"success": True}
+        result = _pool_api(_pve(host), node, "post", **data)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        _ceph_fail(request, db, current_user, "ceph_pool_create", host_id, node, e, params=data)
+    _ceph_audit(request, db, current_user, "ceph_pool_create", host_id, node, upid=result, params=data)
+    return _ceph_task(result, host_id, node, current_user, f"pool {data.get('name')}")
 
 
 @router.delete("/{host_id}/nodes/{node}/ceph/pools/{pool}")
-def delete_ceph_pool(host_id: int, node: str, pool: str,
+def delete_ceph_pool(host_id: int, node: str, pool: str, request: Request,
+                     confirm: str = "", remove_storages: bool = False,
                      db: Session = Depends(get_db),
                      current_user=Depends(require_admin)):
-    """Delete a Ceph pool."""
+    """Delete a Ceph pool and all data in it. `confirm` must be the pool name."""
+    action = "ceph_pool_destroy"
+    details = {"pool": pool, "remove_storages": remove_storages}
+    if confirm != pool:
+        _ceph_refuse(request, db, current_user, action, host_id, node,
+                     f"Type the pool name ({pool}) to confirm deleting it.", status=400, **details)
     host = _get_host(host_id, db)
+    params = {"remove_storages": 1} if remove_storages else {}
     try:
-        result = _pve(host).nodes(node).ceph.pools(pool).delete()
-        return {"upid": result} if result else {"success": True}
+        result = _pool_api(_pve(host), node, "delete", pool, **params)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        _ceph_fail(request, db, current_user, action, host_id, node, e, **details)
+    _ceph_audit(request, db, current_user, action, host_id, node, upid=result, **details)
+    return _ceph_task(result, host_id, node, current_user, f"pool {pool}")
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/osd/{osdid}/{action}")
-def ceph_osd_action(host_id: int, node: str, osdid: int, action: str,
+def ceph_osd_action(host_id: int, node: str, osdid: int, action: str, request: Request,
                     db: Session = Depends(get_db),
                     current_user=Depends(require_admin)):
-    """Perform an action on a Ceph OSD: in, out, up, down."""
-    allowed = {"in", "out", "up", "down"}
+    """Act on an OSD: in, out, start, stop, scrub.
+
+    Proxmox has no "up"/"down" endpoints; they are accepted as aliases of
+    start/stop (the OSD daemon), which is what marks an OSD up or down.
+    """
+    from app.services import ceph as ceph_svc
+    aliases = {"up": "start", "down": "stop"}
+    allowed = {"in", "out", "start", "stop", "scrub", "up", "down"}
     if action not in allowed:
-        raise HTTPException(status_code=400, detail=f"Invalid action. Allowed: {allowed}")
+        raise HTTPException(status_code=400, detail=f"Invalid action. Allowed: {sorted(allowed)}")
+    op = aliases.get(action, action)
+    audit_action = f"ceph_osd_{op}"
     host = _get_host(host_id, db)
+    pve = _pve(host)
+    if op in ("start", "stop"):
+        try:
+            tree = pve.nodes(node).ceph.osd.get()
+        except Exception as e:
+            _ceph_fail(request, db, current_user, audit_action, host_id, node, e, osdid=osdid)
+        problem = ceph_svc.osd_stop_problem(tree, osdid, node)
+        if problem:
+            _ceph_refuse(request, db, current_user, audit_action, host_id, node, problem, osdid=osdid)
+        if op == "stop":
+            safety = _cmd_safety(pve, node, "osd", osdid, "stop")
+            if safety is not None and not safety[0]:
+                _ceph_refuse(request, db, current_user, audit_action, host_id, node,
+                             f"Ceph reports stopping osd.{osdid} now would make data unavailable: "
+                             f"{safety[1] or 'not ok-to-stop'}. Mark it out and wait for recovery first.",
+                             osdid=osdid)
     try:
-        result = getattr(_pve(host).nodes(node).ceph.osd(osdid), action).post()
-        return {"upid": result} if result else {"success": True}
+        if op in ("start", "stop"):
+            result = getattr(pve.nodes(node).ceph, op).post(service=f"osd.{osdid}")
+        else:
+            result = getattr(pve.nodes(node).ceph.osd(osdid), op).post()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        _ceph_fail(request, db, current_user, audit_action, host_id, node, e, osdid=osdid)
+    _ceph_audit(request, db, current_user, audit_action, host_id, node, upid=result, osdid=osdid)
+    return _ceph_task(result, host_id, node, current_user, f"osd.{osdid} on {node}")
 
 
 # ── APT / Package updates ──────────────────────────────────────────────────────

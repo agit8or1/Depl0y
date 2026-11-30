@@ -33,6 +33,12 @@ _TASK_DURATIONS = {
     "vzrestore": 300,
     "download": 120,
     "imgcopy": 60,
+    "cephcreateosd": 120,
+    "cephdestroyosd": 60,
+    "cephcreatemon": 60,
+    "cephdestroymon": 30,
+    "cephfscreate": 60,
+    "cephdestroyfs": 60,
 }
 
 

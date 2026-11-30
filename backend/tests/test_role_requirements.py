@@ -43,6 +43,23 @@ EXPECTED = {
     ("PUT", "/updates/schedule"): "admin",
     ("DELETE", "/isos/{iso_id}"): "admin",
     ("GET", "/system-updates/log"): "admin",
+    # Ceph lifecycle: cluster-wide storage, admin-only; reads stay open
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/init"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/osd"): "admin",
+    ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/osd/{osdid}"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/osd/{osdid}/{action}"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/mon/{monid}"): "admin",
+    ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/mon/{monid}"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/mgr/{mgrid}"): "admin",
+    ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/mgr/{mgrid}"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/mds/{name}"): "admin",
+    ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/mds/{name}"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/fs/{name}"): "admin",
+    ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/fs/{name}"): "admin",
+    ("POST", "/pve-node/{host_id}/nodes/{node}/ceph/pools"): "admin",
+    ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/pools/{pool}"): "admin",
+    ("GET", "/pve-node/{host_id}/nodes/{node}/ceph/disks"): "viewer",
+    ("GET", "/pve-node/{host_id}/nodes/{node}/ceph/setup-state"): "viewer",
     # logs into a Proxmox host as root
     ("GET", "/cloud-images/ssh-status"): "operator",
     # unchanged guest-level actions stay operator (guards against over-tightening)

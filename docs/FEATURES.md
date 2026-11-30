@@ -169,11 +169,17 @@ count, download size, context length and VRAM requirement, filterable by
 category (chat, code, vision, reasoning, embedding) and by size. Depl0y then
 builds the guest and installs the serving stack around the chosen model.
 
-Engines: Ollama, llama.cpp (GGUF), vLLM (OpenAI-compatible) and LocalAI, plus
-Stable Diffusion (ComfyUI). Optional NVIDIA (CUDA) or AMD (ROCm) GPU passthrough
-with driver installation, and add-ons such as Open WebUI. Simple mode asks four
-questions; advanced mode exposes the full engine / model / GPU / OS / storage
-matrix. Deployed instances are tracked on their own tab.
+Engines: Ollama, llama.cpp (a pinned `llama-server` release serving the chosen
+GGUF model), vLLM (OpenAI-compatible, NVIDIA only) and LocalAI (pinned image,
+model installed from its gallery), plus Stable Diffusion (ComfyUI). Optional
+NVIDIA (CUDA) or AMD (ROCm, from AMD's signed repositories) GPU passthrough —
+the device is attached before first boot — with driver installation, and add-ons
+such as Open WebUI wired to whichever engine is deployed. Downloads are pinned
+and checksum-verified where upstream publishes digests. The in-guest setup
+reports its stage, failures and completion back to the deployment screen. The
+wizard only offers engine / model / GPU / OS / UI combinations the backend can
+deploy. Simple mode asks four questions; advanced mode exposes the full matrix.
+Deployed instances are tracked on their own tab.
 
 Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
 

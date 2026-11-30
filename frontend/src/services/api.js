@@ -393,6 +393,7 @@ export default {
     deploy: (data) => api.post('/llm/deploy', data),
     listDeployments: () => api.get('/llm/deployments'),
     getDeployment: (id) => api.get(`/llm/deployments/${id}`),
+    getSetupStatus: (vmId) => api.get(`/llm/setup-status/${vmId}`),
     // Ollama Model Manager
     getVMModels: (vmId) => api.get(`/llm/ai-tune/${vmId}/models`),
     pullModel: (vmId, model) => api.post(`/llm/ai-tune/${vmId}/models/pull`, { model }),

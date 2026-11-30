@@ -20,7 +20,14 @@ from app.models import (
     VMStatus,
     VirtualMachine,
 )
-from app.services.llm_cloudinit import LLMCloudInitService
+from app.services.llm_cloudinit import (
+    GGUF_MODELS,
+    LOCALAI_GALLERY_MODELS,
+    SETUP_STATUS_FILE,
+    VLLM_MODELS,
+    LLMCloudInitService,
+    engine_api_port,
+)
 from app.services.ssh_hw import SSH_DISABLED_ALGORITHMS
 from app.services.ssh_trust import ssh_connect
 
@@ -32,43 +39,76 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 LLM_CATALOG: Dict[str, Any] = {
+    # Per engine: which GPU vendors it can be deployed with, whether CPU-only
+    # works, which UI options apply, which OS variants it supports and its API
+    # port. The wizard only offers these combinations and /deploy rejects others.
     "engines": [
         {
             "id": "ollama",
             "name": "Ollama",
             "description": "Easy setup with a wide model library. Runs on CPU and GPU. Recommended for most users.",
             "recommended": True,
+            "gpu_types": ["nvidia", "amd"],
+            "cpu_supported": True,
+            "ui_types": ["open-webui", "api-only"],
+            "os_variants": ["ubuntu2404", "ubuntu2204"],
+            "api_port": 11434,
         },
         {
             "id": "llama.cpp",
             "name": "llama.cpp",
-            "description": "High-performance C++ inference. Ideal for power users who want maximum throughput.",
+            "description": "High-performance C++ inference (llama-server) serving a GGUF model with an OpenAI-compatible API on port 8080. Runs on CPU, NVIDIA (CUDA) or AMD (ROCm).",
             "recommended": False,
+            "gpu_types": ["nvidia", "amd"],
+            "cpu_supported": True,
+            "ui_types": ["open-webui", "api-only"],
+            "os_variants": ["ubuntu2404", "ubuntu2204"],
+            "api_port": 8080,
         },
         {
             "id": "vllm",
             "name": "vLLM",
-            "description": "GPU-optimized production serving with OpenAI-compatible API. Requires NVIDIA GPU. Best throughput for concurrent users.",
+            "description": "GPU-optimized production serving with OpenAI-compatible API on port 8000. Requires an NVIDIA GPU and Ubuntu 24.04. Best throughput for concurrent users.",
             "recommended": False,
             "gpu_required": True,
+            "gpu_types": ["nvidia"],
+            "cpu_supported": False,
+            "ui_types": ["open-webui", "api-only"],
+            "os_variants": ["ubuntu2404"],
+            "api_port": 8000,
         },
         {
             "id": "localai",
             "name": "LocalAI",
-            "description": "Drop-in OpenAI API replacement. Runs on CPU or GPU. Great for apps already using the OpenAI SDK.",
+            "description": "Drop-in OpenAI API replacement on port 8080. Runs on CPU or GPU. Great for apps already using the OpenAI SDK.",
             "recommended": False,
+            "gpu_types": ["nvidia", "amd"],
+            "cpu_supported": True,
+            "ui_types": ["open-webui", "api-only"],
+            "os_variants": ["ubuntu2404", "ubuntu2204"],
+            "api_port": 8080,
         },
         {
             "id": "stable-diffusion",
             "name": "Stable Diffusion (ComfyUI)",
             "description": "AI image generation engine. Deploys ComfyUI on port 8188. Generates images from text prompts. GPU strongly recommended.",
             "recommended": False,
+            "gpu_types": ["nvidia", "amd"],
+            "cpu_supported": True,
+            "ui_types": ["comfyui", "api-only"],
+            "os_variants": ["ubuntu2404", "ubuntu2204"],
+            "api_port": 8188,
         },
         {
             "id": "meme-maker",
             "name": "Meme Maker",
             "description": "AI-powered meme generator. Enter a topic or upload an image; the AI suggests formats and captions, then generates the image. Runs ComfyUI + Ollama on the VM.",
             "recommended": False,
+            "gpu_types": ["nvidia", "amd"],
+            "cpu_supported": True,
+            "ui_types": ["api-only", "comfyui"],
+            "os_variants": ["ubuntu2404", "ubuntu2204"],
+            "api_port": 8189,
         },
     ],
     "models": {
@@ -489,7 +529,7 @@ LLM_CATALOG: Dict[str, Any] = {
         {
             "id": "api-only",
             "name": "API Only",
-            "description": "Just the inference API (Ollama REST on port 11434). For developers and custom frontends.",
+            "description": "Just the engine's inference API (Ollama on 11434, llama.cpp and LocalAI on 8080, vLLM on 8000). For developers and custom frontends.",
             "recommended": False,
             "port": 11434,
         },
@@ -503,9 +543,31 @@ LLM_CATALOG: Dict[str, Any] = {
     ],
 }
 
+
+def _annotate_model_sources() -> None:
+    """Show where each non-Ollama model is downloaded from.
+
+    The download sources live with the cloud-init generator; a catalogue model
+    without one fails here at import rather than on a half-built VM."""
+    for m in LLM_CATALOG["models"]["llama.cpp"]:
+        src = GGUF_MODELS[m["id"]]
+        m["source"] = f"huggingface.co/{src['repo']} ({src['file']})"
+        m["size_gb"] = round(src["size_bytes"] / 1e9, 1)
+    for m in LLM_CATALOG["models"]["localai"]:
+        m["source"] = f"LocalAI gallery: {LOCALAI_GALLERY_MODELS[m['id']]}"
+    for m in LLM_CATALOG["models"]["vllm"]:
+        m["source"] = f"huggingface.co/{VLLM_MODELS[m['id']]['repo']}"
+
+
+_annotate_model_sources()
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _engine_info(engine: str) -> Optional[Dict[str, Any]]:
+    return next((e for e in LLM_CATALOG["engines"] if e["id"] == engine), None)
 
 
 def _access_port(engine: str, ui_type: str) -> int:
@@ -516,11 +578,52 @@ def _access_port(engine: str, ui_type: str) -> int:
         return 8188
     if engine == "meme-maker":
         return 8189
-    if engine == "vllm":
-        return 8000
-    if engine == "localai":
-        return 8080
-    return 11434  # ollama default
+    return engine_api_port(engine) or 11434
+
+
+def validate_llm_selection(
+    engine: str,
+    model: str,
+    ui_type: str,
+    gpu_enabled: bool,
+    gpu_type: Optional[str],
+    gpu_device_id: Optional[str],
+    os_variant: Optional[str],
+) -> Optional[str]:
+    """Return why this engine/model/UI/GPU/OS combination cannot be deployed,
+    or None when the backend can deploy it."""
+    info = _engine_info(engine)
+    if info is None:
+        return f"Invalid engine. Choose one of: {[e['id'] for e in LLM_CATALOG['engines']]}"
+    if model not in [m["id"] for m in LLM_CATALOG["models"].get(engine, [])]:
+        return f"Invalid model '{model}' for engine '{engine}'."
+    if ui_type not in [u["id"] for u in LLM_CATALOG["ui_options"]]:
+        return f"Invalid UI type. Choose one of: {[u['id'] for u in LLM_CATALOG['ui_options']]}"
+    if ui_type not in info["ui_types"]:
+        return f"UI '{ui_type}' is not available with {info['name']}; choose one of: {info['ui_types']}"
+    if os_variant and os_variant not in info["os_variants"]:
+        return f"{info['name']} cannot be deployed on '{os_variant}'; supported: {info['os_variants']}"
+    if gpu_enabled:
+        if gpu_type not in info["gpu_types"]:
+            return f"{info['name']} supports these GPU types: {info['gpu_types']} (got '{gpu_type}')"
+        if not gpu_device_id:
+            return "Select the GPU's PCI device to pass through to the VM."
+    elif not info["cpu_supported"]:
+        return f"{info['name']} requires a GPU ({', '.join(info['gpu_types'])})."
+    return None
+
+
+def _hostpci_value(gpu_device_id: str) -> str:
+    """hostpci0 value for a compute GPU.
+
+    Pass every function of the device (GPU plus its HDMI audio function,
+    which normally shares the IOMMU group) by dropping the '.0' suffix, as the
+    Proxmox UI's "All Functions" does. No x-vga: the GPU is used for compute
+    and the VM keeps its emulated display for the console."""
+    dev = gpu_device_id.strip()
+    if dev.endswith(".0"):
+        dev = dev[:-2]
+    return f"{dev},pcie=1"
 
 
 # ---------------------------------------------------------------------------
@@ -668,27 +771,18 @@ async def deploy_llm(
     if _node is None or _node.host_id != deploy_data.proxmox_host_id:
         raise HTTPException(status_code=400, detail="node_id does not belong to proxmox_host_id")
 
-    # --- Validate selections against catalog ---
-    valid_engines = [e["id"] for e in LLM_CATALOG["engines"]]
-    if deploy_data.engine not in valid_engines:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid engine. Choose one of: {valid_engines}",
-        )
-
-    valid_models = [m["id"] for m in LLM_CATALOG["models"].get(deploy_data.engine, [])]
-    if deploy_data.model not in valid_models:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid model '{deploy_data.model}' for engine '{deploy_data.engine}'.",
-        )
-
-    valid_ui = [u["id"] for u in LLM_CATALOG["ui_options"]]
-    if deploy_data.ui_type not in valid_ui:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid UI type. Choose one of: {valid_ui}",
-        )
+    # --- Validate the engine/model/UI/GPU/OS combination against the catalog ---
+    problem = validate_llm_selection(
+        engine=deploy_data.engine,
+        model=deploy_data.model,
+        ui_type=deploy_data.ui_type,
+        gpu_enabled=deploy_data.gpu_enabled,
+        gpu_type=deploy_data.gpu_type,
+        gpu_device_id=deploy_data.gpu_device_id,
+        os_variant=deploy_data.os_variant,
+    )
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
 
     # --- Resolve cloud image ---
     cloud_image_id = deploy_data.cloud_image_id
@@ -834,7 +928,12 @@ def _deploy_llm_background(
     gpu_enabled: bool,
     gpu_device_id: Optional[str],
 ):
-    """Background task: run the standard Linux deployment, then attach GPU if requested."""
+    """Background task: run the standard Linux deployment with the GPU attached.
+
+    The passthrough device goes into the VM config together with the other
+    hardware settings, before the first start: a hostpci change on a running
+    VM only takes effect after a full power cycle, so attaching it afterwards
+    left the guest installing drivers for a GPU it could not see."""
     from app.core.database import SessionLocal
     from app.services.deployment import DeploymentService
 
@@ -846,35 +945,14 @@ def _deploy_llm_background(
             return
 
         svc = DeploymentService(task_db)
-        svc.deploy_linux_vm(vm_id)
-
-        # Attach GPU passthrough device after VM is created (before or after start)
         if gpu_enabled and gpu_device_id:
-            try:
-                vm = task_db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
-                if vm and vm.vmid:
-                    host = (
-                        task_db.query(ProxmoxHost)
-                        .filter(ProxmoxHost.id == vm.proxmox_host_id)
-                        .first()
-                    )
-                    node = (
-                        task_db.query(ProxmoxNode)
-                        .filter(ProxmoxNode.id == vm.node_id)
-                        .first()
-                    )
-                    if host and node:
-                        from app.services.proxmox import ProxmoxService
-
-                        px = ProxmoxService(host)
-                        px.proxmox.nodes(node.node_name).qemu(vm.vmid).config.put(
-                            hostpci0=f"{gpu_device_id},pcie=1,x-vga=1"
-                        )
-                        logger.info(
-                            f"GPU passthrough device {gpu_device_id} attached to VM {vm.vmid}"
-                        )
-            except Exception as gpu_err:
-                logger.error(f"GPU passthrough setup failed for VM {vm_id}: {gpu_err}")
+            ok = svc.deploy_linux_vm(
+                vm_id, extra_vm_config={"hostpci0": _hostpci_value(gpu_device_id)}
+            )
+            if ok:
+                _verify_gpu_vm_started(task_db, vm_id, gpu_device_id)
+        else:
+            svc.deploy_linux_vm(vm_id)
 
     except Exception as e:
         logger.error(f"LLM VM deployment background task failed: {e}")
@@ -885,6 +963,45 @@ def _deploy_llm_background(
             task_db.commit()
     finally:
         task_db.close()
+
+
+def _verify_gpu_vm_started(task_db, vm_id: int, gpu_device_id: str, timeout: int = 90) -> None:
+    """Mark the deployment failed if the VM does not come up with its GPU.
+
+    Proxmox accepts the start request and fails asynchronously when the PCI
+    device cannot be passed through (no IOMMU, device in use, vfio not
+    bound), so the start call alone does not tell us the VM is running."""
+    import time
+
+    from app.services.proxmox import ProxmoxService
+
+    vm = task_db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
+    if not vm or not vm.vmid:
+        return
+    host = task_db.query(ProxmoxHost).filter(ProxmoxHost.id == vm.proxmox_host_id).first()
+    node = task_db.query(ProxmoxNode).filter(ProxmoxNode.id == vm.node_id).first()
+    if not host or not node:
+        return
+    px = ProxmoxService(host)
+    state = "unknown"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            state = px.proxmox.nodes(node.node_name).qemu(vm.vmid).status.current.get().get("status", "unknown")
+        except Exception as e:  # transient API error: keep polling
+            logger.warning(f"Could not read status of VM {vm.vmid}: {e}")
+        if state == "running":
+            logger.info(f"VM {vm.vmid} is running with GPU {gpu_device_id} passed through")
+            return
+        time.sleep(5)
+    vm.status = VMStatus.ERROR
+    vm.status_message = "VM did not start with the GPU attached"
+    vm.error_message = (
+        f"VM {vm.vmid} is '{state}' after start with PCI device {gpu_device_id} passed through. "
+        "Check that IOMMU is enabled on the node, the GPU is in its own IOMMU group and is not "
+        "used by the host or another VM (see the start task log in Proxmox)."
+    )
+    task_db.commit()
 
 
 @router.get("/deployments")
@@ -959,6 +1076,68 @@ def get_llm_deployment(
         "access_url": access_url,
         "created_at": dep.created_at.isoformat(),
     }
+
+
+def _parse_setup_status(raw: Any) -> Dict[str, Any]:
+    """Normalise the guest's status.json (as returned by the agent's file-read)."""
+    import json
+
+    content = raw.get("content") if isinstance(raw, dict) else raw
+    try:
+        data = json.loads(content or "")
+    except (TypeError, ValueError):
+        return {"available": False, "state": "unknown", "error": "Setup status file is not valid JSON"}
+    if not isinstance(data, dict):
+        return {"available": False, "state": "unknown", "error": "Setup status file is not a JSON object"}
+    state = data.get("state")
+    if state not in ("running", "rebooting", "failed", "complete"):
+        state = "unknown"
+    warnings = data.get("warnings") if isinstance(data.get("warnings"), list) else []
+    return {
+        "available": True,
+        "state": state,
+        "stage": str(data.get("stage") or "")[:64],
+        "message": str(data.get("message") or "")[:2000],
+        "warnings": [str(w)[:500] for w in warnings][:20],
+        "updated": str(data.get("updated") or "")[:32],
+        "error": None,
+    }
+
+
+@router.get("/setup-status/{vm_id}")
+def get_llm_setup_status(
+    vm_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Report the in-guest setup progress of an LLM VM.
+
+    The setup script writes its stage, state (running / rebooting / failed /
+    complete), message and warnings to a status file; this reads it through
+    the QEMU guest agent, so it needs no SSH credentials."""
+    vm = db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
+    if not vm:
+        raise HTTPException(status_code=404, detail="VM not found")
+    ensure_host_access(current_user, vm.proxmox_host_id, db)
+    if not db.query(LLMDeployment).filter(LLMDeployment.vm_id == vm_id).first():
+        raise HTTPException(status_code=404, detail="VM is not an LLM deployment")
+    if not vm.vmid:
+        return {"available": False, "state": "pending", "error": "VM not created yet"}
+
+    host = db.query(ProxmoxHost).filter(ProxmoxHost.id == vm.proxmox_host_id).first()
+    node = db.query(ProxmoxNode).filter(ProxmoxNode.id == vm.node_id).first()
+    if not host or not node:
+        return {"available": False, "state": "unknown", "error": "Host or node not found"}
+    try:
+        from app.services.proxmox import ProxmoxService
+
+        px = ProxmoxService(host)
+        raw = px.proxmox.nodes(node.node_name).qemu(vm.vmid).agent("file-read").get(file=SETUP_STATUS_FILE)
+    except Exception as e:
+        # Agent not up yet (VM booting / cloud-init still installing it) or
+        # the script has not written its first status yet.
+        return {"available": False, "state": "pending", "error": f"Guest agent: {e}"}
+    return _parse_setup_status(raw)
 
 
 @router.post("/ai-tune/{vm_id}")

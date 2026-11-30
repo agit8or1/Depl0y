@@ -8,13 +8,18 @@ Deploy a fully self-hosted AI inference server on your own Proxmox infrastructur
 
 **Deploy LLM** provisions a complete VM running an open-source model. Pick the serving engine:
 
-| Engine | Best For | API | GPU |
-|--------|----------|-----|-----|
-| **Ollama** | Easy setup, wide model library | `/api/generate` (port 11434) | Optional |
-| **llama.cpp** | High-performance C++ inference | Standalone server | Optional |
-| **vLLM** | OpenAI-compatible production API | OpenAI format (port 8000) | Required (NVIDIA) |
-| **LocalAI** | Drop-in OpenAI API replacement | OpenAI format (port 8080) | Optional |
-| **Stable Diffusion (ComfyUI)** | AI image generation | ComfyUI web UI (port 8188) | Optional (strongly recommended) |
+| Engine | Best For | API | GPU | OS |
+|--------|----------|-----|-----|----|
+| **Ollama** | Easy setup, wide model library | `/api/generate` (port 11434) | Optional (NVIDIA or AMD) | Ubuntu 22.04 / 24.04 |
+| **llama.cpp** | High-performance C++ inference of a GGUF model | `llama-server`, OpenAI format (port 8080) | Optional (NVIDIA or AMD) | Ubuntu 22.04 / 24.04 |
+| **vLLM** | OpenAI-compatible production API | OpenAI format (port 8000) | Required (NVIDIA) | Ubuntu 24.04 only |
+| **LocalAI** | Drop-in OpenAI API replacement | OpenAI format (port 8080) | Optional (NVIDIA or AMD) | Ubuntu 22.04 / 24.04 |
+| **Stable Diffusion (ComfyUI)** | AI image generation | ComfyUI web UI (port 8188) | Optional (strongly recommended) | Ubuntu 22.04 / 24.04 |
+
+The wizard only offers combinations the backend can deploy: llama.cpp lists GGUF
+models, vLLM lists Hugging Face models and needs an NVIDIA GPU and Ubuntu 24.04
+(its current releases need Python 3.11+), and the image engines use ComfyUI
+rather than Open WebUI. The API rejects any other combination.
 
 ---
 
@@ -73,7 +78,7 @@ For Humor & Memes (Stable Diffusion):
 | Balanced | DreamShaper 8 | 12 GB | 40 GB |
 | High Quality | SDXL 1.0 | 24 GB | 60 GB |
 
-**Step 3 — GPU:** Select None (CPU-only), NVIDIA, or AMD. A GPU is strongly recommended for Stable Diffusion (CPU generation is very slow).
+**Step 3 — GPU:** Select None (CPU-only), NVIDIA, or AMD. A GPU is strongly recommended for Stable Diffusion (CPU generation is very slow). You then pick the GPU's PCI device on the Infrastructure step.
 
 **Step 4 — Web UI:** For text use cases, choose Open WebUI (ChatGPT-like interface on port 3000) or API-only. For Humor & Memes, ComfyUI is automatically deployed on port 8188.
 
@@ -88,9 +93,9 @@ Full control across 8 steps:
 1. **Engine** — Ollama / llama.cpp / vLLM / LocalAI
 2. **Model** — browse the catalog with per-model RAM, VRAM, and disk requirements
 3. **Hardware profile** — CPU-only or GPU accelerated (5–20× faster inference)
-4. **GPU device** — select the specific PCI device from your Proxmox node (requires IOMMU)
+4. **OS** — the Ubuntu releases the engine supports
 5. **UI** — Open WebUI or API-only
-6. **Infrastructure** — host, node, storage pool, network bridge
+6. **Infrastructure** — host, node, storage pool, network bridge, and — with GPU acceleration — the GPU's PCI device (requires IOMMU)
 7. **Credentials & sizing** — VM name, IP, username, password, CPU/RAM/disk overrides
 8. **Review & deploy**
 
@@ -98,17 +103,45 @@ Full control across 8 steps:
 
 ## What Happens During Deployment
 
-The VM is provisioned using cloud-init. After first boot, a background script (`/opt/setup-llm.sh`) automatically:
+The VM is provisioned using cloud-init. With GPU acceleration the selected PCI
+device is passed through (all functions, `pcie=1`, on a q35/UEFI VM) **before the
+VM's first boot**, and Depl0y marks the deployment failed if the VM then does not
+start (typically IOMMU or vfio problems on the node). After first boot, a
+background script (`/opt/setup-llm.sh`) automatically:
 
-1. Installs GPU drivers (NVIDIA `ubuntu-drivers` or AMD ROCm) if enabled
-2. Installs the selected inference engine
-3. Pulls the selected model
-4. **Auto-tunes thread count** — benchmarks 4–6 thread-count candidates via the Ollama API and bakes the winner into the model's Modelfile (`PARAMETER num_thread N`)
-5. Optionally deploys Open WebUI via Docker
-6. Logs all output to `/var/log/llm-setup.log`
-7. Saves the tuning report to `/var/log/llm-tuning.log`
+1. Installs GPU drivers if enabled, after checking that the GPU is visible in the VM:
+   - **NVIDIA** — Ubuntu's signed driver packages via `ubuntu-drivers install`
+   - **AMD** — the `amdgpu-dkms` kernel driver (AMD driver release 30.30.4) and ROCm 7.2.4 from
+     AMD's own apt repositories (`repo.radeon.com`), whose signing key is checked against its
+     fingerprint before it is trusted. Ubuntu 22.04 and 24.04 are supported.
 
-Setup takes **5–30 minutes** depending on model size and internet speed. The Depl0y progress tracker shows live stage updates.
+   If the new driver needs a reboot, the VM reboots once and setup resumes automatically.
+2. Installs the selected inference engine, pinned to a tested release:
+   - **llama.cpp** — the prebuilt `llama-server` from release `b12423` (CPU, CUDA 12.8 or ROCm
+     build), checked against the release's SHA-256 digest
+   - **LocalAI** — the `localai/localai:v4.12.1` image (CPU, `-gpu-nvidia-cuda-12` or
+     `-gpu-hipblas`); with NVIDIA, the NVIDIA Container Toolkit 1.20.2
+   - **vLLM** — `vllm==0.33.0` in a virtualenv
+3. Downloads the selected model:
+   - **Ollama** — `ollama pull`
+   - **llama.cpp** — the model's GGUF file from Hugging Face, pinned to a repository commit and
+     checked against its SHA-256 (e.g. `Meta-Llama-3.1-8B-Instruct.Q4_K_M.gguf`)
+   - **LocalAI** — the model's LocalAI gallery entry (e.g. `meta-llama-3.1-8b-instruct`), which
+     LocalAI downloads and verifies on start
+   - **vLLM** — the Hugging Face repository at a pinned commit (Meta's gated Llama repositories
+     are replaced by their ungated, identical `unsloth/` mirrors and served under the Meta name)
+4. Runs the engine as a systemd service (`llama-server`, `localai`, `vllm`; llama.cpp and vLLM run
+   as their own unprivileged user with a sandboxed unit), waits for it to report healthy and sends
+   one test chat request so a model that does not load is caught during setup
+5. **Ollama only: auto-tunes thread count** — benchmarks 4–6 thread-count candidates via the Ollama API and bakes the winner into the model's Modelfile (`PARAMETER num_thread N`)
+6. Optionally deploys Open WebUI (`v0.13.1`) via Docker, connected to Ollama or to the engine's
+   OpenAI-compatible `/v1` endpoint
+7. Logs all output to `/var/log/llm-setup.log`, and Ollama's tuning report to `/var/log/llm-tuning.log`
+
+Setup takes **5–30 minutes** depending on model size and internet speed (vLLM and large models
+longer). The script records its stage in `/var/lib/depl0y-llm/status.json`; the deployment
+progress screen reads it through the QEMU guest agent and shows the current stage, a failure
+(with the step that failed), a GPU-driver reboot, warnings, or completion.
 
 ---
 
@@ -119,6 +152,7 @@ After deployment:
 | Engine | URL |
 |--------|-----|
 | Ollama | `http://<vm-ip>:11434` |
+| llama.cpp | `http://<vm-ip>:8080` (OpenAI-compatible) |
 | vLLM | `http://<vm-ip>:8000` (OpenAI-compatible) |
 | LocalAI | `http://<vm-ip>:8080` (OpenAI-compatible) |
 | Open WebUI | `http://<vm-ip>:3000` |
@@ -128,7 +162,8 @@ After deployment:
 
 ## Using Open WebUI
 
-Open WebUI provides a full ChatGPT-like interface connected directly to your local Ollama instance.
+Open WebUI provides a full ChatGPT-like interface connected directly to the VM's engine: Ollama
+natively, llama.cpp / LocalAI / vLLM through their OpenAI-compatible `/v1` API.
 
 1. Navigate to `http://<vm-ip>:3000`
 2. Create an account (stored locally on the VM)
@@ -151,7 +186,11 @@ curl http://<vm-ip>:11434/api/chat \
 
 ---
 
-## Using vLLM / LocalAI (OpenAI-compatible)
+## Using llama.cpp / vLLM / LocalAI (OpenAI-compatible)
+
+The model name is the catalogue id for llama.cpp (e.g. `llama-3.1-8b-instruct`, port 8080), the
+gallery name for LocalAI (e.g. `meta-llama-3.1-8b-instruct`, port 8080) and the Hugging Face name
+for vLLM (port 8000). `GET /v1/models` lists it.
 
 ```python
 from openai import OpenAI
@@ -186,10 +225,18 @@ print(response.choices[0].message.content)
 
 ## Troubleshooting
 
-**Setup still running after 30 minutes**
+**Setup still running after 30 minutes, or reported as failed**
 ```bash
 ssh <username>@<vm-ip>
+cat /var/lib/depl0y-llm/status.json   # stage, state and the failing step
 tail -f /var/log/llm-setup.log
+```
+`/opt/setup-llm.sh` can be re-run as root after fixing the cause.
+
+**llama.cpp / LocalAI / vLLM service problems**
+```bash
+sudo journalctl -u llama-server -n 50   # or: -u localai, -u vllm
+curl http://localhost:8080/health       # llama.cpp; vLLM: :8000/health
 ```
 
 **Model not loaded / slow first response**
@@ -210,7 +257,9 @@ sudo journalctl -u ollama -n 50
 **GPU not detected**
 - Verify IOMMU is enabled: `dmesg | grep -i iommu`
 - Check the GPU is in its own IOMMU group in Proxmox
-- NVIDIA: `nvidia-smi` inside the VM
+- Inside the VM: `lspci -nn | grep -Ei 'vga|3d|display'` should list the GPU
+- NVIDIA: `nvidia-smi`; AMD: `/opt/rocm/bin/rocminfo` and `ls /dev/kfd`
+- Setting `hostpciN` on a VM needs the Proxmox `root@pam` user (or a mapped PCI resource)
 
 ---
 

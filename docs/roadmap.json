@@ -884,10 +884,11 @@
       "id": "readiness.dev-status",
       "category": "readiness",
       "title": "Evidence-based roadmap with automatic status",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
+      "status": "complete",
+      "evidence": ["production", "automated-tests"],
+      "verified": "2026-11-30",
       "docs": "ROADMAP.md",
-      "note": "This page. Generator tests, reconciliation and the stale-file check verified on GitHub Actions on 2026-11-30 (a trailer-less product commit and stale files both fail on a branch). Complete once main has published a regenerated status without a manual fix."
+      "note": "This page. Verified on GitHub Actions: a trailer-less product commit and stale files both fail on a branch, and main published a regenerated status (f09d741) through the ruleset without starting another run."
     },
     {
       "id": "readiness.security-advisories",

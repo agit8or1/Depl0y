@@ -38,14 +38,14 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
   <a href="ROADMAP.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-      <img src="docs/dev-status.svg" width="880" alt="Development status: 43% complete, 43 of 99 roadmap items verified in production">
+      <img src="docs/dev-status.svg" width="880" alt="Development status: 44% complete, 44 of 99 roadmap items verified in production">
     </picture>
   </a>
 </p>
 
-**43% complete** — 43 of 99 tracked items are verified on a production install. Code that is merged but untested is *not* counted.
+**44% complete** — 44 of 99 tracked items are verified on a production install. Code that is merged but untested is *not* counted.
 
-🟢 Complete **43** · 🔵 Awaiting verification **35** · 🟡 Partial **6** · 🟣 In progress **1** · ⚪ Planned **11** · 🔴 Blocked **3** · ⚫ Deferred **4**
+🟢 Complete **44** · 🔵 Awaiting verification **34** · 🟡 Partial **6** · 🟣 In progress **1** · ⚪ Planned **11** · 🔴 Blocked **3** · ⚫ Deferred **4**
 
 <details>
 <summary><b>Progress by category</b></summary>
@@ -63,7 +63,7 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
 | MSP and product integrations | `███░░░░░░░░░░░░░░░░░` 16% | 1 / 6 |
 | User interface and experience | `████████░░░░░░░░░░░░` 44% | 4 / 9 |
 | Installation and upgrades | `██████████░░░░░░░░░░` 50% | 3 / 6 |
-| Testing and production readiness | `█████░░░░░░░░░░░░░░░` 28% | 2 / 7 |
+| Testing and production readiness | `████████░░░░░░░░░░░░` 42% | 3 / 7 |
 
 </details>
 

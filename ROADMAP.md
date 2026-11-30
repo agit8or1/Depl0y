@@ -2,11 +2,11 @@
 
 # Depl0y roadmap and development status
 
-**43% complete** — 43 of 99 tracked items verified on a production install (as of 2026-11-30).
+**44% complete** — 44 of 99 tracked items verified on a production install (as of 2026-11-30).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: 43% complete">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: 44% complete">
 </picture>
 
 This page is generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth. The same data is published for tools as [`docs/dev-status.json`](docs/dev-status.json).
@@ -44,8 +44,8 @@ Completion is `complete ÷ (all items − deferred)`, rounded down. Production e
 | [MSP and product integrations](#msp-and-product-integrations) | `█░░░░░░░░░` 16% | 1 / 6 | 2 | 1 | 0 | 2 | 0 | 1 |
 | [User interface and experience](#user-interface-and-experience) | `████░░░░░░` 44% | 4 / 9 | 2 | 1 | 0 | 2 | 0 | 0 |
 | [Installation and upgrades](#installation-and-upgrades) | `█████░░░░░` 50% | 3 / 6 | 2 | 0 | 0 | 1 | 0 | 2 |
-| [Testing and production readiness](#testing-and-production-readiness) | `██░░░░░░░░` 28% | 2 / 7 | 1 | 2 | 1 | 1 | 0 | 0 |
-| **All categories** | `████░░░░░░` **43%** | **43 / 99** | 35 | 6 | 1 | 11 | 3 | 4 |
+| [Testing and production readiness](#testing-and-production-readiness) | `████░░░░░░` 42% | 3 / 7 | 0 | 2 | 1 | 1 | 0 | 0 |
+| **All categories** | `████░░░░░░` **44%** | **44 / 99** | 34 | 6 | 1 | 11 | 3 | 4 |
 
 ## Proxmox cluster and host management
 
@@ -222,13 +222,13 @@ Completion is `complete ÷ (all items − deferred)`, rounded down. Production e
 
 ## Testing and production readiness
 
-28% — 2 of 7 verified.
+42% — 3 of 7 verified.
 
 | Status | Item | Evidence | Notes |
 |---|---|---|---|
 | 🟢 Complete | Daily pip and npm dependency audit <br><sub>`readiness.dependency-audit`</sub> | production, automated-tests | Scheduled audit passing daily on main. *Verified 2026-11-30.* |
+| 🟢 Complete | Evidence-based roadmap with automatic status <br><sub>`readiness.dev-status`</sub> | production, automated-tests | This page. Verified on GitHub Actions: a trailer-less product commit and stale files both fail on a branch, and main published a regenerated status (f09d741) through the ruleset without starting another run. *Verified 2026-11-30.* [Docs](ROADMAP.md) |
 | 🟢 Complete | Private vulnerability reporting and published advisories <br><sub>`readiness.security-advisories`</sub> | production | Two GitHub security advisories published for 2.2.111 and 2.2.114. *Verified 2026-11-10.* [Docs](SECURITY.md) |
-| 🔵 Awaiting verification | Evidence-based roadmap with automatic status <br><sub>`readiness.dev-status`</sub> | automated-tests | This page. Generator tests, reconciliation and the stale-file check verified on GitHub Actions on 2026-11-30 (a trailer-less product commit and stale files both fail on a branch). Complete once main has published a regenerated status without a manual fix. [Docs](ROADMAP.md) |
 | 🟡 Partial | Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | automated-tests | pytest runs on every push and pull request (.github/workflows/security.yml). 586 of 587 pass; test_host_scoping's /cloud-images/setup-templates case has failed on CI since 2026-11-10 because app/services/cloud_images.py creates /var/lib/depl0y at import, before the host check (500 instead of 403 on the runner). Scheduled runs skip tests, which hid it. |
 | 🟡 Partial | Frontend unit tests <br><sub>`readiness.frontend-tests`</sub> | automated-tests | One test file (report HTML sanitising); views and stores are untested. |
 | 🟣 In progress | SHA-pin every GitHub Action <br><sub>`readiness.action-pinning`</sub> | code | dev-status.yml is pinned; security.yml still uses version tags. |
@@ -240,7 +240,7 @@ Completion is `complete ÷ (all items − deferred)`, rounded down. Production e
 
 - **SHA-pin every GitHub Action** (`readiness.action-pinning`)
 
-### Verify what is already built (35)
+### Verify what is already built (34)
 
 - **Several clusters and standalone hosts in one installation** (`proxmox.multi-endpoint`)
 - **OS-level node shutdown and reboot through pvesh** (`proxmox.os-power`)
@@ -276,7 +276,6 @@ Completion is `complete ÷ (all items − deferred)`, rounded down. Production e
 - **Federated multi-site dashboard** (`ux.federated`)
 - **install.sh on Debian** (`install.installer-debian`)
 - **Automatic rollback when the updated backend fails its health check** (`install.updater-rollback`)
-- **Evidence-based roadmap with automatic status** (`readiness.dev-status`)
 
 ### Finish what is partial (6)
 

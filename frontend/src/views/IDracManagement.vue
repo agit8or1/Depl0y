@@ -406,7 +406,7 @@
                   </div>
                 </div>
                 <div class="chart-section" v-if="srv._thermal?.fans?.length">
-                  <h4>Fan Speeds (RPM)</h4>
+                  <h4>Fan Speeds ({{ fanUnit(srv._thermal) }})</h4>
                   <div class="chart-wrapper">
                     <Bar :data="fanChartData(srv._thermal)" :options="fanChartOptions" />
                   </div>
@@ -1136,7 +1136,7 @@ export default {
           issues.push({
             level: f.health.toLowerCase() === 'critical' ? 'critical' : 'warn',
             label: `Fan issue: ${f.name}`,
-            detail: f.reading_rpm != null ? `${f.reading_rpm} RPM` : '',
+            detail: f.reading_rpm != null ? `${f.reading_rpm} RPM` : (f.reading_percent != null ? `${f.reading_percent}%` : ''),
           })
         }
       }
@@ -1183,7 +1183,7 @@ export default {
       if (!Array.isArray(srv._logs)) return []
       const noisePatterns = /invalid command|command not found|no such file|ipmitool|sensors:/i
       return srv._logs
-        .filter(e => (e.severity === 'Critical' || e.severity === 'Warning') && !noisePatterns.test(e.message))
+        .filter(e => (e.severity === 'Critical' || e.severity === 'Warning') && !e.repaired && !noisePatterns.test(e.message))
         .slice(0, 5)
     }
 
@@ -1541,7 +1541,8 @@ export default {
     }
 
     const clearSel = async (srv) => {
-      if (!window.confirm(`Clear the System Event Log on ${srv.name}?\n\nThis only removes the BMC's historical event records. Current hardware state is unchanged. Use this when the rollup health stays Warning even though every component reports OK.`)) return
+      const logName = srv.idrac_type === 'ilo' ? 'Integrated Management Log (IML)' : 'System Event Log'
+      if (!window.confirm(`Clear the ${logName} on ${srv.name}?\n\nThis only removes the BMC's historical event records. Current hardware state is unchanged. Use this when the rollup health stays Warning even though every component reports OK.`)) return
       srv._clearingSel = true
       try {
         if (srv._stype === 'pve_node') await api.idrac.clearNodeSel(srv.id)
@@ -2159,11 +2160,14 @@ export default {
       return { labels, datasets: [{ label: tempLabel.value, data: values, backgroundColor: bgColors, borderRadius: 3 }] }
     }
 
+    // HPE iLO reports fan duty in percent rather than RPM.
+    const fanUnit = (thermal) => ((thermal?.fans || []).some(f => f.reading_rpm == null && f.reading_percent != null) ? '%' : 'RPM')
+
     const fanChartData = (thermal) => {
       const fans = thermal.fans || []
       return {
         labels: fans.map(f => f.name),
-        datasets: [{ label: 'RPM', data: fans.map(f => f.reading_rpm), backgroundColor: 'rgba(16,185,129,0.7)', borderRadius: 3 }]
+        datasets: [{ label: fanUnit(thermal), data: fans.map(f => f.reading_rpm ?? f.reading_percent), backgroundColor: 'rgba(16,185,129,0.7)', borderRadius: 3 }]
       }
     }
 
@@ -2194,7 +2198,7 @@ export default {
     const fanChartOptions = {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.raw} RPM` } } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.dataset.label === '%' ? `${ctx.raw}%` : `${ctx.raw} RPM` } } },
       scales: { y: { min: 0, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 9 }, maxRotation: 30 } } }
     }
 
@@ -2255,7 +2259,7 @@ export default {
       showStandaloneModal, standaloneForm, standaloneSaving, openAddStandalone, openEditStandalone, saveStandalone, deleteStandalone, deletePBS,
       showPBSModal, pbsForm, pbsSaving, openAddPBS, savePBS,
       pollNow,
-      tempChartData, fanChartData, powerChartData,
+      tempChartData, fanChartData, fanUnit, powerChartData,
       tempChartOptions, fanChartOptions, powerChartOptions,
       formatDate, formatRelative,
     }

@@ -91,6 +91,94 @@ _RESET_TYPES = {
 }
 
 
+class BmcNotSupported(Exception):
+    """The BMC type has no equivalent for the requested capability. The API
+    turns this into a 400 with the message, instead of a failing call."""
+
+
+# ── HPE iLO specifics ──────────────────────────────────────────────────────
+# iLO 4 (ProLiant Gen8/Gen9) uses the "Hp" Oem namespace; iLO 5 (Gen10 /
+# Gen10 Plus), iLO 6 (Gen11) and later use "Hpe". Both are read.
+# Reference: HPE iLO Redfish docs (servermanagementportal.ext.hpe.com),
+# "iLO 5 adaptation" and "Log services".
+_ILO_SERVER_GEN = {
+    "iLO 4": "Gen8/Gen9",
+    "iLO 5": "Gen10/Gen10 Plus",
+    "iLO 6": "Gen11",
+    "iLO 7": "Gen12",
+}
+
+# ResetType values every iLO 4/5/6 accepts. Used only when the system
+# resource does not publish ResetType@Redfish.AllowableValues.
+_ILO_DEFAULT_RESET_TYPES = ("On", "ForceOff", "GracefulShutdown", "ForceRestart", "Nmi", "PushPowerButton")
+
+_ILO_UNSUPPORTED_ACTIONS = {
+    "graceful_reset": "Graceful restart is not supported on this iLO "
+                      "(no GracefulRestart reset type); use Graceful Off, then Power On",
+    "power_cycle": "Power cycle is not supported on this iLO (no PowerCycle reset type); "
+                   "use Force Off, then Power On",
+}
+
+# Oem.Hpe.AggregateHealthStatus sub-systems that the component checks in
+# compute_current_health() do not already cover.
+_ILO_AGGREGATE_LABELS = {
+    "BiosOrHardwareHealth": "BIOS/hardware",
+    "Network": "Network",
+    "Storage": "Storage",
+    "SmartStorageBattery": "Smart Storage battery",
+}
+
+# iLO 4 HpMemory DIMMStatus -> Redfish health
+_ILO4_DIMM_HEALTH = {
+    "GoodInUse": "OK", "GoodPartiallyInUse": "OK", "PresentSpare": "OK", "PresentUnused": "OK",
+    "AddedButUnused": "Warning", "ConfigurationError": "Warning", "Degraded": "Warning",
+    "DoesNotMatch": "Warning", "NotSupported": "Warning", "UpgradedButUnused": "Warning",
+}
+
+
+def _hpe_oem(data: Dict[str, Any]) -> Dict[str, Any]:
+    oem = (data or {}).get("Oem") or {}
+    return oem.get("Hpe") or oem.get("Hp") or {}
+
+
+def _rel(path: Optional[str]) -> str:
+    """Strip scheme/host from an @odata.id or action target if present."""
+    if not path:
+        return ""
+    if path.startswith("http://") or path.startswith("https://"):
+        from urllib.parse import urlparse
+        u = urlparse(path)
+        return u.path + (f"?{u.query}" if u.query else "")
+    return path
+
+
+def _odata(link: Any) -> str:
+    """URI of a Redfish link object ({"@odata.id"}, or iLO 4's {"href"})."""
+    if isinstance(link, dict):
+        return _rel(link.get("@odata.id") or link.get("href") or "")
+    return ""
+
+
+def ilo_generation(manager: Optional[Dict[str, Any]]) -> str:
+    """'iLO 4' / 'iLO 5' / 'iLO 6' from a Managers/1 resource, or ''."""
+    import re as _re
+    if not manager:
+        return ""
+    fw = ((_hpe_oem(manager).get("Firmware") or {}).get("Current") or {}).get("VersionString") or ""
+    for text in (manager.get("Model"), manager.get("FirmwareVersion"), fw):
+        m = _re.search(r"iLO\s*(\d+)", str(text or ""), _re.I)
+        if m:
+            return f"iLO {m.group(1)}"
+    return ""
+
+
+def server_generation(model: str) -> str:
+    """'Gen10 Plus' from 'ProLiant DL360 Gen10 Plus', or ''."""
+    import re as _re
+    m = _re.search(r"\b(Gen\s?\d+(?:\s?Plus)?)\b", model or "", _re.I)
+    return m.group(1) if m else ""
+
+
 class RedfishClient:
     """Simple Redfish HTTP client for iDRAC and iLO BMCs."""
 
@@ -148,6 +236,8 @@ class RedfishClient:
     def get_system_info(self) -> Dict[str, Any]:
         """Return condensed system info: model, power state, BIOS version, etc."""
         data = self._get(self.paths["system"])
+        if self.bmc_type == "ilo":
+            return self._ilo_system_info(data)
         # Older iDRAC 8 (13G) returns Model/Manufacturer as ' ' (whitespace)
         model = (data.get("Model") or "").strip()
         manufacturer = (data.get("Manufacturer") or "").strip()
@@ -206,6 +296,10 @@ class RedfishClient:
                         model = mgr_model  # e.g. "iDRAC8" from some versions
             except Exception:
                 pass
+        return self._system_summary(data, manufacturer, model)
+
+    @staticmethod
+    def _system_summary(data: Dict[str, Any], manufacturer: str, model: str) -> Dict[str, Any]:
         return {
             "manufacturer": manufacturer,
             "model": model,
@@ -222,6 +316,36 @@ class RedfishClient:
             "hostname": data.get("HostName", ""),
         }
 
+    def _ilo_system_info(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """HPE iLO 4/5/6: the standard Model field carries the ProLiant name
+        (e.g. "ProLiant DL380 Gen10"); Oem.Hpe (iLO 5/6) or Oem.Hp (iLO 4)
+        adds POST state and, on iLO 5/6, a per-subsystem health summary."""
+        hpe = _hpe_oem(data)
+        model = (data.get("Model") or "").strip()
+        manufacturer = (data.get("Manufacturer") or "").strip() or "HPE"
+        try:
+            mgr = self._get(self.paths["manager"])
+        except Exception:
+            mgr = None
+        gen = ilo_generation(mgr)
+        if not model and _ILO_SERVER_GEN.get(gen):
+            model = f"HPE ProLiant ({_ILO_SERVER_GEN[gen]})"
+        info = self._system_summary(data, manufacturer, model)
+        aggregate = {}
+        for name, sub in (hpe.get("AggregateHealthStatus") or {}).items():
+            if isinstance(sub, dict) and isinstance(sub.get("Status"), dict):
+                aggregate[name] = sub["Status"].get("Health")
+            elif isinstance(sub, str):
+                aggregate[name] = sub   # e.g. FanRedundancy: "Redundant"
+        info.update({
+            "bmc_generation": gen,
+            "server_generation": server_generation(model) or _ILO_SERVER_GEN.get(gen, ""),
+            "post_state": hpe.get("PostState") or "",
+            "sku": (data.get("SKU") or "").strip(),
+            "aggregate_health": aggregate,
+        })
+        return info
+
     def get_power_state(self) -> str:
         """Return current power state (On / Off / Unknown)."""
         data = self._get(self.paths["system"])
@@ -235,10 +359,54 @@ class RedfishClient:
         reset_type = _RESET_TYPES.get(action)
         if not reset_type:
             raise ValueError(f"Unknown power action '{action}'. Valid: {list(_RESET_TYPES)}")
+        if self.bmc_type == "ilo":
+            return self._ilo_power_action(action)
         return self._post(self.paths["reset_action"], {"ResetType": reset_type})
+
+    def _ilo_power_action(self, action: str) -> Dict[str, Any]:
+        """iLO: use the reset target and the ResetType values the system
+        resource publishes. iLO has no PowerCycle and (on most firmware) no
+        GracefulRestart; PXE is a one-time boot override plus a reset, not a
+        reset type. The body also carries "Action", which iLO 4 needs and
+        iLO 5/6 accept (HPE's python-ilorest examples send it too)."""
+        system = self._get(self.paths["system"])
+        reset = (system.get("Actions") or {}).get("#ComputerSystem.Reset") or {}
+        target = _rel(reset.get("target")) or self.paths["reset_action"]
+        allowed = reset.get("ResetType@Redfish.AllowableValues") or list(_ILO_DEFAULT_RESET_TYPES)
+        power_state = system.get("PowerState")
+
+        if action == "pxe":
+            boot = system.get("Boot") or {}
+            targets = boot.get("BootSourceOverrideTarget@Redfish.AllowableValues")
+            if targets and "Pxe" not in targets:
+                raise BmcNotSupported("PXE is not an allowed boot override target on this iLO")
+            self._patch(self.paths["system"], {"Boot": {
+                "BootSourceOverrideTarget": "Pxe",
+                "BootSourceOverrideEnabled": "Once",
+            }})
+            reset_type = "ForceRestart" if power_state == "On" else "On"
+            res = self._post(target, {"Action": "ComputerSystem.Reset", "ResetType": reset_type})
+            return {"status": "ok", "boot_override": "Pxe (once)", "reset_type": reset_type, "result": res}
+
+        want = _RESET_TYPES[action]
+        if want not in allowed:
+            if action == "graceful_off" and "PushPowerButton" in allowed:
+                # A momentary button press asks the OS to shut down (ACPI).
+                # On a server that is already off it would power it ON.
+                if power_state != "On":
+                    return {"status": "noop", "message": f"Server power state is {power_state}; nothing to shut down"}
+                want = "PushPowerButton"
+            else:
+                raise BmcNotSupported(_ILO_UNSUPPORTED_ACTIONS.get(action)
+                                      or f"Reset type '{want}' is not supported on this iLO "
+                                         f"(allowed: {', '.join(allowed)})")
+        res = self._post(target, {"Action": "ComputerSystem.Reset", "ResetType": want})
+        return {"status": "ok", "reset_type": want, "result": res}
 
     def get_event_log(self, limit: int = 50) -> list:
         """Return the most recent system event log entries."""
+        if self.bmc_type == "ilo":
+            return self._ilo_event_log(limit)
         data = self._get(self.paths["sel"])
         members = data.get("Members", [])
         entries = []
@@ -252,6 +420,80 @@ class RedfishClient:
             })
         return list(reversed(entries))  # newest first
 
+    def _collect_members(self, path: str, max_pages: int = 50) -> list:
+        """Read a collection with $expand=. (iLO 4/5/6 support it on GET) and
+        follow Members@odata.nextLink pages. Falls back to the plain URI if
+        the BMC refuses the query option."""
+        try:
+            data = self._get(path + "?$expand=.")
+        except Exception:
+            data = self._get(path)
+        members = list(data.get("Members") or [])
+        pages = 1
+        nxt = data.get("Members@odata.nextLink")
+        while nxt and pages < max_pages:
+            data = self._get(_rel(nxt))
+            members += data.get("Members") or []
+            nxt = data.get("Members@odata.nextLink")
+            pages += 1
+        return members
+
+    def _ilo_event_log(self, limit: int) -> list:
+        """iLO Integrated Management Log (Systems/1/LogServices/IML/Entries),
+        the hardware event log and iLO's counterpart of Dell's SEL."""
+        def _num(m):
+            tail = m.get("Id") or _odata(m).rstrip("/").rsplit("/", 1)[-1]
+            try:
+                return int(tail)
+            except (TypeError, ValueError):
+                return 0
+
+        members = sorted(self._collect_members(self.paths["sel"]), key=_num)
+        tail = members[-limit:] if limit else members
+        links = [_odata(m) for m in tail if "Message" not in m and "Created" not in m and _odata(m)]
+        if links:
+            # The collection came back as links only: fetch the newest entries.
+            fetched = {_odata(e): e for e in self._fetch_all(links, lambda e: e)}
+            tail = [fetched.get(_odata(m), m) for m in tail]
+            tail = sorted([m for m in tail if "Message" in m or "Created" in m], key=_num)
+        entries = []
+        for m in tail:
+            hpe = _hpe_oem(m)
+            entries.append({
+                "id": m.get("Id", ""),
+                "created": m.get("Created", ""),
+                "message": m.get("Message", m.get("Name", "")),
+                "severity": m.get("Severity", ""),
+                "sensor_type": hpe.get("ClassDescription") or m.get("SensorType", ""),
+                "repaired": bool(hpe.get("Repaired")),
+                "oem_severity": hpe.get("Severity", ""),
+            })
+        return list(reversed(entries))  # newest first
+
+    def _thermal_fan(self, f: Dict[str, Any]) -> Dict[str, Any]:
+        """Fan reading and unit. iLO reports fan duty in percent (iLO 5/6:
+        Reading + ReadingUnits; iLO 4: CurrentReading + Units), not RPM."""
+        reading = f.get("ReadingRPM", f.get("Reading", f.get("CurrentReading")))
+        units = f.get("ReadingUnits") or f.get("Units") or ""
+        if self.bmc_type == "ilo" and str(units).lower() == "percent":
+            return {"reading_rpm": None, "reading_percent": reading, "unit": "%"}
+        return {"reading_rpm": reading, "unit": "RPM"}
+
+    def _temp_fields(self, t: Dict[str, Any]):
+        """(reading, upper_critical, upper_warning). iLO 4 names the reading
+        CurrentReading and labels its thresholds LowerThresholdNonCritical
+        (caution) / LowerThresholdCritical (critical); HPE's iLO 5 adaptation
+        guide maps them to UpperThresholdCritical / UpperThresholdFatal."""
+        reading = t["ReadingCelsius"] if "ReadingCelsius" in t else t.get("CurrentReading")
+        crit = t.get("UpperThresholdCritical")
+        warn = t.get("UpperThresholdNonCritical")
+        if self.bmc_type == "ilo":
+            if crit is None and "LowerThresholdNonCritical" in t:
+                crit = t.get("LowerThresholdNonCritical")
+            if crit is None:
+                crit = t.get("UpperThresholdFatal")
+        return reading, crit, warn
+
     def get_thermal(self) -> Dict[str, Any]:
         """Return temperature readings and fan status."""
         try:
@@ -259,19 +501,26 @@ class RedfishClient:
             temps = []
             for t in data.get("Temperatures", []):
                 if t.get("Status", {}).get("State") == "Enabled":
+                    reading, crit, _warn = self._temp_fields(t)
                     temps.append({
                         "name": t.get("Name", ""),
-                        "reading_celsius": t.get("ReadingCelsius"),
-                        "upper_threshold_critical": t.get("UpperThresholdCritical"),
+                        "reading_celsius": reading,
+                        "upper_threshold_critical": crit,
                         "health": t.get("Status", {}).get("Health", ""),
                     })
             fans = []
             for f in data.get("Fans", []):
-                fans.append({
+                if self.bmc_type == "ilo" and (f.get("Status") or {}).get("State") == "Absent":
+                    continue
+                r = self._thermal_fan(f)
+                fan = {
                     "name": f.get("Name", f.get("FanName", "")),
-                    "reading_rpm": f.get("ReadingRPM", f.get("Reading")),
+                    "reading_rpm": r["reading_rpm"],
                     "health": f.get("Status", {}).get("Health", ""),
-                })
+                }
+                if "reading_percent" in r:
+                    fan["reading_percent"] = r["reading_percent"]
+                fans.append(fan)
             return {"temperatures": temps, "fans": fans}
         except Exception as e:
             logger.warning(f"Failed to get thermal data: {e}")
@@ -288,6 +537,14 @@ class RedfishClient:
                     "consumed_watts": ctrl.get("PowerConsumedWatts"),
                     "capacity_watts": ctrl.get("PowerCapacityWatts"),
                 })
+            if not readings and self.bmc_type == "ilo" and "PowerConsumedWatts" in data:
+                # iLO 4 keeps the readings at the top of the Power resource
+                # (iLO 5 moved them under PowerControl[]).
+                readings.append({
+                    "name": data.get("Name", "Power"),
+                    "consumed_watts": data.get("PowerConsumedWatts"),
+                    "capacity_watts": data.get("PowerCapacityWatts"),
+                })
             return {"power_control": readings}
         except Exception as e:
             logger.warning(f"Failed to get power usage: {e}")
@@ -297,6 +554,8 @@ class RedfishClient:
         """Clear the iDRAC/iLO System Event Log. Stale SEL entries keep the
         rollup Status.Health at Warning even after the condition clears, so
         operators routinely clear this after resolving hardware events."""
+        if self.bmc_type == "ilo":
+            return self._ilo_clear_iml()
         import time as _t
         action_path = f"{self.paths['manager']}/LogServices/Sel/Actions/LogService.ClearLog"
         oem = "/redfish/v1/Managers/iDRAC.Embedded.1/LogServices/Sel/Actions/Oem/DellLogService.ClearLog"
@@ -327,6 +586,38 @@ class RedfishClient:
         if r:
             return r
         raise RuntimeError("SEL clear: no Redfish or OEM endpoint accepted the request")
+
+    def _ilo_clear_iml(self) -> Dict[str, Any]:
+        """Clear the iLO Integrated Management Log. The ClearLog target is
+        read from the LogService resource (as HPE's examples do), falling
+        back to the documented Systems/1/LogServices/IML/Actions/
+        LogService.ClearLog. The iLO Event Log (IEL, the BMC's own audit
+        trail) is left alone. HPE notes cleared entries remain in AHS."""
+        svc_path = self.paths["sel"].rsplit("/Entries", 1)[0]
+        candidates = []
+        try:
+            svc = self._get(svc_path)
+            t = _rel(((svc.get("Actions") or {}).get("#LogService.ClearLog") or {}).get("target"))
+            if t:
+                candidates.append(t)
+        except Exception as e:
+            logger.info(f"iLO IML LogService read failed: {e}")
+        fallback = svc_path + "/Actions/LogService.ClearLog"
+        if fallback not in [c.rstrip("/") for c in candidates]:
+            candidates.append(fallback)
+        errors = []
+        for url in candidates:
+            try:
+                resp = self.session.post(self.base_url + url, json={"Action": "LogService.ClearLog"},
+                                         timeout=self.timeout)
+            except Exception as e:
+                errors.append(f"{url}: {e}")
+                continue
+            if resp.status_code in (200, 202, 204):
+                return {"status": "ok", "method": "redfish-ilo-iml", "log": "IML",
+                        "target": url, "http_status": resp.status_code}
+            errors.append(f"{url}: HTTP {resp.status_code} {resp.text[:200]}")
+        raise RuntimeError("iLO IML clear failed: " + "; ".join(errors))
 
     def compute_current_health(self) -> Dict[str, Any]:
         """Compute overall health from *current* component state only, bypassing
@@ -409,6 +700,17 @@ class RedfishClient:
                 _consider(mh, "Memory")
         except Exception:
             pass
+        # iLO 5/6: Oem.Hpe.AggregateHealthStatus is current sub-system state
+        # (not log-derived). Use the parts the checks above do not cover.
+        if self.bmc_type == "ilo":
+            try:
+                agg = _hpe_oem(self._get(self.paths["system"])).get("AggregateHealthStatus") or {}
+                for name, label in _ILO_AGGREGATE_LABELS.items():
+                    sub = agg.get(name)
+                    if isinstance(sub, dict):
+                        _consider((sub.get("Status") or {}).get("Health") or "", label)
+            except Exception:
+                pass
         return {"health": worst, "reasons": reasons}
 
     def get_sensors(self) -> Dict[str, Any]:
@@ -422,9 +724,7 @@ class RedfishClient:
                 if state not in ("Enabled", ""):
                     continue
                 health = t.get("Status", {}).get("Health", "OK") or "OK"
-                reading = t.get("ReadingCelsius")
-                crit = t.get("UpperThresholdCritical")
-                warn = t.get("UpperThresholdNonCritical")
+                reading, crit, warn = self._temp_fields(t)
                 # Derive status from health or threshold proximity
                 if health == "Critical" or (crit and reading is not None and reading >= crit):
                     status = "Critical"
@@ -442,13 +742,16 @@ class RedfishClient:
                     "upper_warning": warn,
                 })
             for f in thermal.get("Fans", []):
+                if self.bmc_type == "ilo" and (f.get("Status") or {}).get("State") == "Absent":
+                    continue
                 health = f.get("Status", {}).get("Health", "OK") or "OK"
-                reading = f.get("ReadingRPM", f.get("Reading"))
+                fr = self._thermal_fan(f)
+                reading = fr["reading_percent"] if "reading_percent" in fr else fr["reading_rpm"]
                 status = "Critical" if health == "Critical" else ("Warning" if health == "Warning" else "OK")
                 sensors.append({
                     "name": f.get("Name", f.get("FanName", "")),
                     "reading": reading,
-                    "unit": "RPM",
+                    "unit": fr["unit"],
                     "status": status,
                     "type": "Fan",
                     "upper_critical": None,
@@ -460,12 +763,18 @@ class RedfishClient:
         # Power readings from /Power
         try:
             power = self._get(self.paths["power"])
-            for psu in power.get("PowerSupplies", []):
+            for idx, psu in enumerate(power.get("PowerSupplies", [])):
+                name = psu.get("Name", psu.get("MemberId", "PSU"))
+                if self.bmc_type == "ilo":
+                    if (psu.get("Status") or {}).get("State") == "Absent":
+                        continue  # empty PSU bay
+                    if not name or str(name).startswith(("HpeServerPowerSupply", "HpServerPowerSupply")):
+                        name = f"Power Supply {_hpe_oem(psu).get('BayNumber') or idx + 1}"
                 health = psu.get("Status", {}).get("Health", "OK") or "OK"
                 status = "Critical" if health == "Critical" else ("Warning" if health == "Warning" else "OK")
                 reading = psu.get("PowerOutputWatts", psu.get("LastPowerOutputWatts"))
                 sensors.append({
-                    "name": psu.get("Name", psu.get("MemberId", "PSU")),
+                    "name": name,
                     "reading": reading,
                     "unit": "W",
                     "status": status,
@@ -502,13 +811,20 @@ class RedfishClient:
     def get_manager_info(self) -> Dict[str, Any]:
         """Return iDRAC/iLO manager info: firmware version, model."""
         data = self._get(self.paths["manager"])
-        return {
+        info = {
             "firmware_version": data.get("FirmwareVersion", ""),
             "model": data.get("Model", ""),
             "name": data.get("Name", ""),
             "health": data.get("Status", {}).get("Health", ""),
             "id": data.get("Id", ""),
         }
+        if self.bmc_type == "ilo":
+            current = (_hpe_oem(data).get("Firmware") or {}).get("Current") or {}
+            if not info["firmware_version"]:
+                info["firmware_version"] = current.get("VersionString", "")
+            info["firmware_date"] = current.get("Date", "")
+            info["generation"] = ilo_generation(data)
+        return info
 
     def get_dell_system_id(self) -> str:
         """Return Dell system ID (hex string like '0x0627') from Redfish OEM data, or ''."""
@@ -597,6 +913,8 @@ class RedfishClient:
         urls = [m["@odata.id"] for m in data.get("Members", []) if m.get("@odata.id")]
 
         def parse(mem):
+            if self.bmc_type == "ilo" and "DIMMStatus" in mem:
+                return self._ilo4_dimm(mem)
             if mem.get("Status", {}).get("State") in ("Absent", None):
                 return None
             cap = mem.get("CapacityMiB")
@@ -615,8 +933,31 @@ class RedfishClient:
 
         return {"modules": sorted(self._fetch_all(urls, parse), key=lambda x: x["id"])}
 
+    @staticmethod
+    def _ilo4_dimm(mem: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """iLO 4 HpMemory DIMM (SizeMB / DIMMStatus / DIMMType / MaximumFrequencyMHz)."""
+        status = mem.get("DIMMStatus") or ""
+        size = mem.get("SizeMB")
+        if status in ("NotPresent", "") or not size:
+            return None
+        return {
+            "id": mem.get("Id", ""),
+            "name": mem.get("SocketLocator") or mem.get("Name", ""),
+            "manufacturer": (mem.get("Manufacturer") or "").strip(),
+            "capacity_mib": size,
+            "speed_mhz": mem.get("MaximumFrequencyMHz"),
+            "type": mem.get("DIMMType", ""),
+            "part_number": (mem.get("PartNumber") or "").strip(),
+            "health": _ILO4_DIMM_HEALTH.get(status, "" if status == "Unknown" else "Warning"),
+        }
+
     def get_storage(self) -> Dict[str, Any]:
         """Return storage controllers and physical drives."""
+        if self.bmc_type == "ilo":
+            return self._ilo_storage()
+        return self._dmtf_storage()
+
+    def _dmtf_storage(self) -> Dict[str, Any]:
         path = self.paths["system"] + "/Storage"
         data = self._get(path)
         ctrl_urls = [m["@odata.id"] for m in data.get("Members", []) if m.get("@odata.id")]
@@ -658,11 +999,76 @@ class RedfishClient:
 
         return {"controllers": controllers}
 
+    def _ilo_storage(self) -> Dict[str, Any]:
+        """iLO: DMTF Storage (NVMe / direct-attached on iLO 5, everything on
+        iLO 6) plus HPE SmartStorage array controllers (Smart Array on
+        iLO 4/5). iLO 4 has no DMTF Storage collection at all."""
+        try:
+            controllers = self._dmtf_storage()["controllers"]
+        except Exception:
+            controllers = []
+        dmtf_models = {c.get("model") for c in controllers if c.get("drives")}
+        ss_path = ""
+        try:
+            ss_path = _odata((_hpe_oem(self._get(self.paths["system"])).get("Links") or {}).get("SmartStorage"))
+        except Exception:
+            pass
+        ss_path = (ss_path or self.paths["system"] + "/SmartStorage").rstrip("/")
+        try:
+            arr = self._get(ss_path + "/ArrayControllers")
+        except Exception:
+            arr = {}
+
+        def parse_drive(d):
+            mib = d.get("CapacityMiB")
+            loc = d.get("Location") or ""
+            return {
+                "id": d.get("Id", ""),
+                "name": f"Drive {loc}" if loc else d.get("Name", ""),
+                "model": (d.get("Model") or "").strip(),
+                "manufacturer": "",
+                "capacity_gb": round(mib * 1048576 / 1e9, 1) if mib else d.get("CapacityGB"),
+                "media_type": d.get("MediaType", ""),
+                "protocol": d.get("InterfaceType", ""),
+                "rpm": d.get("RotationalSpeedRpm"),
+                "serial": (d.get("SerialNumber") or "").strip(),
+                "health": (d.get("Status") or {}).get("Health", ""),
+                "state": (d.get("Status") or {}).get("State", ""),
+            }
+
+        for link in arr.get("Members") or []:
+            try:
+                ctrl_url = _odata(link)
+                ctrl = self._get(ctrl_url)
+                model = (ctrl.get("Model") or "").strip()
+                if model and model in dmtf_models:
+                    continue  # already listed through DMTF Storage
+                drives_path = (_odata((ctrl.get("Links") or {}).get("PhysicalDrives"))
+                               or ctrl_url.rstrip("/") + "/DiskDrives")
+                try:
+                    drive_urls = [_odata(d) for d in self._get(drives_path).get("Members") or [] if _odata(d)]
+                except Exception:
+                    drive_urls = []
+                drives = sorted(self._fetch_all(drive_urls, parse_drive), key=lambda x: x["id"]) if drive_urls else []
+                loc = ctrl.get("Location") or ""
+                controllers.append({
+                    "id": ctrl.get("Id", ""),
+                    "name": f"{model} ({loc})" if model and loc else (model or ctrl.get("Name", "")),
+                    "model": model,
+                    "health": (ctrl.get("Status") or {}).get("Health", ""),
+                    "drives": drives,
+                })
+            except Exception:
+                continue
+        return {"controllers": controllers}
+
     def get_firmware_inventory(self) -> Dict[str, Any]:
         """Return firmware inventory for all components."""
         try:
             data = self._get("/redfish/v1/UpdateService/FirmwareInventory")
         except Exception:
+            if self.bmc_type == "ilo":
+                return self._ilo4_firmware_inventory()   # iLO 4 has no UpdateService inventory
             return {"firmware": []}
         urls = [m["@odata.id"] for m in data.get("Members", []) if m.get("@odata.id")]
 
@@ -677,4 +1083,28 @@ class RedfishClient:
             }
 
         items = self._fetch_all(urls, parse)
+        return {"firmware": sorted(items, key=lambda x: x["name"])}
+
+    def _ilo4_firmware_inventory(self) -> Dict[str, Any]:
+        """iLO 4: Systems/1/FirmwareInventory, one resource whose "Current"
+        object maps a category to [{Name, VersionString, Location}]."""
+        try:
+            data = self._get(self.paths["system"] + "/FirmwareInventory")
+        except Exception:
+            return {"firmware": []}
+        items = []
+        for cat, lst in (data.get("Current") or {}).items():
+            lst = lst if isinstance(lst, list) else [lst]
+            for i, fw in enumerate(lst):
+                if not isinstance(fw, dict):
+                    continue
+                items.append({
+                    "id": f"{cat}-{i}" if len(lst) > 1 else cat,
+                    "name": fw.get("Name", cat),
+                    "version": fw.get("VersionString", ""),
+                    "updateable": False,
+                    "health": "",
+                    "release_date": "",
+                    "location": fw.get("Location", ""),
+                })
         return {"firmware": sorted(items, key=lambda x: x["name"])}

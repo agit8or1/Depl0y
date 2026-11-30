@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.security import encrypt_data, decrypt_data
 from app.api.auth import get_current_user, require_admin
 from app.models.database import PBSServer, User
-from app.services.idrac import RedfishClient
+from app.services.idrac import BmcNotSupported, RedfishClient
 import logging
 
 logger = logging.getLogger(__name__)
@@ -278,6 +278,8 @@ def pbs_power_action(
     try:
         result = client.power_action(action)
         return {"status": "success", "action": action, "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -401,6 +403,8 @@ def clear_pbs_sel(server_id: int, current_user: User = Depends(require_admin), d
         _bust_pbs_sel_cache(server_id)
         logger.info(f"SEL cleared on PBS {server_id} by {current_user.username}")
         return {"status": "success", "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 

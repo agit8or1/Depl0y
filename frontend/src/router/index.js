@@ -333,6 +333,12 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresOperator: true }
     },
     {
+      path: '/power-cost',
+      name: 'PowerCost',
+      component: () => import('@/views/PowerCost.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/topology',
       name: 'Topology',
       component: () => import('@/views/Topology.vue'),

@@ -80,6 +80,39 @@ Schedule CRUD, manual triggers, and Proxmox Backup Server datastore browsing.
 **Storage**
 Pool management, content browsing, ISO and cloud-image management.
 
+**Ceph**
+The Ceph Manager page (admin only) shows health, capacity, the OSD tree, pools,
+monitors, managers, metadata servers and CephFS, and manages their lifecycle
+through the Proxmox VE API:
+
+- **Setup**: detects whether Ceph is installed and initialised on a node, then
+  walks through install, `ceph/init` (public and optional cluster network,
+  default size / min_size) and the first monitor. Installing the packages is
+  the CLI-only `pveceph install`, which Proxmox's own UI runs in an interactive
+  terminal. Depl0y shows the exact command (release and repository chosen in
+  the page) and a link to the node shell instead of running it over SSH: it
+  rewrites the node's APT sources and installs packages as root, prompts, runs
+  for minutes with no task to track or cancel, and is needed on every node.
+- **OSDs**: create on a chosen disk, with optional separate DB/WAL disk,
+  encryption and device class. The disk picker lists every disk and only lets
+  unused ones be chosen; the OS disk and disks holding LVM, ZFS, partitions or
+  another OSD are shown with the reason. In / out / start / stop, and destroy
+  (optionally wiping the disk), which is refused while the OSD is still *in* or
+  *up*, lives on another node, or Ceph's `safe-to-destroy` check says data
+  still depends on it.
+- **Monitors / managers / metadata servers**: create and remove. Removing the
+  last monitor, a monitor whose removal would leave too few monitors in quorum
+  (or that Ceph itself reports as unsafe), the last manager, or the last MDS
+  while a CephFS exists is refused with an explanation.
+- **CephFS**: create (needs an MDS; optionally added as Proxmox storage) and
+  destroy (optionally removing its pools and storage entries).
+- **Pools**: create and delete.
+
+Destroying an OSD, a pool or a CephFS needs its name typed to confirm; the API
+requires the same `confirm` value. Every change is admin-only, scoped to hosts
+the user may reach, written to the audit log with its parameters (refusals
+included), and long operations appear in the task bar with their Proxmox UPID.
+
 **Networking**
 Bridge / bond / VLAN configuration with apply-pending support, plus SDN/VNet views.
 

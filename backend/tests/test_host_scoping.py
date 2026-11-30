@@ -130,6 +130,18 @@ def test_node_id_routes_refuse_node_on_other_host(client, method, path):
     assert r.status_code == 403 and r.json().get("detail") == DENIED, (method, path, r.status_code, r.text[:200])
 
 
+CEPH_READS = ["setup-state", "status", "disks", "osd", "mon", "mgr", "mds", "fs", "pools"]
+
+
+def test_ceph_read_routes_are_in_the_host_scope_sweep():
+    # Every Ceph read is checked by test_host_id_routes_refuse_other_host; the
+    # changes are admin-only (admins reach every host), see test_role_requirements.
+    paths = {p for m, p in HOST_ROUTES if m == "GET"}
+    for name in CEPH_READS:
+        assert f"{API}/pve-node/{{host_id}}/nodes/{{node}}/ceph/{name}" in paths, name
+    assert not [p for m, p in HOST_ROUTES if "/ceph/" in p and m != "GET"]
+
+
 def test_granted_host_and_admin_pass_the_scope_check(client):
     assert client.get(f"{API}/proxmox/{MINE}", headers=_h("oper")).status_code == 200
     assert client.get(f"{API}/proxmox/{OTHER}", headers=_h("admin")).status_code == 200

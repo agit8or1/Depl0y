@@ -47,6 +47,86 @@
         </button>
       </div>
 
+      <!-- ── SETUP (install / initialise / first monitor) ── -->
+      <div v-if="setupState && setupState.state !== 'ok'" class="card setup-card">
+        <div class="card-header"><h2>Set up Ceph on {{ selectedNode }}</h2></div>
+
+        <template v-if="setupState.state === 'not_installed'">
+          <p><strong>Step 1 of 3 — install the Ceph packages.</strong> The Ceph packages are not installed on this node.</p>
+          <p class="text-muted text-small">
+            Proxmox only offers this as the <code>pveceph install</code> command (its own web UI runs it in a terminal):
+            it is not part of the REST API. Depl0y does not run it for you over SSH because it changes the node's
+            APT repositories and installs packages as root, asks for confirmation, takes several minutes with no task
+            to track or cancel, and has to be repeated on every node that will run Ceph. Run it yourself in the node shell:
+          </p>
+          <div class="selector-row">
+            <div class="selector-item">
+              <label class="form-label">Ceph release</label>
+              <select v-model="installVersion" class="form-control">
+                <option v-for="v in cephReleases" :key="v" :value="v">{{ v }}</option>
+              </select>
+            </div>
+            <div class="selector-item">
+              <label class="form-label">Repository</label>
+              <select v-model="installRepository" class="form-control">
+                <option v-for="r in cephRepositories" :key="r" :value="r">{{ r }}</option>
+              </select>
+            </div>
+          </div>
+          <div class="command-box mt-3">
+            <code>{{ installCmd }}</code>
+            <button class="btn btn-xs btn-secondary" @click="copyInstallCommand">Copy</button>
+          </div>
+          <div class="mt-3 action-btns">
+            <router-link class="btn btn-sm btn-primary" :to="`/proxmox/${selectedHostId}/nodes/${selectedNode}/terminal`">Open node shell</router-link>
+            <button class="btn btn-sm btn-secondary" @click="fetchSetupState">Check again</button>
+          </div>
+        </template>
+
+        <template v-else-if="setupState.state === 'not_initialised'">
+          <p><strong>Step 2 of 3 — initialise the cluster configuration.</strong> Ceph is installed but has no configuration yet. This is done once per Proxmox cluster.</p>
+          <div class="selector-row">
+            <div class="selector-item">
+              <label class="form-label">Public network (CIDR) <span class="required">*</span></label>
+              <input v-model="initForm.network" class="form-control" placeholder="e.g. 10.10.10.0/24" />
+            </div>
+            <div class="selector-item">
+              <label class="form-label">Cluster network (CIDR, optional)</label>
+              <input v-model="initForm.cluster_network" class="form-control" placeholder="separate OSD replication network" />
+            </div>
+          </div>
+          <div class="selector-row mt-3">
+            <div class="selector-item">
+              <label class="form-label">Replicas (size)</label>
+              <input v-model.number="initForm.size" type="number" min="1" max="7" class="form-control" />
+            </div>
+            <div class="selector-item">
+              <label class="form-label">Minimum replicas (min_size)</label>
+              <input v-model.number="initForm.min_size" type="number" min="1" max="7" class="form-control" />
+            </div>
+          </div>
+          <p v-if="initProblem" class="text-danger text-small mt-3">{{ initProblem }}</p>
+          <div class="mt-3">
+            <button class="btn btn-primary btn-sm" :disabled="!!initProblem || busy" @click="initCeph">
+              {{ busy ? 'Initialising…' : 'Initialise Ceph' }}
+            </button>
+          </div>
+        </template>
+
+        <template v-else-if="setupState.state === 'no_monitor'">
+          <p><strong>Step 3 of 3 — create the first monitor.</strong> Ceph is configured but no monitor answers yet. The first monitor also creates a manager.</p>
+          <button class="btn btn-primary btn-sm" :disabled="busy" @click="openCreateDaemon('mon')">Create monitor on {{ selectedNode }}</button>
+        </template>
+
+        <template v-else-if="setupState.state === 'no_quorum'">
+          <p class="text-danger">Ceph monitors are configured but none answers (no quorum). Check the monitor services on the nodes before changing anything: {{ setupState.message }}</p>
+        </template>
+
+        <template v-else>
+          <p class="text-danger">Could not determine the Ceph state of {{ selectedNode }}: {{ setupState.message }}</p>
+        </template>
+      </div>
+
       <!-- ── OVERVIEW TAB ── -->
       <div v-if="activeTab === 'overview'">
         <div v-if="loadingStatus" class="card loading-state">Loading Ceph status…</div>
@@ -160,7 +240,10 @@
           <div class="card">
             <div class="card-header">
               <h2>OSD List</h2>
-              <span class="badge badge-secondary">{{ flatOsds.length }} total</span>
+              <div class="action-btns">
+                <span class="badge badge-secondary">{{ flatOsds.length }} total</span>
+                <button @click="openCreateOsd" class="btn btn-primary btn-sm">+ Create OSD on {{ selectedNode }}</button>
+              </div>
             </div>
             <div v-if="flatOsds.length === 0" class="empty-state">No OSDs found.</div>
             <div v-else class="table-wrap">
@@ -195,17 +278,19 @@
                         {{ osd.in ? 'IN' : 'OUT' }}
                       </span>
                     </td>
-                    <td>{{ osd.crush_weight !== undefined ? osd.crush_weight.toFixed(4) : '—' }}</td>
-                    <td>{{ osd.reweight !== undefined ? osd.reweight.toFixed(4) : '—' }}</td>
+                    <td>{{ typeof osd.crush_weight === 'number' ? osd.crush_weight.toFixed(4) : '—' }}</td>
+                    <td>{{ typeof osd.reweight === 'number' ? osd.reweight.toFixed(4) : '—' }}</td>
                     <td>{{ osd.pgs !== undefined ? osd.pgs : '—' }}</td>
                     <td>{{ osd.kb_read !== undefined ? formatOps(osd.kb_read) : '—' }}</td>
                     <td>{{ osd.kb_write !== undefined ? formatOps(osd.kb_write) : '—' }}</td>
                     <td>
                       <div class="action-btns">
-                        <button @click="osdAction(osd, 'in')" class="btn btn-xs btn-secondary" title="Mark In">In</button>
-                        <button @click="osdAction(osd, 'out')" class="btn btn-xs btn-secondary" title="Mark Out">Out</button>
-                        <button @click="osdAction(osd, 'up')" class="btn btn-xs btn-secondary" title="Mark Up">Up</button>
-                        <button @click="osdAction(osd, 'down')" class="btn btn-xs btn-danger" title="Mark Down">Down</button>
+                        <button @click="osdAction(osd, 'in')" class="btn btn-xs btn-secondary" title="Mark In" :disabled="osd.in">In</button>
+                        <button @click="osdAction(osd, 'out')" class="btn btn-xs btn-secondary" title="Mark Out (Ceph moves its data to other OSDs)" :disabled="!osd.in">Out</button>
+                        <button @click="osdAction(osd, 'start')" class="btn btn-xs btn-secondary" title="Start the OSD daemon" :disabled="osd.up">Start</button>
+                        <button @click="osdAction(osd, 'stop')" class="btn btn-xs btn-secondary" title="Stop the OSD daemon" :disabled="!osd.up">Stop</button>
+                        <button @click="openDestroyOsd(osd)" class="btn btn-xs btn-danger"
+                          :title="osdDestroyProblem(osd, selectedNode) || 'Destroy this OSD'">Destroy</button>
                       </div>
                     </td>
                   </tr>
@@ -294,7 +379,10 @@
           <div class="card">
             <div class="card-header">
               <h2>Monitors</h2>
-              <span class="badge badge-secondary">{{ cephMons.length }} total</span>
+              <div class="action-btns">
+                <span class="badge badge-secondary">{{ cephMons.length }} total</span>
+                <button @click="openCreateDaemon('mon')" class="btn btn-primary btn-sm">+ Create Monitor on {{ selectedNode }}</button>
+              </div>
             </div>
             <div v-if="cephMons.length === 0" class="empty-state">No monitors found.</div>
             <div v-else class="table-wrap">
@@ -306,6 +394,7 @@
                     <th>Rank</th>
                     <th>In Quorum</th>
                     <th>State</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -319,12 +408,104 @@
                       </span>
                     </td>
                     <td>{{ mon.state || '—' }}</td>
+                    <td>
+                      <button @click="openDestroyDaemon('mon', mon)" class="btn btn-xs btn-danger"
+                        :title="monRemovalProblem(cephMons, mon.name, selectedNode) || 'Remove this monitor'">Destroy</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Managers -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Managers</h2>
+              <div class="action-btns">
+                <span class="badge badge-secondary">{{ cephMgrs.length }} total</span>
+                <button @click="openCreateDaemon('mgr')" class="btn btn-primary btn-sm">+ Create Manager on {{ selectedNode }}</button>
+              </div>
+            </div>
+            <div v-if="mgrsError" class="text-danger p-3">{{ mgrsError }}</div>
+            <div v-else-if="cephMgrs.length === 0" class="empty-state">No managers found.</div>
+            <div v-else class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Name</th><th>Host</th><th>Address</th><th>State</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="mgr in cephMgrs" :key="mgr.name">
+                    <td><strong>{{ mgr.name }}</strong></td>
+                    <td>{{ mgr.host || '—' }}</td>
+                    <td class="text-mono text-small">{{ mgr.addr || '—' }}</td>
+                    <td><span :class="['badge', mgr.state === 'active' ? 'badge-success' : 'badge-secondary']">{{ mgr.state || '—' }}</span></td>
+                    <td>
+                      <button @click="openDestroyDaemon('mgr', mgr)" class="btn btn-xs btn-danger"
+                        :title="mgrRemovalProblem(cephMgrs, mgr.name, selectedNode) || 'Remove this manager'">Destroy</button>
+                    </td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </div>
         </template>
+      </div>
+
+      <!-- ── CEPHFS TAB ── -->
+      <div v-if="activeTab === 'cephfs'">
+        <div class="card">
+          <div class="card-header">
+            <h2>Metadata Servers (MDS)</h2>
+            <button @click="openCreateDaemon('mds')" class="btn btn-primary btn-sm">+ Create MDS on {{ selectedNode }}</button>
+          </div>
+          <div v-if="loadingFs" class="loading-state">Loading…</div>
+          <div v-else-if="fsError" class="text-danger p-3">{{ fsError }}</div>
+          <div v-else-if="cephMds.length === 0" class="empty-state">No metadata servers. CephFS needs at least one.</div>
+          <div v-else class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Name</th><th>Host</th><th>Address</th><th>State</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="mds in cephMds" :key="mds.name">
+                  <td><strong>{{ mds.name }}</strong></td>
+                  <td>{{ mds.host || '—' }}</td>
+                  <td class="text-mono text-small">{{ mds.addr || '—' }}</td>
+                  <td><span :class="['badge', String(mds.state || '').includes('active') ? 'badge-success' : 'badge-secondary']">{{ mds.state || '—' }}</span></td>
+                  <td>
+                    <button @click="openDestroyDaemon('mds', mds)" class="btn btn-xs btn-danger"
+                      :title="mdsRemovalProblem(cephMds, cephFs, mds.name, selectedNode) || 'Remove this MDS'">Destroy</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>CephFS</h2>
+            <button @click="openCreateFs" class="btn btn-primary btn-sm" :disabled="cephMds.length === 0"
+              :title="cephMds.length === 0 ? 'Create a metadata server first' : ''">+ Create CephFS</button>
+          </div>
+          <div v-if="!loadingFs && cephFs.length === 0" class="empty-state">No CephFS filesystems.</div>
+          <div v-else-if="cephFs.length" class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Name</th><th>Data pool</th><th>Metadata pool</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="fs in cephFs" :key="fs.name">
+                  <td><strong>{{ fs.name }}</strong></td>
+                  <td class="text-mono text-small">{{ fs.data_pool || '—' }}</td>
+                  <td class="text-mono text-small">{{ fs.metadata_pool || '—' }}</td>
+                  <td><button @click="openDestroyFs(fs)" class="btn btn-xs btn-danger">Destroy</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- ── CONFIG TAB ── -->
@@ -407,6 +588,7 @@
             <label class="form-label">Type the pool name to confirm:</label>
             <input v-model="deleteConfirmName" class="form-control" :placeholder="poolToDelete?.pool_name || poolToDelete?.pool" />
           </div>
+          <label class="check-label"><input type="checkbox" v-model="deletePoolRemoveStorages" /> Also remove Proxmox storage entries that use this pool</label>
         </div>
         <div class="modal-footer">
           <button @click="showDeletePool = false" class="btn btn-secondary">Cancel</button>
@@ -427,13 +609,217 @@
           <button class="modal-close" @click="showOsdAction = false">&times;</button>
         </div>
         <div class="modal-body">
-          <p>Mark <strong>osd.{{ pendingOsd?.osd }}</strong> as <strong>{{ pendingAction }}</strong>?</p>
-          <p class="text-muted text-small">This changes the OSD state in the cluster. Proceed with caution.</p>
+          <p v-if="pendingAction === 'start' || pendingAction === 'stop'">{{ pendingAction === 'start' ? 'Start' : 'Stop' }} the daemon of <strong>osd.{{ pendingOsd?.osd }}</strong>?</p>
+          <p v-else>Mark <strong>osd.{{ pendingOsd?.osd }}</strong> as <strong>{{ pendingAction }}</strong>?</p>
+          <p v-if="pendingAction === 'out'" class="text-muted text-small">Ceph starts moving this OSD's data to the other OSDs. Wait until all placement groups are active+clean before stopping or destroying it.</p>
+          <p v-else-if="pendingAction === 'stop'" class="text-muted text-small">Ceph refuses if stopping it now would leave placement groups without enough copies.</p>
+          <p v-else class="text-muted text-small">This changes the OSD state in the cluster. Proceed with caution.</p>
         </div>
         <div class="modal-footer">
           <button @click="showOsdAction = false" class="btn btn-secondary">Cancel</button>
           <button @click="executeOsdAction" class="btn btn-primary" :disabled="executingOsdAction">
             {{ executingOsdAction ? 'Applying…' : 'Confirm' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CREATE OSD MODAL ── -->
+    <div v-if="showCreateOsd" class="modal-overlay" @click.self="showCreateOsd = false">
+      <div class="modal-box modal-box-lg">
+        <div class="modal-header">
+          <h3>Create OSD on {{ selectedNode }}</h3>
+          <button class="modal-close" @click="showCreateOsd = false">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div v-if="loadingDisks" class="loading-state">Loading disks…</div>
+          <div v-else-if="disksError" class="text-danger">{{ disksError }}</div>
+          <template v-else>
+            <p class="text-muted text-small">Only unused disks can become an OSD. The OS disk and disks already holding data, LVM, ZFS or another OSD are greyed out with the reason.</p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th></th><th>Device</th><th>Type</th><th>Size</th><th>Model</th><th>Status</th></tr></thead>
+                <tbody>
+                  <tr v-for="d in cephDisks" :key="d.devpath" :class="{ 'row-disabled': !d.eligible }">
+                    <td><input type="radio" name="osd-dev" :value="d.devpath" v-model="newOsd.dev" :disabled="!d.eligible" /></td>
+                    <td class="text-mono">{{ d.devpath }}</td>
+                    <td>{{ d.type || '—' }}</td>
+                    <td>{{ formatBytes(d.size) }}</td>
+                    <td class="text-small">{{ d.model || '—' }}</td>
+                    <td>
+                      <span v-if="d.eligible" class="badge badge-success">eligible</span>
+                      <span v-else class="text-small text-muted">{{ d.reason }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-if="!eligibleDisks.length" class="text-danger text-small mt-3">No unused disk on this node.</p>
+            <div class="selector-row mt-3">
+              <div class="selector-item">
+                <label class="form-label">DB disk (optional)</label>
+                <select v-model="newOsd.db_dev" class="form-control">
+                  <option value="">Same as OSD disk</option>
+                  <option v-for="d in auxDisks" :key="d.devpath" :value="d.devpath" :disabled="d.devpath === newOsd.dev">{{ d.devpath }} ({{ d.type }}, {{ formatBytes(d.size) }})</option>
+                </select>
+              </div>
+              <div class="selector-item">
+                <label class="form-label">WAL disk (optional)</label>
+                <select v-model="newOsd.wal_dev" class="form-control">
+                  <option value="">Same as DB / OSD disk</option>
+                  <option v-for="d in auxDisks" :key="d.devpath" :value="d.devpath" :disabled="d.devpath === newOsd.dev">{{ d.devpath }} ({{ d.type }}, {{ formatBytes(d.size) }})</option>
+                </select>
+              </div>
+            </div>
+            <div class="selector-row mt-3">
+              <div class="selector-item">
+                <label class="form-label">Device class (optional)</label>
+                <input v-model="newOsd.crush_device_class" class="form-control" placeholder="auto (hdd / ssd / nvme)" />
+              </div>
+              <div class="selector-item">
+                <label class="check-label mt-3"><input type="checkbox" v-model="newOsd.encrypted" /> Encrypt the OSD</label>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div class="modal-footer">
+          <button @click="showCreateOsd = false" class="btn btn-secondary">Cancel</button>
+          <button @click="createOsd" class="btn btn-primary" :disabled="!newOsd.dev || busy">
+            {{ busy ? 'Creating…' : 'Create OSD' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── DESTROY OSD MODAL ── -->
+    <div v-if="showDestroyOsd" class="modal-overlay" @click.self="showDestroyOsd = false">
+      <div class="modal-box modal-box-sm">
+        <div class="modal-header">
+          <h3>Destroy osd.{{ osdToDestroy?.osd }}</h3>
+          <button class="modal-close" @click="showDestroyOsd = false">&times;</button>
+        </div>
+        <div class="modal-body">
+          <template v-if="destroyOsdProblem">
+            <p class="text-danger"><strong>Not allowed yet.</strong></p>
+            <p>{{ destroyOsdProblem }}</p>
+          </template>
+          <template v-else>
+            <p>This removes <strong>osd.{{ osdToDestroy?.osd }}</strong> from the cluster. It is irreversible.</p>
+            <label class="check-label"><input type="checkbox" v-model="destroyOsdCleanup" /> Also wipe the disk (partition table and LVM) so it can be reused</label>
+            <div class="form-group mt-3">
+              <label class="form-label">Type <code>osd.{{ osdToDestroy?.osd }}</code> to confirm:</label>
+              <input v-model="destroyOsdConfirm" class="form-control" :placeholder="`osd.${osdToDestroy?.osd}`" />
+            </div>
+          </template>
+        </div>
+        <div class="modal-footer">
+          <button @click="showDestroyOsd = false" class="btn btn-secondary">{{ destroyOsdProblem ? 'Close' : 'Cancel' }}</button>
+          <button v-if="!destroyOsdProblem" @click="destroyOsd" class="btn btn-danger"
+            :disabled="destroyOsdConfirm !== `osd.${osdToDestroy?.osd}` || busy">
+            {{ busy ? 'Destroying…' : 'Destroy OSD' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CREATE MON / MGR / MDS MODAL ── -->
+    <div v-if="daemonCreate" class="modal-overlay" @click.self="daemonCreate = null">
+      <div class="modal-box modal-box-sm">
+        <div class="modal-header">
+          <h3>Create {{ daemonLabels[daemonCreate.kind] }} on {{ selectedNode }}</h3>
+          <button class="modal-close" @click="daemonCreate = null">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Name</label>
+            <input v-model="daemonCreate.name" class="form-control" />
+          </div>
+          <div v-if="daemonCreate.kind === 'mon'" class="form-group">
+            <label class="form-label">Monitor address (optional)</label>
+            <input v-model="daemonCreate.mon_address" class="form-control" placeholder="auto: this node's IP in the public network" />
+          </div>
+          <label v-if="daemonCreate.kind === 'mds'" class="check-label"><input type="checkbox" v-model="daemonCreate.hotstandby" /> Hot standby (follows the active MDS journal)</label>
+          <p v-if="daemonCreate.name && !nameOk(daemonCreate.name)" class="text-danger text-small">Use letters, digits and '-' only.</p>
+        </div>
+        <div class="modal-footer">
+          <button @click="daemonCreate = null" class="btn btn-secondary">Cancel</button>
+          <button @click="createDaemon" class="btn btn-primary" :disabled="!nameOk(daemonCreate.name) || busy">
+            {{ busy ? 'Creating…' : 'Create' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── REMOVE MON / MGR / MDS MODAL ── -->
+    <div v-if="daemonDestroy" class="modal-overlay" @click.self="daemonDestroy = null">
+      <div class="modal-box modal-box-sm">
+        <div class="modal-header">
+          <h3>Remove {{ daemonLabels[daemonDestroy.kind] }} {{ daemonDestroy.name }}</h3>
+          <button class="modal-close" @click="daemonDestroy = null">&times;</button>
+        </div>
+        <div class="modal-body">
+          <template v-if="daemonDestroy.problem">
+            <p class="text-danger"><strong>Not allowed.</strong></p>
+            <p>{{ daemonDestroy.problem }}</p>
+          </template>
+          <p v-else>Remove {{ daemonLabels[daemonDestroy.kind] }} <strong>{{ daemonDestroy.name }}</strong> from {{ selectedNode }}?</p>
+        </div>
+        <div class="modal-footer">
+          <button @click="daemonDestroy = null" class="btn btn-secondary">{{ daemonDestroy.problem ? 'Close' : 'Cancel' }}</button>
+          <button v-if="!daemonDestroy.problem" @click="destroyDaemon" class="btn btn-danger" :disabled="busy">
+            {{ busy ? 'Removing…' : 'Remove' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CREATE CEPHFS MODAL ── -->
+    <div v-if="showCreateFs" class="modal-overlay" @click.self="showCreateFs = false">
+      <div class="modal-box modal-box-sm">
+        <div class="modal-header">
+          <h3>Create CephFS</h3>
+          <button class="modal-close" @click="showCreateFs = false">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Name</label>
+            <input v-model="newFs.name" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">PG num (data pool)</label>
+            <input v-model.number="newFs.pg_num" type="number" min="8" class="form-control" />
+          </div>
+          <label class="check-label"><input type="checkbox" v-model="newFs.add_storage" /> Add as Proxmox storage</label>
+        </div>
+        <div class="modal-footer">
+          <button @click="showCreateFs = false" class="btn btn-secondary">Cancel</button>
+          <button @click="createFs" class="btn btn-primary" :disabled="!nameOk(newFs.name) || busy">
+            {{ busy ? 'Creating…' : 'Create CephFS' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── DESTROY CEPHFS MODAL ── -->
+    <div v-if="showDestroyFs" class="modal-overlay" @click.self="showDestroyFs = false">
+      <div class="modal-box modal-box-sm">
+        <div class="modal-header">
+          <h3>Destroy CephFS {{ fsToDestroy?.name }}</h3>
+          <button class="modal-close" @click="showDestroyFs = false">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="text-danger text-small">Irreversible. Unmount it everywhere and disable any Proxmox storage using it first; Proxmox refuses while it is still in use.</p>
+          <label class="check-label"><input type="checkbox" v-model="destroyFsRemovePools" /> Also delete its data and metadata pools (all files are lost)</label>
+          <label class="check-label"><input type="checkbox" v-model="destroyFsRemoveStorages" /> Also remove its Proxmox storage entries</label>
+          <div class="form-group mt-3">
+            <label class="form-label">Type the filesystem name to confirm:</label>
+            <input v-model="destroyFsConfirm" class="form-control" :placeholder="fsToDestroy?.name" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button @click="showDestroyFs = false" class="btn btn-secondary">Cancel</button>
+          <button @click="destroyFs" class="btn btn-danger" :disabled="destroyFsConfirm !== fsToDestroy?.name || busy">
+            {{ busy ? 'Destroying…' : 'Destroy CephFS' }}
           </button>
         </div>
       </div>
@@ -445,6 +831,11 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import api from '@/services/api'
 import { useToast } from 'vue-toastification'
+import {
+  CEPH_RELEASES, CEPH_REPOSITORIES, NAME_RE, installCommand, flattenOsdTree, osdDestroyProblem,
+  monRemovalProblem, mgrRemovalProblem, mdsRemovalProblem, validCidr,
+} from '@/utils/ceph'
+import { copyToClipboard } from '@/utils/clipboard'
 
 export default {
   name: 'CephManager',
@@ -465,7 +856,8 @@ export default {
       { id: 'overview', label: 'Overview' },
       { id: 'osds', label: 'OSDs' },
       { id: 'pools', label: 'Pools' },
-      { id: 'monitors', label: 'Monitors' },
+      { id: 'monitors', label: 'Monitors & Managers' },
+      { id: 'cephfs', label: 'CephFS' },
       { id: 'config', label: 'Config' },
     ]
 
@@ -488,6 +880,45 @@ export default {
     const cephMons = ref([])
     const loadingMons = ref(false)
     const monsError = ref('')
+
+    // ── Setup (install / init) ────────────────────────────────────────────────
+    const setupState = ref(null)
+    const installVersion = ref(CEPH_RELEASES[0])
+    const installRepository = ref(CEPH_REPOSITORIES[0])
+    const initForm = ref({ network: '', cluster_network: '', size: 3, min_size: 2 })
+    const busy = ref(false)
+
+    // ── Managers / MDS / CephFS ───────────────────────────────────────────────
+    const cephMgrs = ref([])
+    const mgrsError = ref('')
+    const cephMds = ref([])
+    const cephFs = ref([])
+    const loadingFs = ref(false)
+    const fsError = ref('')
+
+    // ── OSD create / destroy ──────────────────────────────────────────────────
+    const cephDisks = ref([])
+    const loadingDisks = ref(false)
+    const disksError = ref('')
+    const showCreateOsd = ref(false)
+    const newOsd = ref({ dev: '', db_dev: '', wal_dev: '', encrypted: false, crush_device_class: '' })
+    const showDestroyOsd = ref(false)
+    const osdToDestroy = ref(null)
+    const destroyOsdConfirm = ref('')
+    const destroyOsdCleanup = ref(false)
+
+    const daemonLabels = { mon: 'monitor', mgr: 'manager', mds: 'metadata server' }
+    const daemonCreate = ref(null)
+    const daemonDestroy = ref(null)
+
+    const showCreateFs = ref(false)
+    const newFs = ref({ name: 'cephfs', pg_num: 128, add_storage: true })
+    const showDestroyFs = ref(false)
+    const fsToDestroy = ref(null)
+    const destroyFsConfirm = ref('')
+    const destroyFsRemovePools = ref(false)
+    const destroyFsRemoveStorages = ref(false)
+    const deletePoolRemoveStorages = ref(false)
 
     // ── Modals ────────────────────────────────────────────────────────────────
     const showCreatePool = ref(false)
@@ -580,37 +1011,38 @@ export default {
     })
 
     // ── OSD tree ──────────────────────────────────────────────────────────────
-    const flatOsds = computed(() => {
-      if (!cephOsds.value) return []
-      // Proxmox returns an object with a 'tree' and 'nodes' array
-      const nodes = cephOsds.value.nodes || cephOsds.value
-      if (!Array.isArray(nodes)) return []
-      return nodes.filter(n => n.type === 'osd' || n.osd !== undefined)
-    })
+    // Proxmox returns { root: { children: [host → osd…] } }; flattenOsdTree
+    // also copes with a flat list.
+    const flatOsds = computed(() => flattenOsdTree(cephOsds.value))
 
     const osdHosts = computed(() => {
-      if (!cephOsds.value) return []
-      const allNodes = cephOsds.value.nodes || cephOsds.value
-      if (!Array.isArray(allNodes)) return []
-
-      const hostNodes = allNodes.filter(n => n.type === 'host')
-      if (hostNodes.length > 0) {
-        return hostNodes.map(h => ({
-          name: h.name,
-          osds: allNodes.filter(n => (n.type === 'osd' || n.osd !== undefined) &&
-            (h.children || []).includes(n.id)),
-        })).filter(h => h.osds.length > 0)
-      }
-
-      // Fallback: group by host field on OSD entries
-      const osdList = allNodes.filter(n => n.osd !== undefined)
       const byHost = {}
-      for (const osd of osdList) {
+      for (const osd of flatOsds.value) {
         const key = osd.host || 'unknown'
         if (!byHost[key]) byHost[key] = []
         byHost[key].push(osd)
       }
       return Object.entries(byHost).map(([name, osds]) => ({ name, osds }))
+    })
+
+    const installCmd = computed(() => installCommand(installVersion.value, installRepository.value))
+
+    const initProblem = computed(() => {
+      const f = initForm.value
+      if (!validCidr(f.network)) return 'Enter the public network as a CIDR, e.g. 10.10.10.0/24.'
+      if (f.cluster_network && !validCidr(f.cluster_network)) return 'The cluster network must be a CIDR too.'
+      if (f.size && f.min_size && f.min_size > f.size) return 'min_size cannot be larger than size.'
+      return ''
+    })
+
+    const eligibleDisks = computed(() => cephDisks.value.filter(d => d.eligible))
+    // DB/WAL may go on an unused disk or one already carrying Ceph volumes, never the OS disk.
+    const auxDisks = computed(() => cephDisks.value.filter(d => d.eligible || (d.ceph_osds || []).length))
+
+    const destroyOsdProblem = computed(() => {
+      if (!osdToDestroy.value) return null
+      const current = flatOsds.value.find(o => o.osd === osdToDestroy.value.osd) || null
+      return osdDestroyProblem(current, selectedNode.value)
     })
 
     // ── Config items ──────────────────────────────────────────────────────────
@@ -745,8 +1177,76 @@ export default {
       }
     }
 
+    async function fetchSetupState() {
+      if (!selectedHostId.value || !selectedNode.value) return
+      try {
+        const res = await api.storage.getCephSetupState(selectedHostId.value, selectedNode.value)
+        setupState.value = res.data
+      } catch (e) {
+        setupState.value = { state: 'unknown', message: e?.response?.data?.detail || 'request failed' }
+      }
+    }
+
+    async function fetchMgrs() {
+      if (!selectedHostId.value || !selectedNode.value) return
+      mgrsError.value = ''
+      try {
+        const res = await api.storage.getCephMgrs(selectedHostId.value, selectedNode.value)
+        cephMgrs.value = res.data || []
+      } catch (e) {
+        mgrsError.value = e?.response?.data?.detail || 'Failed to fetch managers'
+        cephMgrs.value = []
+      }
+    }
+
+    async function fetchFsData() {
+      if (!selectedHostId.value || !selectedNode.value) return
+      loadingFs.value = true
+      fsError.value = ''
+      try {
+        const [mds, fs] = await Promise.all([
+          api.storage.getCephMds(selectedHostId.value, selectedNode.value),
+          api.storage.getCephFs(selectedHostId.value, selectedNode.value),
+        ])
+        cephMds.value = mds.data || []
+        cephFs.value = fs.data || []
+      } catch (e) {
+        fsError.value = e?.response?.data?.detail || 'Failed to fetch CephFS / MDS'
+        cephMds.value = []
+        cephFs.value = []
+      } finally {
+        loadingFs.value = false
+      }
+    }
+
+    async function fetchDisks() {
+      loadingDisks.value = true
+      disksError.value = ''
+      try {
+        const res = await api.storage.getCephDisks(selectedHostId.value, selectedNode.value)
+        cephDisks.value = res.data || []
+      } catch (e) {
+        disksError.value = e?.response?.data?.detail || 'Failed to list disks'
+        cephDisks.value = []
+      } finally {
+        loadingDisks.value = false
+      }
+    }
+
     async function refreshAll() {
-      await Promise.all([fetchStatus(), fetchOsds(), fetchPools(), fetchMons()])
+      await Promise.all([fetchSetupState(), fetchStatus(), fetchOsds(), fetchPools(), fetchMons(), fetchMgrs(), fetchFsData()])
+    }
+
+    // Long operations return a Proxmox task UPID; the backend registers it so
+    // it shows up in the global task bar.
+    function reportResult(res, what) {
+      if (res?.data?.upid) toast.info(`${what} started — follow it in the task bar`)
+      else toast.success(`${what} done`)
+    }
+
+    function errorText(e, fallback) {
+      const d = e?.response?.data?.detail
+      return typeof d === 'string' ? d : fallback
     }
 
     function switchTab(id) {
@@ -755,11 +1255,210 @@ export default {
 
     function onHostChange() {
       selectedNode.value = ''
+      setupState.value = null
       cephStatus.value = null
       cephOsds.value = null
       cephPools.value = []
       cephMons.value = []
+      cephMgrs.value = []
+      cephMds.value = []
+      cephFs.value = []
       fetchNodes()
+    }
+
+    // ── Setup ─────────────────────────────────────────────────────────────────
+    async function copyInstallCommand() {
+      try {
+        await copyToClipboard(installCmd.value)
+        toast.success('Command copied')
+      } catch {
+        toast.error('Copy failed — select the command and copy it manually')
+      }
+    }
+
+    async function initCeph() {
+      if (initProblem.value) return
+      busy.value = true
+      try {
+        const f = initForm.value
+        const res = await api.storage.initCeph(selectedHostId.value, selectedNode.value, {
+          network: f.network.trim(),
+          cluster_network: f.cluster_network ? f.cluster_network.trim() : null,
+          size: f.size || null,
+          min_size: f.min_size || null,
+        })
+        reportResult(res, 'Ceph initialisation')
+        await fetchSetupState()
+      } catch (e) {
+        toast.error(errorText(e, 'Initialisation failed'))
+      } finally {
+        busy.value = false
+      }
+    }
+
+    // ── OSD create / destroy ──────────────────────────────────────────────────
+    function openCreateOsd() {
+      newOsd.value = { dev: '', db_dev: '', wal_dev: '', encrypted: false, crush_device_class: '' }
+      showCreateOsd.value = true
+      fetchDisks()
+    }
+
+    async function createOsd() {
+      const o = newOsd.value
+      if (!o.dev) return
+      busy.value = true
+      try {
+        const res = await api.storage.createCephOsd(selectedHostId.value, selectedNode.value, {
+          dev: o.dev,
+          db_dev: o.db_dev || null,
+          wal_dev: o.wal_dev || null,
+          encrypted: !!o.encrypted,
+          crush_device_class: o.crush_device_class.trim() || null,
+        })
+        reportResult(res, `OSD creation on ${o.dev}`)
+        showCreateOsd.value = false
+        setTimeout(fetchOsds, 5000)
+      } catch (e) {
+        toast.error(errorText(e, 'OSD creation failed'))
+      } finally {
+        busy.value = false
+      }
+    }
+
+    function openDestroyOsd(osd) {
+      osdToDestroy.value = osd
+      destroyOsdConfirm.value = ''
+      destroyOsdCleanup.value = false
+      showDestroyOsd.value = true
+    }
+
+    async function destroyOsd() {
+      const id = osdToDestroy.value?.osd
+      if (destroyOsdProblem.value || destroyOsdConfirm.value !== `osd.${id}`) return
+      busy.value = true
+      try {
+        const res = await api.storage.destroyCephOsd(selectedHostId.value, selectedNode.value, id,
+          destroyOsdConfirm.value, destroyOsdCleanup.value)
+        reportResult(res, `Destroying osd.${id}`)
+        showDestroyOsd.value = false
+        setTimeout(fetchOsds, 5000)
+      } catch (e) {
+        toast.error(errorText(e, 'OSD destroy failed'))
+      } finally {
+        busy.value = false
+      }
+    }
+
+    // ── Monitors / managers / MDS ─────────────────────────────────────────────
+    function nameOk(name) {
+      return NAME_RE.test(name || '')
+    }
+
+    function openCreateDaemon(kind) {
+      daemonCreate.value = { kind, name: selectedNode.value, mon_address: '', hotstandby: false }
+    }
+
+    async function createDaemon() {
+      const d = daemonCreate.value
+      if (!d || !nameOk(d.name)) return
+      busy.value = true
+      const h = selectedHostId.value
+      const n = selectedNode.value
+      try {
+        let res
+        if (d.kind === 'mon') res = await api.storage.createCephMon(h, n, d.name, d.mon_address ? { mon_address: d.mon_address.trim() } : {})
+        else if (d.kind === 'mgr') res = await api.storage.createCephMgr(h, n, d.name)
+        else res = await api.storage.createCephMds(h, n, d.name, { hotstandby: !!d.hotstandby })
+        reportResult(res, `Creating ${daemonLabels[d.kind]} ${d.name}`)
+        daemonCreate.value = null
+        setTimeout(refreshAll, 5000)
+      } catch (e) {
+        toast.error(errorText(e, `Creating the ${daemonLabels[d.kind]} failed`))
+      } finally {
+        busy.value = false
+      }
+    }
+
+    function openDestroyDaemon(kind, item) {
+      const n = selectedNode.value
+      let problem = null
+      if (kind === 'mon') problem = monRemovalProblem(cephMons.value, item.name, n)
+      else if (kind === 'mgr') problem = mgrRemovalProblem(cephMgrs.value, item.name, n)
+      else problem = mdsRemovalProblem(cephMds.value, cephFs.value, item.name, n)
+      daemonDestroy.value = { kind, name: item.name, problem }
+    }
+
+    async function destroyDaemon() {
+      const d = daemonDestroy.value
+      if (!d || d.problem) return
+      busy.value = true
+      const h = selectedHostId.value
+      const n = selectedNode.value
+      try {
+        let res
+        if (d.kind === 'mon') res = await api.storage.destroyCephMon(h, n, d.name)
+        else if (d.kind === 'mgr') res = await api.storage.destroyCephMgr(h, n, d.name)
+        else res = await api.storage.destroyCephMds(h, n, d.name)
+        reportResult(res, `Removing ${daemonLabels[d.kind]} ${d.name}`)
+        daemonDestroy.value = null
+        setTimeout(refreshAll, 5000)
+      } catch (e) {
+        toast.error(errorText(e, `Removing the ${daemonLabels[d.kind]} failed`))
+      } finally {
+        busy.value = false
+      }
+    }
+
+    // ── CephFS ────────────────────────────────────────────────────────────────
+    function openCreateFs() {
+      newFs.value = { name: cephFs.value.length ? '' : 'cephfs', pg_num: 128, add_storage: true }
+      showCreateFs.value = true
+    }
+
+    async function createFs() {
+      const f = newFs.value
+      if (!nameOk(f.name)) return
+      busy.value = true
+      try {
+        const res = await api.storage.createCephFs(selectedHostId.value, selectedNode.value, f.name, {
+          pg_num: f.pg_num || null,
+          add_storage: !!f.add_storage,
+        })
+        reportResult(res, `Creating CephFS ${f.name}`)
+        showCreateFs.value = false
+        setTimeout(fetchFsData, 5000)
+      } catch (e) {
+        toast.error(errorText(e, 'CephFS creation failed'))
+      } finally {
+        busy.value = false
+      }
+    }
+
+    function openDestroyFs(fs) {
+      fsToDestroy.value = fs
+      destroyFsConfirm.value = ''
+      destroyFsRemovePools.value = false
+      destroyFsRemoveStorages.value = false
+      showDestroyFs.value = true
+    }
+
+    async function destroyFs() {
+      const name = fsToDestroy.value?.name
+      if (!name || destroyFsConfirm.value !== name) return
+      busy.value = true
+      try {
+        const res = await api.storage.destroyCephFs(selectedHostId.value, selectedNode.value, name, destroyFsConfirm.value, {
+          remove_pools: destroyFsRemovePools.value,
+          remove_storages: destroyFsRemoveStorages.value,
+        })
+        reportResult(res, `Destroying CephFS ${name}`)
+        showDestroyFs.value = false
+        setTimeout(fetchFsData, 5000)
+      } catch (e) {
+        toast.error(errorText(e, 'CephFS destroy failed'))
+      } finally {
+        busy.value = false
+      }
     }
 
     function onNodeChange() {
@@ -794,6 +1493,7 @@ export default {
     function confirmDeletePool(pool) {
       poolToDelete.value = pool
       deleteConfirmName.value = ''
+      deletePoolRemoveStorages.value = false
       showDeletePool.value = true
     }
 
@@ -803,8 +1503,9 @@ export default {
       if (deleteConfirmName.value !== name) return
       deletingPool.value = true
       try {
-        await api.storage.deleteCephPool(selectedHostId.value, selectedNode.value, name)
-        toast.success(`Pool '${name}' deleted`)
+        const res = await api.storage.deleteCephPool(selectedHostId.value, selectedNode.value, name,
+          deleteConfirmName.value, { remove_storages: deletePoolRemoveStorages.value })
+        reportResult(res, `Deleting pool '${name}'`)
         showDeletePool.value = false
         await fetchPools()
       } catch (e) {
@@ -825,17 +1526,17 @@ export default {
       if (!pendingOsd.value) return
       executingOsdAction.value = true
       try {
-        await api.storage.cephOsdAction(
+        const res = await api.storage.cephOsdAction(
           selectedHostId.value,
           selectedNode.value,
           pendingOsd.value.osd,
           pendingAction.value
         )
-        toast.success(`OSD ${pendingOsd.value.osd} marked ${pendingAction.value}`)
+        reportResult(res, `osd.${pendingOsd.value.osd} ${pendingAction.value}`)
         showOsdAction.value = false
         await fetchOsds()
       } catch (e) {
-        toast.error(e?.response?.data?.detail || 'OSD action failed')
+        toast.error(errorText(e, 'OSD action failed'))
       } finally {
         executingOsdAction.value = false
       }
@@ -877,6 +1578,18 @@ export default {
       openCreatePool, createPool, confirmDeletePool, deletePool,
       osdAction, executeOsdAction,
       startEdit, saveConfig,
+      setupState, installVersion, installRepository, initForm, busy, installCmd, initProblem,
+      cephReleases: CEPH_RELEASES, cephRepositories: CEPH_REPOSITORIES,
+      fetchSetupState, copyInstallCommand, initCeph,
+      cephMgrs, mgrsError, cephMds, cephFs, loadingFs, fsError,
+      cephDisks, loadingDisks, disksError, eligibleDisks, auxDisks,
+      showCreateOsd, newOsd, openCreateOsd, createOsd,
+      showDestroyOsd, osdToDestroy, destroyOsdConfirm, destroyOsdCleanup, destroyOsdProblem, openDestroyOsd, destroyOsd,
+      daemonLabels, daemonCreate, daemonDestroy, nameOk, openCreateDaemon, createDaemon, openDestroyDaemon, destroyDaemon,
+      showCreateFs, newFs, openCreateFs, createFs,
+      showDestroyFs, fsToDestroy, destroyFsConfirm, destroyFsRemovePools, destroyFsRemoveStorages, openDestroyFs, destroyFs,
+      deletePoolRemoveStorages,
+      osdDestroyProblem, monRemovalProblem, mgrRemovalProblem, mdsRemovalProblem,
     }
   }
 }
@@ -1428,6 +2141,23 @@ export default {
 }
 
 .error-state { color: #ef4444; }
+
+/* ── Setup / Ceph lifecycle ── */
+.setup-card { border-left: 4px solid #3b82f6; }
+.command-box {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--row-hover, #f8fafc);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 0.375rem;
+  overflow-x: auto;
+}
+.command-box code { font-family: monospace; font-size: 0.9rem; white-space: nowrap; flex: 1; }
+.check-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; margin: 0.4rem 0; }
+.row-disabled td { opacity: 0.55; }
+.modal-box-lg { max-width: 760px; }
 
 /* ── Misc ── */
 .text-muted { color: var(--text-muted, #718096); }

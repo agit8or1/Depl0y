@@ -249,14 +249,60 @@ ssh username@vm-ip-address
 | Debian 12 | Bookworm | Latest stable |
 | Debian 11 | Bullseye | Previous stable |
 
-### Rocky Linux
+### RHEL family, openSUSE, Arch, Alpine, Flatcar
 
-| Image | Version | Use Case |
-|-------|---------|----------|
-| Rocky Linux 9 | Latest | RHEL 9 compatible |
-| Rocky Linux 8 | Stable | RHEL 8 compatible |
+| Image | os_type | Provisioning family |
+|-------|---------|---------------------|
+| Rocky Linux 9 / 8 | `rocky` | RHEL (dnf, systemd) |
+| AlmaLinux 9 / 8 | `alma` | RHEL (dnf, systemd) |
+| CentOS Stream 9 | `centos` | RHEL (dnf, systemd) |
+| Fedora Cloud 45 | `fedora` | RHEL (dnf, systemd) |
+| openSUSE Leap 15.6 (Minimal-VM Cloud) | `opensuse` | SUSE (zypper, systemd) |
+| Arch Linux (cloudimg) | `arch` | Arch (pacman, systemd) |
+| Alpine Linux 3.21 (nocloud, cloud-init build) | `alpine` | Alpine (apk, OpenRC) |
+| Flatcar Container Linux (Proxmox VE image) | `flatcar` | Ignition (no cloud-init) |
 
-**All 7 images above are automatically added** when you click "Fetch Latest" in the Cloud Images page.
+**All 15 catalogue images are added** when you click "Fetch Latest" on an empty
+catalogue (`CLOUD_IMAGE_CATALOGUE` in `backend/app/api/cloud_images.py`, mirrored by
+the presets in the Images and Cloud Images views; a test keeps them identical).
+
+### How each OS is provisioned
+
+Depl0y delivers its configuration as a `cicustom user=local:snippets/cloud-init-<vmid>.yml`
+snippet (Flatcar: `.ign`), which replaces the user-data Proxmox would generate.
+Proxmox's own `ipconfig0` / nameserver settings still reach the guest through the
+cloud-init drive's network-config. The image's `os_type` picks the generator
+(`resolve_os_family` in `backend/app/services/cloudinit.py`):
+
+| Family | Guest agent + SSH packages | Package manager | Services / user | Full upgrade (last runcmd step) |
+|--------|----------------------------|-----------------|-----------------|---------------------------------|
+| Debian/Ubuntu | `qemu-guest-agent`, `openssh-server` | apt | systemd; groups `users, admin, sudo` | `apt-get dist-upgrade` |
+| RHEL | `qemu-guest-agent`, `openssh-server` | dnf (yum fallback) | systemd; groups `users, wheel` | `dnf -y upgrade` |
+| SUSE | `qemu-guest-agent`, `openssh` | zypper | systemd; groups `users, wheel` | `zypper update` |
+| Arch | `qemu-guest-agent`, `openssh`, `sudo` | pacman; keyring refreshed once in `bootcmd` | systemd; groups `users, wheel` | `pacman -Syu` |
+| Alpine | `qemu-guest-agent`, `openssh`, `sudo` | apk | OpenRC (`rc-update` / `rc-service`); shell `/bin/sh`; agent `GA_PATH` set when the virtio symlink is missing | `apk upgrade` |
+| Flatcar | built in (starts when the virtio port exists) | none (`extra_packages` is refused) | Ignition spec 3.3.0: user in `sudo` + `docker`, SHA-512 password hash, SSH keys, `/etc/hostname`, sshd drop-in for password logins | Flatcar's update-engine |
+
+The Debian/Ubuntu output is byte-for-byte what earlier releases produced (pinned by
+`backend/tests/fixtures/cloudinit_ubuntu_2404_user_data*.yml`). Custom images whose
+OS cannot be identified (`os_type` "other" and no recognisable name) get the same
+generic output as before.
+
+Notes and limits:
+
+- **Flatcar** must be the `flatcar_production_proxmoxve_image.img` build: its Ignition
+  reads user-data from the Proxmox cloud-init drive. The generic
+  `flatcar_production_qemu_image.img` expects Ignition over fw_cfg, so depl0y refuses
+  it. Proxmox's user/password fields have no effect on Flatcar; the user, password
+  hash, SSH keys and hostname come from the generated Ignition. Flatcar lists Proxmox
+  VE as a community platform that its release tests do not cover.
+- **FreeBSD** is not offered as a cloud image and is refused by the API and the
+  deployer (the deploy path relies on Linux cloud-init). Use the FreeBSD ISO.
+- **Fedora**: the catalogue tracks a supported release (45). Fedora 41 is end of life
+  and its image has moved to the archive; existing catalogue rows for it keep the
+  old URL until edited.
+- Only Ubuntu 24.04 has been deployed in production. The other images' configs are
+  checked by tests (YAML, Ignition JSON, `sh -n`) but have not been booted yet.
 
 **Need more cloud images?** You can manually add additional images using the "+ Add Cloud Image" button.
 
@@ -646,7 +692,7 @@ If you need pre-customized images, consider using Packer to build custom images.
 3. Manually add via database (advanced users)
 
 ### Q: Does cloud-init work on all images?
-**A:** Yes! All official Ubuntu and Debian cloud images have cloud-init pre-installed and configured. That's what makes them "cloud images."
+**A:** Every catalogue image except Flatcar ships cloud-init; Flatcar uses Ignition, which depl0y generates instead (see "How each OS is provisioned"). Alpine must be the `nocloud_..._cloudinit` build, not the tiny-cloud one. FreeBSD is not supported as a cloud image.
 
 ### Q: Can I use Windows cloud images?
 **A:** Windows doesn't have official cloud images like Linux. For Windows VMs, use the traditional ISO installation method. You can create custom Windows templates manually in Proxmox.

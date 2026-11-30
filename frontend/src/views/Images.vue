@@ -773,6 +773,9 @@
                   <option value="alma">AlmaLinux</option>
                   <option value="fedora">Fedora</option>
                   <option value="opensuse">openSUSE</option>
+                  <option value="arch">Arch Linux</option>
+                  <option value="alpine">Alpine Linux</option>
+                  <option value="flatcar">Flatcar (Proxmox VE image)</option>
                   <option value="other">Other</option>
                 </select>
               </div>
@@ -1372,12 +1375,12 @@ export default {
       { name: 'Rocky Linux 8', filename: 'Rocky-8-GenericCloud-Base.latest.x86_64.qcow2', os_type: 'rocky', version: '8', architecture: 'amd64', download_url: 'https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2', icon: '🟢' },
       { name: 'AlmaLinux 9', filename: 'AlmaLinux-9-GenericCloud-latest.x86_64.qcow2', os_type: 'alma', version: '9', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2', icon: '🔵' },
       { name: 'AlmaLinux 8', filename: 'AlmaLinux-8-GenericCloud-latest.x86_64.qcow2', os_type: 'alma', version: '8', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2', icon: '🔵' },
-      { name: 'Fedora Cloud 41', filename: 'Fedora-Cloud-Base-41.qcow2', os_type: 'fedora', version: '41', architecture: 'amd64', download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/41/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-41-1.4.x86_64.qcow2', icon: '🔷' },
+      { name: 'Fedora Cloud 45', filename: 'Fedora-Cloud-Base-45.qcow2', os_type: 'fedora', version: '45', architecture: 'amd64', download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2', icon: '🔷' },
       { name: 'CentOS Stream 9', filename: 'CentOS-Stream-GenericCloud-9.qcow2', os_type: 'centos', version: '9', architecture: 'amd64', download_url: 'https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2', icon: '🟣' },
       { name: 'openSUSE Leap 15.6', filename: 'openSUSE-Leap-15.6-Minimal-VM.qcow2', os_type: 'opensuse', version: '15.6', architecture: 'amd64', download_url: 'https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2', icon: '🟢' },
-      { name: 'Arch Linux', filename: 'Arch-Linux-x86_64-cloudimg.qcow2', os_type: 'other', version: 'latest', architecture: 'amd64', download_url: 'https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2', icon: '🔵' },
-      { name: 'Alpine Linux 3.21', filename: 'alpine-virt-3.21.0-x86_64.qcow2', os_type: 'other', version: '3.21', architecture: 'amd64', download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2', icon: '⛰️' },
-      { name: 'Flatcar Container Linux', filename: 'flatcar_production_qemu_image.img', os_type: 'other', version: 'stable', architecture: 'amd64', download_url: 'https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_qemu_image.img', icon: '🐋' }
+      { name: 'Arch Linux', filename: 'Arch-Linux-x86_64-cloudimg.qcow2', os_type: 'arch', version: 'latest', architecture: 'amd64', download_url: 'https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2', icon: '🔵' },
+      { name: 'Alpine Linux 3.21', filename: 'alpine-virt-3.21.0-x86_64.qcow2', os_type: 'alpine', version: '3.21', architecture: 'amd64', download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2', icon: '⛰️' },
+      { name: 'Flatcar Container Linux', filename: 'flatcar_production_proxmoxve_image.img', os_type: 'flatcar', version: 'stable', architecture: 'amd64', download_url: 'https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img', icon: '🐋' }
     ])
 
     const sortedPredefinedImages = computed(() =>
@@ -2002,6 +2005,7 @@ export default {
       const map = {
         ubuntu: 'Ubuntu', debian: 'Debian', centos: 'CentOS', rocky: 'Rocky Linux',
         alma: 'AlmaLinux', fedora: 'Fedora', opensuse: 'openSUSE',
+        arch: 'Arch Linux', alpine: 'Alpine Linux', flatcar: 'Flatcar',
         windows_server_2019: 'Windows Server 2019', windows_server_2022: 'Windows Server 2022',
         windows_10: 'Windows 10', windows_11: 'Windows 11',
         pfsense: 'pfSense', opnsense: 'OPNsense', freebsd: 'FreeBSD',

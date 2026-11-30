@@ -10,7 +10,9 @@ from app.models import (
     OSType,
 )
 from app.services.proxmox import ProxmoxService
-from app.services.cloudinit import CloudInitService, build_deploy_user_data
+from app.services.cloudinit import (
+    CloudInitService, build_deploy_user_data, deploy_snippet_extension, resolve_os_family,
+)
 from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.core.security import encrypt_data, decrypt_data
 import logging
@@ -704,7 +706,21 @@ class DeploymentService:
 
             vm.status_message = f"Preparing cloud image: {cloud_image.name}..."
             self.db.commit()
-            logger.info(f"Deploying VM {vmid} from cloud image {cloud_image.name}")
+            # Decide the provisioning format (cloud-init per family, or Ignition for
+            # Flatcar) before touching Proxmox, so an unsupported image fails fast.
+            os_family = resolve_os_family(cloud_image.os_type, cloud_image.name, cloud_image.filename)
+            logger.info(f"Deploying VM {vmid} from cloud image {cloud_image.name} "
+                        f"(os_type={cloud_image.os_type}, family={os_family})")
+            # The cicustom user-data snippet: create the user with password and keys,
+            # install the guest agent and SSH server, enable password SSH logins.
+            user_data = build_deploy_user_data(
+                hostname=vm.hostname or vm.name,
+                username=vm.username,
+                password=decrypt_data(vm.password) if vm.password else None,
+                ssh_keys=vm.ssh_key,
+                extra=vm.cloud_init_config,
+                os_family=os_family,
+            )
 
             # Use selected storage or default to local-lvm
             storage = vm.storage if vm.storage else "local"
@@ -1107,21 +1123,11 @@ class DeploymentService:
                 import tempfile
                 import os
 
-                # Create user-data with user, packages and SSH configuration
-                # Create the specified user with proper home directory and password
-                # Decrypt password from database
-                plain_password = decrypt_data(vm.password) if vm.password else None
-
-                user_data = build_deploy_user_data(
-                    hostname=vm.hostname or vm.name,
-                    username=vm.username,
-                    password=plain_password,
-                    ssh_keys=vm.ssh_key,
-                    extra=vm.cloud_init_config,
-                )
+                # user_data (user, packages, SSH configuration) was built before cloning.
+                snippet_ext = deploy_snippet_extension(os_family)
 
                 # Create temporary file
-                with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.yml') as f:
+                with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix=snippet_ext) as f:
                     f.write(user_data)
                     temp_file = f.name
 
@@ -1141,7 +1147,8 @@ class DeploymentService:
 
                     # Create snippets directory on target node
                     # SECURITY FIX: Remove shell=True
-                    snippet_path = f"/var/lib/vz/snippets/cloud-init-{vmid}.yml"
+                    snippet_name = f"cloud-init-{vmid}{snippet_ext}"
+                    snippet_path = f"/var/lib/vz/snippets/{snippet_name}"
                     mkdir_result = subprocess.run(
                         ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}',
                          f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "mkdir -p /var/lib/vz/snippets"'],
@@ -1191,7 +1198,7 @@ class DeploymentService:
                     # Apply the custom user-data snippet
                     # Note: Snippets must be on directory-based storage (local), not LVM
                     proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.put(
-                        cicustom=f"user=local:snippets/cloud-init-{vmid}.yml"
+                        cicustom=f"user=local:snippets/{snippet_name}"
                     )
                     logger.info(f"Applied custom cloud-init user-data for VM {vmid}")
                 else:

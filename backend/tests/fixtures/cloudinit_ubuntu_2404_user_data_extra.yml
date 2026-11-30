@@ -1,0 +1,52 @@
+#cloud-config
+hostname: llm1
+fqdn: llm1.local
+manage_etc_hosts: true
+users:
+- name: ubuntu
+  gecos: ubuntu
+  sudo: ALL=(ALL) NOPASSWD:ALL
+  groups: users, admin, sudo
+  shell: /bin/bash
+  lock_passwd: true
+  ssh_authorized_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample admin@example
+disable_root: false
+ssh_pwauth: false
+write_files:
+- path: /etc/ssh/sshd_config.d/00-depl0y-ssh.conf
+  permissions: '0644'
+  content: 'PasswordAuthentication yes
+
+    PubkeyAuthentication yes
+
+    PermitRootLogin yes
+
+    KbdInteractiveAuthentication no
+
+    '
+- path: /opt/x.sh
+  permissions: '0755'
+  encoding: b64
+  content: ZWNobw==
+package_update: true
+package_upgrade: false
+packages:
+- qemu-guest-agent
+- openssh-server
+- curl
+- ca-certificates
+runcmd:
+- systemctl enable --now qemu-guest-agent
+- systemctl is-active --quiet ssh.socket || systemctl is-active --quiet ssh || systemctl is-active --quiet sshd || systemctl enable --now ssh 2>/dev/null || systemctl enable --now sshd 2>/dev/null || true
+- sed -ri '/^[[:space:]]*#?[[:space:]]*(PasswordAuthentication|PermitRootLogin|KbdInteractiveAuthentication|ChallengeResponseAuthentication)[[:space:]]/d' /etc/ssh/sshd_config.d/*.conf 2>/dev/null || true
+- mkdir -p /etc/ssh/sshd_config.d
+- printf 'PasswordAuthentication yes\nPubkeyAuthentication yes\nPermitRootLogin yes\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/00-depl0y-ssh.conf
+- chmod 644 /etc/ssh/sshd_config.d/00-depl0y-ssh.conf
+- sed -ri 's/^[[:space:]]*#?[[:space:]]*PasswordAuthentication[[:space:]].*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+- sed -ri 's/^[[:space:]]*#?[[:space:]]*PubkeyAuthentication[[:space:]].*/PubkeyAuthentication yes/' /etc/ssh/sshd_config
+- sed -ri 's/^[[:space:]]*#?[[:space:]]*PermitRootLogin[[:space:]].*/PermitRootLogin yes/' /etc/ssh/sshd_config
+- grep -q '^PasswordAuthentication yes' /etc/ssh/sshd_config || echo 'PasswordAuthentication yes' >> /etc/ssh/sshd_config
+- sshd -t && (systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null) || true
+- if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade; elif command -v dnf >/dev/null 2>&1; then dnf -y upgrade; elif command -v yum >/dev/null 2>&1; then yum -y update; fi || true
+- nohup bash /opt/x.sh &

@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="536" viewBox="0 0 880 536" role="img" aria-labelledby="t">
-<title id="t">Depl0y development status: 44% complete, 44 of 99 roadmap items verified</title>
+<title id="t">Depl0y development status: 43% complete, 43 of 99 roadmap items verified</title>
 <rect x=".5" y=".5" width="879" height="535" rx="10" fill="#ffffff" stroke="#d0d7de"/>
 <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" fill="#1f2328">
 <text x="24" y="40" font-size="20" font-weight="600">Development status</text>
 <text x="856" y="40" font-size="13" fill="#59636e" text-anchor="end">as of 2026-11-30 · only verified work counts</text>
-<text x="24" y="92" font-size="44" font-weight="700" fill="#1a7f37">44%</text>
+<text x="24" y="92" font-size="44" font-weight="700" fill="#1a7f37">43%</text>
 <text x="142" y="76" font-size="15" font-weight="600">complete</text>
-<text x="142" y="96" font-size="13" fill="#59636e">44 of 99 roadmap items verified in production</text>
-<rect x="24" y="112" width="832" height="12" rx="6" fill="#eaeef2"/><clipPath id="c112"><rect x="24" y="112" width="832" height="12" rx="6"/></clipPath><g clip-path="url(#c112)"><rect x="24.0" y="112" width="369.8" height="12" fill="#1a7f37"/><rect x="393.8" y="112" width="294.1" height="12" fill="#0969da" fill-opacity=".55"/><rect x="687.9" y="112" width="42.0" height="12" fill="#bf8700" fill-opacity=".55"/><rect x="729.9" y="112" width="8.4" height="12" fill="#8250df" fill-opacity=".55"/><rect x="738.3" y="112" width="25.2" height="12" fill="#cf222e" fill-opacity=".55"/></g>
+<text x="142" y="96" font-size="13" fill="#59636e">43 of 99 roadmap items verified in production</text>
+<rect x="24" y="112" width="832" height="12" rx="6" fill="#eaeef2"/><clipPath id="c112"><rect x="24" y="112" width="832" height="12" rx="6"/></clipPath><g clip-path="url(#c112)"><rect x="24.0" y="112" width="361.4" height="12" fill="#1a7f37"/><rect x="385.4" y="112" width="294.1" height="12" fill="#0969da" fill-opacity=".55"/><rect x="679.5" y="112" width="50.4" height="12" fill="#bf8700" fill-opacity=".55"/><rect x="729.9" y="112" width="8.4" height="12" fill="#8250df" fill-opacity=".55"/><rect x="738.3" y="112" width="25.2" height="12" fill="#cf222e" fill-opacity=".55"/></g>
 <rect x="24" y="139" width="10" height="10" rx="2" fill="#1a7f37"/>
-<text x="39" y="148" font-size="12" fill="#59636e">Complete 44</text>
+<text x="39" y="148" font-size="12" fill="#59636e">Complete 43</text>
 <rect x="126" y="139" width="10" height="10" rx="2" fill="#0969da" fill-opacity=".55"/>
 <text x="141" y="148" font-size="12" fill="#59636e">Awaiting verification 35</text>
 <rect x="310" y="139" width="10" height="10" rx="2" fill="#bf8700" fill-opacity=".55"/>
-<text x="325" y="148" font-size="12" fill="#59636e">Partial 5</text>
+<text x="325" y="148" font-size="12" fill="#59636e">Partial 6</text>
 <rect x="399" y="139" width="10" height="10" rx="2" fill="#8250df" fill-opacity=".55"/>
 <text x="414" y="148" font-size="12" fill="#59636e">In progress 1</text>
 <rect x="513" y="139" width="10" height="10" rx="2" fill="#afb8c1"/>
@@ -67,8 +67,8 @@
 <text x="792" y="445" font-size="13" font-weight="600" text-anchor="end">50%</text>
 <text x="856" y="445" font-size="12" fill="#59636e" text-anchor="end">3/6</text>
 <text x="24" y="471" font-size="13">Testing and production readiness</text>
-<rect x="324" y="461" width="414" height="10" rx="5" fill="#eaeef2"/><clipPath id="c461"><rect x="324" y="461" width="414" height="10" rx="5"/></clipPath><g clip-path="url(#c461)"><rect x="324.0" y="461" width="177.4" height="10" fill="#1a7f37"/><rect x="501.4" y="461" width="59.1" height="10" fill="#0969da" fill-opacity=".55"/><rect x="560.6" y="461" width="59.1" height="10" fill="#bf8700" fill-opacity=".55"/><rect x="619.7" y="461" width="59.1" height="10" fill="#8250df" fill-opacity=".55"/></g>
-<text x="792" y="471" font-size="13" font-weight="600" text-anchor="end">42%</text>
-<text x="856" y="471" font-size="12" fill="#59636e" text-anchor="end">3/7</text>
+<rect x="324" y="461" width="414" height="10" rx="5" fill="#eaeef2"/><clipPath id="c461"><rect x="324" y="461" width="414" height="10" rx="5"/></clipPath><g clip-path="url(#c461)"><rect x="324.0" y="461" width="118.3" height="10" fill="#1a7f37"/><rect x="442.3" y="461" width="59.1" height="10" fill="#0969da" fill-opacity=".55"/><rect x="501.4" y="461" width="118.3" height="10" fill="#bf8700" fill-opacity=".55"/><rect x="619.7" y="461" width="59.1" height="10" fill="#8250df" fill-opacity=".55"/></g>
+<text x="792" y="471" font-size="13" font-weight="600" text-anchor="end">28%</text>
+<text x="856" y="471" font-size="12" fill="#59636e" text-anchor="end">2/7</text>
 <text x="24" y="506" font-size="12" fill="#59636e">Solid: verified complete. Faded: built but awaiting verification, partial, in progress or blocked. Deferred items are not counted.</text>
 </g></svg>

@@ -851,10 +851,9 @@
       "id": "readiness.backend-tests",
       "category": "readiness",
       "title": "Backend test suite in CI",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
-      "verified": "2026-11-30",
-      "note": "pytest on every push and pull request (.github/workflows/security.yml), passing on main."
+      "status": "partial",
+      "evidence": ["automated-tests"],
+      "note": "pytest runs on every push and pull request (.github/workflows/security.yml). 586 of 587 pass; test_host_scoping's /cloud-images/setup-templates case has failed on CI since 2026-11-10 because app/services/cloud_images.py creates /var/lib/depl0y at import, before the host check (500 instead of 403 on the runner). Scheduled runs skip tests, which hid it."
     },
     {
       "id": "readiness.dependency-audit",

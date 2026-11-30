@@ -22,6 +22,8 @@ No change to the running application; this release is documentation and reposito
 - `scripts/dev_status.py` (standard library only) validates the roadmap and generates all of the
   above; `scripts/tests/test_dev_status.py` tests the calculations, the validation rules, the
   generated files and the README block.
+- The roadmap records one pre-existing CI failure: since 2026-11-10 one `test_host_scoping` case fails on
+  GitHub runners (the cloud-images service creates `/var/lib/depl0y` on import, before the host check).
 - `.github/workflows/dev-status.yml` recalculates the status on every push and pull request and
   checks that each commit changing product code either updates `docs/roadmap.json` or carries a
   `Roadmap: <item-id>` / `Roadmap: none` trailer. Stale generated files fail on a branch; on `main`

@@ -7,7 +7,7 @@
     {
       "id": "complete",
       "label": "Complete",
-      "count": 44
+      "count": 43
     },
     {
       "id": "awaiting_verification",
@@ -17,7 +17,7 @@
     {
       "id": "partial",
       "label": "Partial",
-      "count": 5
+      "count": 6
     },
     {
       "id": "in_progress",
@@ -41,14 +41,14 @@
     }
   ],
   "overall": {
-    "complete": 44,
+    "complete": 43,
     "counted": 99,
     "total": 103,
-    "percent": 44,
+    "percent": 43,
     "counts": {
-      "complete": 44,
+      "complete": 43,
       "awaiting_verification": 35,
-      "partial": 5,
+      "partial": 6,
       "in_progress": 1,
       "planned": 11,
       "blocked": 3,
@@ -246,14 +246,14 @@
     {
       "id": "readiness",
       "title": "Testing and production readiness",
-      "complete": 3,
+      "complete": 2,
       "counted": 7,
       "total": 7,
-      "percent": 42,
+      "percent": 28,
       "counts": {
-        "complete": 3,
+        "complete": 2,
         "awaiting_verification": 1,
-        "partial": 1,
+        "partial": 2,
         "in_progress": 1,
         "planned": 1,
         "blocked": 0,

@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="568" viewBox="0 0 880 568" role="img" aria-labelledby="t">
-<title id="t">Depl0y development status: Development completion 93%, Testing &amp; validation 56%, Production readiness 47% across 92 current-release features</title>
+<title id="t">Depl0y development status: Development completion 99%, Testing &amp; validation 62%, Production readiness 47% across 92 current-release features</title>
 <rect x=".5" y=".5" width="879" height="567" rx="10" fill="#ffffff" stroke="#d0d7de"/>
 <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" fill="#1f2328">
 <text x="24" y="40" font-size="20" font-weight="600">Development status</text>
 <text x="856" y="40" font-size="13" fill="#59636e" text-anchor="end">as of 2026-11-30 · 92 current-release features · 15 future excluded</text>
-<text x="24" y="94" font-size="40" font-weight="700" fill="#1a7f37">93%</text>
+<text x="24" y="94" font-size="40" font-weight="700" fill="#1a7f37">99%</text>
 <text x="24" y="118" font-size="14" font-weight="600">Development completion</text>
-<rect x="24" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="24" y="130" width="247.4" height="10" rx="5" fill="#1a7f37"/>
-<text x="306" y="94" font-size="40" font-weight="700" fill="#0969da">56%</text>
+<rect x="24" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="24" y="130" width="263.3" height="10" rx="5" fill="#1a7f37"/>
+<text x="306" y="94" font-size="40" font-weight="700" fill="#0969da">62%</text>
 <text x="306" y="118" font-size="14" font-weight="600">Testing &amp; validation</text>
-<rect x="306" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="306" y="130" width="149.0" height="10" rx="5" fill="#0969da"/>
+<rect x="306" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="306" y="130" width="164.9" height="10" rx="5" fill="#0969da"/>
 <text x="588" y="94" font-size="40" font-weight="700" fill="#8250df">47%</text>
 <text x="588" y="118" font-size="14" font-weight="600">Production readiness</text>
 <rect x="588" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="588" y="130" width="125.0" height="10" rx="5" fill="#8250df"/>
@@ -28,39 +28,39 @@
 <text x="784" y="245" font-size="13" text-anchor="end" fill="#59636e">47%</text>
 <text x="856" y="245" font-size="13" text-anchor="end" fill="#59636e">44%</text>
 <text x="24" y="271" font-size="13">Provisioning and deployment</text>
-<rect x="324" y="261" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="261" width="258.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="271" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">86%</text>
-<text x="784" y="271" font-size="13" text-anchor="end" fill="#59636e">33%</text>
+<rect x="324" y="261" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="261" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="271" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="271" font-size="13" text-anchor="end" fill="#59636e">50%</text>
 <text x="856" y="271" font-size="13" text-anchor="end" fill="#59636e">33%</text>
 <text x="24" y="297" font-size="13">iDRAC, iLO and Redfish integration</text>
-<rect x="324" y="287" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="287" width="276.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="297" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">92%</text>
-<text x="784" y="297" font-size="13" text-anchor="end" fill="#59636e">89%</text>
+<rect x="324" y="287" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="287" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="297" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="297" font-size="13" text-anchor="end" fill="#59636e">92%</text>
 <text x="856" y="297" font-size="13" text-anchor="end" fill="#59636e">78%</text>
 <text x="24" y="323" font-size="13">Hardware inventory and health monitoring</text>
-<rect x="324" y="313" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="313" width="288.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="323" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">96%</text>
-<text x="784" y="323" font-size="13" text-anchor="end" fill="#59636e">85%</text>
+<rect x="324" y="313" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="313" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="323" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="323" font-size="13" text-anchor="end" fill="#59636e">92%</text>
 <text x="856" y="323" font-size="13" text-anchor="end" fill="#59636e">85%</text>
 <text x="24" y="349" font-size="13">Storage and networking</text>
-<rect x="324" y="339" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="339" width="288.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="349" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">96%</text>
-<text x="784" y="349" font-size="13" text-anchor="end" fill="#59636e">28%</text>
+<rect x="324" y="339" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="339" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="349" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="349" font-size="13" text-anchor="end" fill="#59636e">34%</text>
 <text x="856" y="349" font-size="13" text-anchor="end" fill="#59636e">25%</text>
 <text x="24" y="375" font-size="13">Automation and orchestration</text>
-<rect x="324" y="365" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="365" width="282.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="375" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">94%</text>
-<text x="784" y="375" font-size="13" text-anchor="end" fill="#59636e">27%</text>
+<rect x="324" y="365" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="365" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="375" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="375" font-size="13" text-anchor="end" fill="#59636e">33%</text>
 <text x="856" y="375" font-size="13" text-anchor="end" fill="#59636e">11%</text>
 <text x="24" y="401" font-size="13">Security and access control</text>
-<rect x="324" y="391" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="391" width="270.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="401" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">90%</text>
-<text x="784" y="401" font-size="13" text-anchor="end" fill="#59636e">75%</text>
+<rect x="324" y="391" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="391" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="401" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="401" font-size="13" text-anchor="end" fill="#59636e">80%</text>
 <text x="856" y="401" font-size="13" text-anchor="end" fill="#59636e">50%</text>
 <text x="24" y="427" font-size="13">MSP and product integrations</text>
-<rect x="324" y="417" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="417" width="225.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="427" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">75%</text>
-<text x="784" y="427" font-size="13" text-anchor="end" fill="#59636e">37%</text>
+<rect x="324" y="417" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="417" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="427" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="427" font-size="13" text-anchor="end" fill="#59636e">62%</text>
 <text x="856" y="427" font-size="13" text-anchor="end" fill="#59636e">25%</text>
 <text x="24" y="453" font-size="13">User interface and experience</text>
 <rect x="324" y="443" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="443" width="300.0" height="10" rx="5" fill="#1a7f37"/>
@@ -68,13 +68,13 @@
 <text x="784" y="453" font-size="13" text-anchor="end" fill="#59636e">70%</text>
 <text x="856" y="453" font-size="13" text-anchor="end" fill="#59636e">66%</text>
 <text x="24" y="479" font-size="13">Installation and upgrades</text>
-<rect x="324" y="469" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="469" width="285.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="479" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">95%</text>
-<text x="784" y="479" font-size="13" text-anchor="end" fill="#59636e">60%</text>
+<rect x="324" y="469" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="469" width="300.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="479" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
+<text x="784" y="479" font-size="13" text-anchor="end" fill="#59636e">70%</text>
 <text x="856" y="479" font-size="13" text-anchor="end" fill="#59636e">60%</text>
 <text x="24" y="505" font-size="13">Testing and production readiness</text>
-<rect x="324" y="495" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="495" width="261.0" height="10" rx="5" fill="#1a7f37"/>
-<text x="694" y="505" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">87%</text>
+<rect x="324" y="495" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="495" width="285.0" height="10" rx="5" fill="#1a7f37"/>
+<text x="694" y="505" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">95%</text>
 <text x="784" y="505" font-size="13" text-anchor="end" fill="#59636e">91%</text>
 <text x="856" y="505" font-size="13" text-anchor="end" fill="#59636e">83%</text>
 <text x="24" y="540" font-size="12" fill="#59636e">Bars: development completion per category. Method: docs/STATUS_METHODOLOGY.md</text>

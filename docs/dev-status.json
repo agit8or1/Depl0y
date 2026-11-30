@@ -27,26 +27,26 @@
   "overall": {
     "items": 92,
     "development": {
-      "percent": 93,
-      "points": 8625,
+      "percent": 99,
+      "points": 9175,
       "max": 9200,
       "counts": {
-        "complete": 78,
-        "substantial": 8,
-        "partial": 3,
-        "early": 3,
+        "complete": 91,
+        "substantial": 1,
+        "partial": 0,
+        "early": 0,
         "not_started": 0
       }
     },
     "testing": {
-      "percent": 56,
-      "points": 5225,
+      "percent": 62,
+      "points": 5750,
       "max": 9200,
       "counts": {
         "production": 46,
-        "automated": 10,
-        "demo": 5,
-        "none": 31
+        "automated": 21,
+        "demo": 4,
+        "none": 21
       }
     },
     "readiness": {
@@ -143,26 +143,26 @@
       "title": "Provisioning and deployment",
       "items": 9,
       "development": {
-        "percent": 86,
-        "points": 775,
+        "percent": 100,
+        "points": 900,
         "max": 900,
         "counts": {
-          "complete": 6,
-          "substantial": 1,
-          "partial": 2,
+          "complete": 9,
+          "substantial": 0,
+          "partial": 0,
           "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 33,
-        "points": 300,
+        "percent": 50,
+        "points": 450,
         "max": 900,
         "counts": {
           "production": 3,
-          "automated": 0,
+          "automated": 3,
           "demo": 0,
-          "none": 6
+          "none": 3
         }
       },
       "readiness": {
@@ -181,25 +181,25 @@
       "title": "iDRAC, iLO and Redfish integration",
       "items": 7,
       "development": {
-        "percent": 92,
-        "points": 650,
+        "percent": 100,
+        "points": 700,
         "max": 700,
         "counts": {
-          "complete": 6,
+          "complete": 7,
           "substantial": 0,
-          "partial": 1,
+          "partial": 0,
           "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 89,
-        "points": 625,
+        "percent": 92,
+        "points": 650,
         "max": 700,
         "counts": {
           "production": 6,
-          "automated": 0,
-          "demo": 1,
+          "automated": 1,
+          "demo": 0,
           "none": 0
         }
       },
@@ -219,26 +219,26 @@
       "title": "Hardware inventory and health monitoring",
       "items": 7,
       "development": {
-        "percent": 96,
-        "points": 675,
+        "percent": 100,
+        "points": 700,
         "max": 700,
         "counts": {
-          "complete": 6,
-          "substantial": 1,
+          "complete": 7,
+          "substantial": 0,
           "partial": 0,
           "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 85,
-        "points": 600,
+        "percent": 92,
+        "points": 650,
         "max": 700,
         "counts": {
           "production": 6,
-          "automated": 0,
+          "automated": 1,
           "demo": 0,
-          "none": 1
+          "none": 0
         }
       },
       "readiness": {
@@ -257,26 +257,26 @@
       "title": "Storage and networking",
       "items": 8,
       "development": {
-        "percent": 96,
-        "points": 775,
+        "percent": 100,
+        "points": 800,
         "max": 800,
         "counts": {
-          "complete": 7,
-          "substantial": 1,
+          "complete": 8,
+          "substantial": 0,
           "partial": 0,
           "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 28,
-        "points": 225,
+        "percent": 34,
+        "points": 275,
         "max": 800,
         "counts": {
           "production": 2,
-          "automated": 0,
+          "automated": 1,
           "demo": 1,
-          "none": 5
+          "none": 4
         }
       },
       "readiness": {
@@ -295,26 +295,26 @@
       "title": "Automation and orchestration",
       "items": 9,
       "development": {
-        "percent": 94,
-        "points": 850,
+        "percent": 100,
+        "points": 900,
         "max": 900,
         "counts": {
-          "complete": 7,
-          "substantial": 2,
+          "complete": 9,
+          "substantial": 0,
           "partial": 0,
           "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 27,
-        "points": 250,
+        "percent": 33,
+        "points": 300,
         "max": 900,
         "counts": {
           "production": 1,
-          "automated": 3,
+          "automated": 4,
           "demo": 0,
-          "none": 5
+          "none": 4
         }
       },
       "readiness": {
@@ -333,26 +333,26 @@
       "title": "Security and access control",
       "items": 10,
       "development": {
-        "percent": 90,
-        "points": 900,
+        "percent": 100,
+        "points": 1000,
         "max": 1000,
         "counts": {
-          "complete": 8,
-          "substantial": 1,
+          "complete": 10,
+          "substantial": 0,
           "partial": 0,
-          "early": 1,
+          "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 75,
-        "points": 750,
+        "percent": 80,
+        "points": 800,
         "max": 1000,
         "counts": {
           "production": 6,
-          "automated": 3,
+          "automated": 4,
           "demo": 0,
-          "none": 1
+          "none": 0
         }
       },
       "readiness": {
@@ -371,26 +371,26 @@
       "title": "MSP and product integrations",
       "items": 4,
       "development": {
-        "percent": 75,
-        "points": 300,
+        "percent": 100,
+        "points": 400,
         "max": 400,
         "counts": {
-          "complete": 2,
-          "substantial": 1,
+          "complete": 4,
+          "substantial": 0,
           "partial": 0,
-          "early": 1,
+          "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 37,
-        "points": 150,
+        "percent": 62,
+        "points": 250,
         "max": 400,
         "counts": {
           "production": 1,
-          "automated": 1,
+          "automated": 3,
           "demo": 0,
-          "none": 2
+          "none": 0
         }
       },
       "readiness": {
@@ -447,26 +447,26 @@
       "title": "Installation and upgrades",
       "items": 5,
       "development": {
-        "percent": 95,
-        "points": 475,
+        "percent": 100,
+        "points": 500,
         "max": 500,
         "counts": {
-          "complete": 4,
-          "substantial": 1,
+          "complete": 5,
+          "substantial": 0,
           "partial": 0,
           "early": 0,
           "not_started": 0
         }
       },
       "testing": {
-        "percent": 60,
-        "points": 300,
+        "percent": 70,
+        "points": 350,
         "max": 500,
         "counts": {
           "production": 3,
-          "automated": 0,
+          "automated": 1,
           "demo": 0,
-          "none": 2
+          "none": 1
         }
       },
       "readiness": {
@@ -485,14 +485,14 @@
       "title": "Testing and production readiness",
       "items": 6,
       "development": {
-        "percent": 87,
-        "points": 525,
+        "percent": 95,
+        "points": 575,
         "max": 600,
         "counts": {
           "complete": 5,
-          "substantial": 0,
+          "substantial": 1,
           "partial": 0,
-          "early": 1,
+          "early": 0,
           "not_started": 0
         }
       },
@@ -550,27 +550,26 @@
     "implementedAwaitingProductionVerification": [
       "proxmox.node-maintenance-preview",
       "proxmox.node-evacuation",
-      "automation.failover-wizard",
-      "automation.ha-rules",
-      "security.accounts-roles",
-      "security.host-scoping",
-      "security.mandatory-2fa",
-      "integrations.rest-api"
-    ],
-    "incomplete": [
       "provisioning.cloud-image-catalogue",
       "provisioning.llm-other-engines",
       "provisioning.llm-gpu",
       "bmc.ilo",
       "hardware.node-power-cost",
       "storage-network.ceph",
+      "automation.failover-wizard",
+      "automation.ha-rules",
       "automation.vm-agent",
       "automation.ai-report-schedules",
-      "security.headers",
+      "security.accounts-roles",
+      "security.host-scoping",
+      "security.mandatory-2fa",
       "security.oidc",
       "integrations.webhooks",
       "integrations.influxdb",
-      "install.updater-rollback",
+      "integrations.rest-api",
+      "install.updater-rollback"
+    ],
+    "incomplete": [
       "readiness.frontend-tests"
     ],
     "blocked": [

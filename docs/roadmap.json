@@ -331,10 +331,12 @@
       "category": "provisioning",
       "title": "Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar)",
       "scope": "current",
-      "implementation": "partial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "One generic cloud-init for every image (services/cloudinit.py): Flatcar needs Ignition and gets cloud-init, runcmd assumes systemd (breaks Alpine's OpenRC), and package updates only cover apt/dnf/yum. Images downloaded in production; only Ubuntu 24.04 deployed."
+      "note": "Per-OS-family provisioning (2.2.118): apt/dnf/zypper/pacman/apk, systemd vs OpenRC, Ignition for Flatcar's Proxmox VE image; FreeBSD refused; Fedora 41 (end of life) replaced by 45. Outputs checked against cloud-init's and Ignition's schemas (test_cloud_image_os_families.py). Only Ubuntu 24.04 has been booted; the Flatcar Ignition path on Proxmox's ide2 cloud-init drive is the least certain."
     },
     {
       "id": "provisioning.iso-vm",
@@ -372,29 +374,33 @@
       "readiness": "ready",
       "verified": "2026-03-14",
       "docs": "docs/LLM_DEPLOY_GUIDE.md",
-      "note": "Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB."
+      "note": "Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. Ollama is not configured to listen on all interfaces, so its API may answer only inside the VM."
     },
     {
       "id": "provisioning.llm-other-engines",
       "category": "provisioning",
       "title": "LLM engines llama.cpp, vLLM and LocalAI",
       "scope": "current",
-      "implementation": "partial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
       "docs": "docs/LLM_DEPLOY_GUIDE.md",
-      "note": "vLLM is complete. llama.cpp is built but no GGUF model is downloaded and no service is started, so nothing serves; LocalAI ignores the selected model (services/llm_cloudinit.py). Never deployed."
+      "note": "2.2.118: llama.cpp uses a pinned prebuilt llama-server, downloads the chosen GGUF with a SHA-256 check and runs as a hardened service; LocalAI loads the chosen gallery model on a pinned image; vLLM pinned. Every engine waits for health and sends a test request; progress is reported to Depl0y through the guest agent. 158 combinations generated and checked (test_llm_cloudinit.py). Never deployed."
     },
     {
       "id": "provisioning.llm-gpu",
       "category": "provisioning",
       "title": "NVIDIA and AMD GPU passthrough for LLM VMs",
       "scope": "current",
-      "implementation": "substantial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
       "blockedBy": "No GPU in the test or production cluster.",
-      "note": "PCI listing, q35/UEFI and hostpci attach, NVIDIA driver install. The AMD path installs rocm-hip-sdk without AMD's repository and ignores the failure, so AMD drivers do not install."
+      "note": "2.2.118: the GPU is attached before first boot (it used to be attached after boot, so the guest never saw it); NVIDIA via ubuntu-drivers, AMD via AMD's signed amdgpu/ROCm 7.2.4 repositories; failures stop setup and are reported. Not run on real GPUs."
     },
     {
       "id": "provisioning.import-files",
@@ -441,7 +447,7 @@
       ],
       "readiness": "limited",
       "verified": "2026-07-22",
-      "note": "Power On through the BMC recorded three times in production. Force Off, Reset, Power Cycle and PXE have not been run."
+      "note": "Power On through the BMC recorded three times in production. PXE was broken (it sent ResetType 'Pxe'); 2.2.118 sets a one-time PXE boot override and then restarts or powers on, refusing if the BMC does not advertise it. All six production iDRACs (7 and 9) advertise Pxe and ForceRestart/On (read-only check, 2026-11-30); the PXE boot itself, Force Off, Reset and Power Cycle have not been run."
     },
     {
       "id": "bmc.ssh-fallback",
@@ -501,13 +507,14 @@
       "category": "bmc",
       "title": "HPE iLO over Redfish",
       "scope": "current",
-      "implementation": "partial",
+      "implementation": "complete",
       "validation": [
+        "automated",
         "demo"
       ],
       "readiness": "not_ready",
       "blockedBy": "No HPE hardware available to test against.",
-      "note": "Standard Redfish paths only (services/idrac.py): no HPE Oem parsing, model detection is Dell-only, and SEL clear uses Dell paths that iLO does not have. Exercised only against the mock Redfish server."
+      "note": "2.2.118: iLO 4/5/6 Oem.Hp/Oem.Hpe parsing, IML read and clear via the advertised ClearLog target, advertised reset types, Smart Array storage, fans in percent, NTP via Managers/1/DateTime. 51 tests against fixtures shaped from HPE documentation (test_ilo_redfish.py) and the mock demo; no real iLO."
     },
     {
       "id": "bmc.virtual-media",
@@ -595,17 +602,19 @@
       ],
       "readiness": "ready",
       "verified": "2026-11-30",
-      "note": "alert_engine.py and analysis_engine.py; 2,500+ alert events and 73 recommendations raised in production."
+      "note": "alert_engine.py and analysis_engine.py; 2,500+ alert events and 73 recommendations raised in production. PBS sync alerts never ran (wrong import) until 2.2.118."
     },
     {
       "id": "hardware.node-power-cost",
       "category": "hardware",
       "title": "Node power profiles and energy cost",
       "scope": "current",
-      "implementation": "substantial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "Power profiles and an estimator from BMC watts (services/ai_reports/power_cost.py); costs appear only inside AI reports, with no standalone view. Not checked against a meter."
+      "note": "Standalone Power & Energy Cost page (2.2.118): measured energy from BMC history where at least an hour of readings exists, otherwise estimated from power profiles; each figure labelled measured or estimated; host-scoped (test_power_cost_view.py). Not checked against a meter or viewed against production data."
     },
     {
       "id": "hardware.firmware-hpe",
@@ -687,11 +696,13 @@
       "category": "storage-network",
       "title": "Ceph status, OSDs, monitors and pools",
       "scope": "current",
-      "implementation": "substantial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
       "blockedBy": "The production cluster has no Ceph.",
-      "note": "Status, OSD/MON lists, pool CRUD, OSD actions (api/node.py); CephManager.vue. No Ceph install, OSD create/destroy, MON/MGR create or CephFS."
+      "note": "2.2.118: initialise, OSD create/destroy, monitor/manager/MDS create and remove, CephFS create/destroy, with typed confirmations and refusals that protect quorum and data; install is shown as the pveceph command. Fixed OSD start/stop (the old Up/Down endpoints do not exist in Proxmox). 73 tests against a simulated API (test_ceph.py)."
     },
     {
       "id": "storage-network.hazfs",
@@ -766,12 +777,12 @@
       "category": "automation",
       "title": "Linux VM agent with enrollment tokens",
       "scope": "current",
-      "implementation": "substantial",
+      "implementation": "complete",
       "validation": [
         "automated"
       ],
       "readiness": "not_ready",
-      "note": "Agent script, installer, systemd timer and enrollment (api/vm_agent.py); test_vm_agent_enrollment.py. Report-only: apt only, basic checks, no remediation channel. No agent enrolled in production."
+      "note": "2.2.118: apt/dnf/yum/zypper update and security counts, reboot-required, sshd/firewall/failed-unit checks; opt-in remediation limited to four allow-listed actions, admin-only, single-use, expiring, pulled by the agent every ~5 minutes. Older agents need a reinstall for remediation. Tested with fake package managers (test_vm_agent_remediation.py); no agent enrolled in production."
     },
     {
       "id": "automation.ai-reports",
@@ -791,10 +802,12 @@
       "category": "automation",
       "title": "Scheduled AI reports",
       "scope": "current",
-      "implementation": "substantial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "Scheduler job run_ai_report_schedules; Schedules tab. A cron cadence ignores its expression and runs hourly, monthly means 30 days, and scheduled reports are not delivered anywhere. Never run in production."
+      "note": "2.2.118: real cron expressions (standard day-of-week numbering), calendar-correct monthly runs, missed runs skipped, delivery to in-app, email, webhooks and Slack per schedule (test_ai_report_schedules.py). Never run in production."
     },
     {
       "id": "automation.time-sync",
@@ -923,23 +936,26 @@
       "category": "security",
       "title": "Security headers and CSP",
       "scope": "current",
-      "implementation": "substantial",
+      "implementation": "complete",
       "validation": [
-        "production"
+        "production",
+        "automated"
       ],
       "readiness": "limited",
       "verified": "2026-11-30",
-      "note": "CSP, frame-ancestors, nosniff and referrer policy checked on the production API response. They are set by the backend only; nginx serves the web app without a CSP."
+      "note": "API responses: CSP, frame-ancestors, nosniff and referrer policy checked in production. 2.2.118 adds the same strict policy (no unsafe-inline or unsafe-eval for scripts) to nginx for the web app and makes the updater install the repository's nginx config; 0 violations across 28 routes in a headless browser (test_security_headers.py). The web-app policy is not live yet."
     },
     {
       "id": "security.oidc",
       "category": "security",
       "title": "OIDC single sign-on",
       "scope": "current",
-      "implementation": "early",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "Settings are stored (api/integrations.py, 'UI only — actual auth flow is not yet implemented'); no authorize/callback flow and no SSO button on the login page."
+      "note": "2.2.118: authorization code flow with PKCE, ID-token validation against JWKS, existing accounts only (linked by issuer+subject, or by verified email when the admin allows it), TOTP and mandatory-2FA still apply. 46 tests against a fake provider (test_oidc.py); no real identity provider. Providers that do not send email_verified (e.g. Entra ID) cannot be linked yet."
     },
     {
       "id": "security.csp-unsafe-eval",
@@ -956,20 +972,24 @@
       "category": "integrations",
       "title": "Alert webhooks, Slack and PagerDuty",
       "scope": "current",
-      "implementation": "substantial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "services/webhook_dispatcher.py: signed webhooks, Slack blocks, PagerDuty Events v2; CRUD, test and delivery history. Defect: an alert rule with only PagerDuty enabled never dispatches (alert_engine.py checks the webhook and Slack flags only). No delivery recorded in production."
+      "note": "2.2.118: PagerDuty never sent anything (it read a setting nothing wrote) and no channel ever received resolves; both fixed, each channel dispatches alone, PagerDuty resolve uses the same dedup key, unreadable data never resolves an alert (test_alert_dispatch.py). No delivery recorded in production."
     },
     {
       "id": "integrations.influxdb",
       "category": "integrations",
       "title": "InfluxDB / Grafana metrics export",
       "scope": "current",
-      "implementation": "early",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "Settings are stored (api/integrations.py); nothing reads them and no exporter sends metrics."
+      "note": "2.2.118: scheduler job pushing node, guest, storage and BMC metrics in line protocol to InfluxDB 1.x or 2.x, connection test, encrypted credentials, Grafana dashboard in docs/grafana/ (test_influx_export.py). Not tested against a real InfluxDB."
     },
     {
       "id": "integrations.rest-api",
@@ -1186,10 +1206,12 @@
       "category": "install",
       "title": "Automatic rollback when the updated backend fails its health check",
       "scope": "current",
-      "implementation": "substantial",
-      "validation": [],
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "scripts/depl0y-update restores code, unit, environment and dependencies, but not the SQLite database, so schema changes from the failed version stay applied. Never triggered."
+      "note": "2.2.118: the updater backs up the SQLite database (online backup API, integrity-checked) before changing anything and restores it on rollback, keeping ownership and mode (scripts/tests/test_depl0y_update.py). Never triggered for real."
     },
     {
       "id": "install.install-upgrade-ci",
@@ -1255,12 +1277,12 @@
       "category": "readiness",
       "title": "Frontend unit tests",
       "scope": "current",
-      "implementation": "early",
+      "implementation": "substantial",
       "validation": [
         "automated"
       ],
       "readiness": "not_ready",
-      "note": "One test file (report HTML sanitising), run by npm test in CI; views, stores, router and API client untested."
+      "note": "vitest suite added in 2.2.118: API client, auth store, router guards, utilities, Login (incl. TOTP), confirmation dialogs and a dashboard widget, plus node:test files; runs locally; awaiting its first CI run on main. Most of the 80+ views still have no tests."
     },
     {
       "id": "readiness.dev-status",

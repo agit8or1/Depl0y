@@ -887,7 +887,7 @@
       "status": "awaiting_verification",
       "evidence": ["automated-tests"],
       "docs": "ROADMAP.md",
-      "note": "This page. Complete once the workflow has run on main and published without a manual fix."
+      "note": "This page. Generator tests, reconciliation and the stale-file check verified on GitHub Actions on 2026-11-30 (a trailer-less product commit and stale files both fail on a branch). Complete once main has published a regenerated status without a manual fix."
     },
     {
       "id": "readiness.security-advisories",

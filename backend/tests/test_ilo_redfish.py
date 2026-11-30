@@ -30,16 +30,17 @@ class _Resp:
     def raise_for_status(self):
         if self.status_code >= 400:
             import requests
-            raise requests.HTTPError(f"HTTP {self.status_code}")
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
 
 
 class FakeSession:
     """Serves GETs from a {uri: body} map; records POST/PATCH calls."""
 
-    def __init__(self, resources, post_status=None):
+    def __init__(self, resources, post_status=None, patch_status=None):
         self.resources = resources
         self.calls = []
         self.post_status = post_status or {}
+        self.patch_status = list(patch_status or [])   # status per successive PATCH
 
     @staticmethod
     def _key(url):
@@ -59,7 +60,8 @@ class FakeSession:
 
     def patch(self, url, json=None, timeout=None):
         self.calls.append(("PATCH", url, json))
-        return _Resp(200, {})
+        status = self.patch_status.pop(0) if self.patch_status else 200
+        return _Resp(status, {"error": "rejected"} if status >= 400 else {})
 
     def writes(self):
         return [(m, self._key(u), b) for m, u, b in self.calls if m != "GET"]
@@ -507,17 +509,99 @@ def test_dell_system_info_unchanged():
     assert "bmc_generation" not in info and "aggregate_health" not in info
 
 
-def test_dell_power_action_body_and_url_unchanged():
-    # Pins today's iDRAC behaviour (ResetType "Pxe" is sent as-is). iLO
-    # handles PXE as a one-time boot override instead; see test_ilo5_pxe_*.
+DELL_RESET = "/redfish/v1/Systems/System.Embedded.1/Actions/ComputerSystem.Reset"
+DELL_SYS = "/redfish/v1/Systems/System.Embedded.1"
+
+
+@pytest.mark.parametrize("action,reset_type", [
+    ("on", "On"), ("off", "ForceOff"), ("graceful_off", "GracefulShutdown"), ("reset", "ForceRestart"),
+    ("graceful_reset", "GracefulRestart"), ("power_cycle", "PowerCycle"),
+])
+def test_dell_power_action_body_and_url_unchanged(action, reset_type):
+    # Everything except PXE: one POST, no GET, body {"ResetType": ...}.
     c = _client(copy.deepcopy(DELL), bmc_type="idrac")
-    c.power_action("pxe")
-    c.power_action("power_cycle")
-    assert c.session.writes() == [
-        ("POST", "/redfish/v1/Systems/System.Embedded.1/Actions/ComputerSystem.Reset", {"ResetType": "Pxe"}),
-        ("POST", "/redfish/v1/Systems/System.Embedded.1/Actions/ComputerSystem.Reset", {"ResetType": "PowerCycle"}),
-    ]
+    c.power_action(action)
+    assert c.session.writes() == [("POST", DELL_RESET, {"ResetType": reset_type})]
     assert not any(m == "GET" for m, _, _ in c.session.calls)
+
+
+def _dell_pxe(power_state="On", targets=("None", "Pxe", "Cd", "Hdd", "BiosSetup", "UefiTarget"),
+              resets=("On", "ForceOff", "ForceRestart", "GracefulRestart", "GracefulShutdown",
+                      "PushPowerButton", "Nmi", "PowerCycle")):
+    """iDRAC 9 style System resource (Boot + Reset AllowableValues)."""
+    r = copy.deepcopy(DELL)
+    sys_ = r[DELL_SYS]
+    sys_["PowerState"] = power_state
+    if targets is not None:
+        sys_["Boot"] = {"BootSourceOverrideEnabled": "Disabled", "BootSourceOverrideMode": "UEFI",
+                        "BootSourceOverrideTarget": "None",
+                        "BootSourceOverrideTarget@Redfish.AllowableValues": list(targets)}
+    reset = {"target": DELL_RESET}
+    if resets is not None:
+        reset["ResetType@Redfish.AllowableValues"] = list(resets)
+    sys_["Actions"] = {"#ComputerSystem.Reset": reset}
+    return r
+
+
+PXE_PATCH = {"Boot": {"BootSourceOverrideTarget": "Pxe", "BootSourceOverrideEnabled": "Once"}}
+
+
+@pytest.mark.parametrize("state,reset_type", [("On", "ForceRestart"), ("Off", "On")])
+def test_dell_pxe_patches_boot_override_then_resets(state, reset_type):
+    c = _client(_dell_pxe(power_state=state), bmc_type="idrac")
+    res = c.power_action("pxe")
+    assert res["reset_type"] == reset_type
+    assert c.session.writes() == [
+        ("PATCH", DELL_SYS, PXE_PATCH),
+        ("POST", DELL_RESET, {"ResetType": reset_type}),
+    ]
+    assert "BootSourceOverrideMode" not in json.dumps(c.session.writes())
+
+
+def test_dell_pxe_uses_graceful_restart_when_force_restart_not_offered():
+    c = _client(_dell_pxe(resets=("On", "ForceOff", "GracefulRestart")), bmc_type="idrac")
+    assert c.power_action("pxe")["reset_type"] == "GracefulRestart"
+
+
+@pytest.mark.parametrize("targets", [("None", "Cd", "Hdd"), None, ()])
+def test_dell_pxe_refused_when_pxe_not_advertised(targets):
+    c = _client(_dell_pxe(targets=targets), bmc_type="idrac")
+    with pytest.raises(BmcNotSupported, match="not supported on this BMC"):
+        c.power_action("pxe")
+    assert c.session.writes() == []
+
+
+def test_dell_pxe_refused_when_no_usable_reset_type():
+    c = _client(_dell_pxe(resets=("On", "ForceOff")), bmc_type="idrac")
+    with pytest.raises(BmcNotSupported):
+        c.power_action("pxe")
+    assert c.session.writes() == []
+
+
+def test_dell_pxe_no_reset_after_failed_patch():
+    c = _client(_dell_pxe(), bmc_type="idrac", patch_status=[500])
+    with pytest.raises(Exception):
+        c.power_action("pxe")
+    assert c.session.writes() == [("PATCH", DELL_SYS, PXE_PATCH)]
+
+
+def test_dell_pxe_retries_target_only_after_400_and_never_resets_on_second_failure():
+    c = _client(_dell_pxe(), bmc_type="idrac", patch_status=[400])
+    assert c.power_action("pxe")["patch"] == {"BootSourceOverrideTarget": "Pxe"}
+    assert c.session.writes() == [
+        ("PATCH", DELL_SYS, PXE_PATCH),
+        ("PATCH", DELL_SYS, {"Boot": {"BootSourceOverrideTarget": "Pxe"}}),
+        ("POST", DELL_RESET, {"ResetType": "ForceRestart"}),
+    ]
+    c = _client(_dell_pxe(), bmc_type="idrac", patch_status=[400, 400])
+    with pytest.raises(Exception):
+        c.power_action("pxe")
+    assert [m for m, _, _ in c.session.writes()] == ["PATCH", "PATCH"]
+
+
+def test_dell_pxe_without_reset_allowable_values_uses_standard_types():
+    c = _client(_dell_pxe(power_state="Off", resets=None), bmc_type="idrac")
+    assert c.power_action("pxe")["reset_type"] == "On"
 
 
 def test_dell_clear_sel_urls_unchanged():

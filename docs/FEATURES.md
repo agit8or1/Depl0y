@@ -111,7 +111,11 @@ down with it.
   top section acts through the Proxmox OS (graceful shutdown / reboot via
   `pvesh`); the bottom section acts through the BMC (Power On, Force Off,
   Graceful Off, Reset, Power Cycle, PXE). The BMC path is the only one that can
-  power on a machine that is fully off.
+  power on a machine that is fully off. PXE sets a one-time network boot
+  (`Boot.BootSourceOverrideTarget = Pxe`, `Once`) and then restarts the server,
+  or powers it on if it is off. It is refused with a clear message, before
+  anything is changed, when the BMC does not list `Pxe` as a boot override
+  target, and the server is not reset if setting the override fails.
 - **Server model detection** — Redfish `Model`, then Dell `SystemPID`, then Dell
   `SystemID`, then a PCI subsystem lookup, then the manager generation tag. This
   resolves PowerEdge model names even on 13G boxes where the standard `Model`

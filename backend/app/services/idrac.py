@@ -361,7 +361,54 @@ class RedfishClient:
             raise ValueError(f"Unknown power action '{action}'. Valid: {list(_RESET_TYPES)}")
         if self.bmc_type == "ilo":
             return self._ilo_power_action(action)
+        if action == "pxe":
+            return self._idrac_pxe_boot()
         return self._post(self.paths["reset_action"], {"ResetType": reset_type})
+
+    def _idrac_pxe_boot(self) -> Dict[str, Any]:
+        """Dell iDRAC one-time PXE boot. "Pxe" is not a ComputerSystem.Reset
+        type; the standard way (and Dell's own SetNextOneTimeBootDeviceREDFISH
+        script for iDRAC 8/9) is a PATCH of Boot.BootSourceOverrideTarget on
+        Systems/System.Embedded.1, then a reset. BootSourceOverrideMode is
+        never sent (some firmware rejects it alongside the target).
+
+        Refuses, without changing anything, unless the iDRAC advertises Pxe
+        in BootSourceOverrideTarget@Redfish.AllowableValues. If the PATCH
+        fails the server is not reset."""
+        system = self._get(self.paths["system"])
+        boot = system.get("Boot")
+        targets = (boot or {}).get("BootSourceOverrideTarget@Redfish.AllowableValues") or []
+        if "Pxe" not in targets:
+            raise BmcNotSupported(
+                "PXE one-time boot is not supported on this BMC "
+                "(it does not list Pxe as a boot override target; older iDRAC 7/8 firmware may lack it)")
+        reset = (system.get("Actions") or {}).get("#ComputerSystem.Reset") or {}
+        target = _rel(reset.get("target")) or self.paths["reset_action"]
+        allowed = reset.get("ResetType@Redfish.AllowableValues")
+        power_state = system.get("PowerState")
+        prefs = ("ForceRestart", "GracefulRestart") if power_state == "On" else ("On",)
+        reset_type = next((t for t in prefs if allowed is None or t in allowed), None)
+        if reset_type is None:
+            raise BmcNotSupported(
+                f"PXE boot: none of {', '.join(prefs)} is an allowed reset type on this BMC "
+                f"(power state {power_state}; allowed: {', '.join(allowed or [])})")
+
+        body = {"Boot": {"BootSourceOverrideTarget": "Pxe", "BootSourceOverrideEnabled": "Once"}}
+        try:
+            self._patch(self.paths["system"], body)
+        except Exception as first:
+            # Firmware that rejects BootSourceOverrideEnabled: retry once with
+            # the target alone (the exact body Dell's script sends), and only
+            # when the BMC rejected the body (HTTP 400), never on auth/network
+            # errors. A second failure propagates and no reset is sent.
+            resp = getattr(first, "response", None)
+            if getattr(resp, "status_code", None) != 400:
+                raise
+            body = {"Boot": {"BootSourceOverrideTarget": "Pxe"}}
+            self._patch(self.paths["system"], body)
+        res = self._post(target, {"ResetType": reset_type})
+        return {"status": "ok", "boot_override": "Pxe (once)", "patch": body["Boot"],
+                "reset_type": reset_type, "result": res}
 
     def _ilo_power_action(self, action: str) -> Dict[str, Any]:
         """iLO: use the reset target and the ResetType values the system

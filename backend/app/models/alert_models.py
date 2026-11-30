@@ -20,6 +20,7 @@ class AlertRule(Base):
     notify_in_app = Column(Boolean, default=True, nullable=False)
     notify_webhook = Column(Boolean, default=False, nullable=False)
     notify_slack = Column(Boolean, default=False, nullable=False)
+    notify_pagerduty = Column(Boolean, default=False, nullable=False)
     cooldown_minutes = Column(Integer, default=60, nullable=False)
     last_fired_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

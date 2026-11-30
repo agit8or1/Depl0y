@@ -5,7 +5,7 @@ import json
 import logging
 import threading
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -41,8 +41,22 @@ def _audit(db: Session, user_id: Optional[int], action: str, resource_id: Option
         db.rollback()
 
 
-def _run_generation(run_id: int, report_type: str, scope_type: str, scope_ref: Optional[str], user_goal: Optional[str]):
-    """Blocking generation step — designed to be callable from a thread."""
+def _run_generation(run_id: int, report_type: str, scope_type: str, scope_ref: Optional[str],
+                    user_goal: Optional[str], on_complete: Optional[Callable[[int], Any]] = None):
+    """Blocking generation step — designed to be callable from a thread.
+    ``on_complete(run_id)`` is called once the run has finished, whatever its
+    outcome (used to deliver scheduled reports)."""
+    try:
+        _generate(run_id, report_type, scope_type, scope_ref, user_goal)
+    finally:
+        if on_complete is not None:
+            try:
+                on_complete(run_id)
+            except Exception:
+                logger.exception("on_complete hook failed for run %d", run_id)
+
+
+def _generate(run_id: int, report_type: str, scope_type: str, scope_ref: Optional[str], user_goal: Optional[str]):
     db = SessionLocal()
     try:
         run = db.query(ReportRun).filter(ReportRun.id == run_id).first()
@@ -155,6 +169,7 @@ def generate_report(
     title: Optional[str] = None,
     user_goal: Optional[str] = None,
     run_async: bool = True,
+    on_complete: Optional[Callable[[int], Any]] = None,
 ) -> ReportRun:
     """Queue a report run. Returns the ReportRun row in `running` or `queued` state."""
     if report_type not in _VALID_REPORT_TYPES:
@@ -180,11 +195,11 @@ def generate_report(
     if run_async:
         threading.Thread(
             target=_run_generation,
-            args=(run.id, report_type, scope_type, scope_ref, user_goal),
+            args=(run.id, report_type, scope_type, scope_ref, user_goal, on_complete),
             daemon=True,
         ).start()
     else:
-        _run_generation(run.id, report_type, scope_type, scope_ref, user_goal)
+        _run_generation(run.id, report_type, scope_type, scope_ref, user_goal, on_complete)
         db.refresh(run)
 
     return run

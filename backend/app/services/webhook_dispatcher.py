@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Optional, Any, Dict, List
+from typing import Optional, Any, Dict, Iterable, List
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,29 @@ EVENT_TYPES: List[str] = [
     # Nodes
     "node.offline",
     "node.online",
+    # Reports
+    "report.completed",
 ]
+
+
+_PD_SEVERITIES = ("critical", "error", "warning", "info")
+
+# Built-in alert rule-key prefix → "Trigger PagerDuty on" checkbox in
+# Integrations → PagerDuty (system setting ``pagerduty_settings``).
+_PD_BUILTIN_TOGGLES = {
+    "node_offline": "alert_node_offline",
+    "storage_critical": "alert_storage_critical",
+    "backup_failed": "alert_backup_failure",
+    "high_memory": "alert_high_memory",
+    "login_failures": "alert_login_failures",
+}
+_PD_TOGGLE_DEFAULTS = {
+    "alert_node_offline": True,
+    "alert_storage_critical": True,
+    "alert_backup_failure": True,
+    "alert_high_memory": True,
+    "alert_login_failures": False,
+}
 
 
 class WebhookDispatcher:
@@ -347,6 +369,33 @@ class WebhookDispatcher:
             logger.error(f"Failed to send PagerDuty event: {exc}")
             return False
 
+    def get_pagerduty_settings(self, db: Session) -> Dict[str, Any]:
+        """
+        Return the PagerDuty settings saved from Integrations → PagerDuty
+        (system setting ``pagerduty_settings``, JSON) with the effective
+        ``routing_key`` resolved.  The Events API v2 "integration key" *is* the
+        routing key, so an explicit routing key (event orchestration) wins and
+        the integration key is the fallback.  Installs that only have the older
+        plain ``pagerduty_routing_key`` row keep working.
+        """
+        from app.models.database import SystemSettings
+
+        data: Dict[str, Any] = {}
+        row = db.query(SystemSettings).filter(SystemSettings.key == "pagerduty_settings").first()
+        if row and row.value:
+            try:
+                loaded = json.loads(row.value)
+                if isinstance(loaded, dict):
+                    data = loaded
+            except Exception:
+                data = {}
+        key = (data.get("routing_key") or "").strip() or (data.get("integration_key") or "").strip()
+        if not key:
+            legacy = db.query(SystemSettings).filter(SystemSettings.key == "pagerduty_routing_key").first()
+            key = legacy.value.strip() if legacy and legacy.value else ""
+        data["effective_routing_key"] = key
+        return data
+
     async def dispatch_pagerduty(
         self,
         db: Session,
@@ -356,28 +405,23 @@ class WebhookDispatcher:
         source: str,
         dedup_key: Optional[str] = None,
         custom_details: Optional[Dict[str, Any]] = None,
-    ) -> None:
+        pd_settings: Optional[Dict[str, Any]] = None,
+    ) -> bool:
         """
-        Send a PagerDuty event using the routing key stored in system settings.
-        Maps internal severity labels (critical/warning) to PD severity levels.
+        Send a PagerDuty event using the routing key from the PagerDuty
+        integration settings.  ``severity`` is passed through after being
+        normalised to one of PagerDuty's levels.  Returns False when PagerDuty
+        is not configured or the send failed.
         """
-        from app.models.database import SystemSettings
-
-        pd_row = db.query(SystemSettings).filter(SystemSettings.key == "pagerduty_routing_key").first()
-        routing_key = pd_row.value.strip() if pd_row and pd_row.value else None
+        settings = pd_settings if pd_settings is not None else self.get_pagerduty_settings(db)
+        routing_key = settings.get("effective_routing_key")
         if not routing_key:
-            return
+            logger.debug("PagerDuty not configured — skipping %s", event_action)
+            return False
 
-        # Map internal severity to PagerDuty severity
-        pd_severity_map = {
-            "critical": "critical",
-            "error":    "error",
-            "warning":  "warning",
-            "info":     "info",
-        }
-        pd_severity = pd_severity_map.get(severity.lower(), "error")
+        pd_severity = severity.lower() if severity and severity.lower() in _PD_SEVERITIES else "error"
 
-        await self.send_pagerduty_event(
+        return await self.send_pagerduty_event(
             routing_key=routing_key,
             event_action=event_action,
             summary=summary,
@@ -386,6 +430,36 @@ class WebhookDispatcher:
             dedup_key=dedup_key,
             custom_details=custom_details,
         )
+
+    @staticmethod
+    def builtin_pagerduty_decision(
+        rule_key: Optional[str], severity: str, pd_settings: Dict[str, Any]
+    ) -> "tuple[bool, str]":
+        """
+        Decide whether a *built-in* alert pages PagerDuty and at which severity.
+
+        * Categories with a "Trigger PagerDuty on" checkbox (node offline,
+          storage critically full, backup failure, high memory, login
+          failures) page exactly when that box is ticked.
+        * An unexpected VM stop pages when its severity mapping is
+          ``error`` or ``critical``.
+        * Everything else pages only when the alert itself is critical.
+
+        Severity comes from the category mapping (node offline / VM stopped)
+        or else the critical/warning mapping.
+        """
+        sev = (severity or "warning").lower()
+        prefix = (rule_key or "").split(":", 1)[0]
+        mapped = pd_settings.get(f"severity_{sev}") or (sev if sev in _PD_SEVERITIES else "error")
+        toggle = _PD_BUILTIN_TOGGLES.get(prefix)
+        if prefix == "node_offline":
+            mapped = pd_settings.get("severity_node_offline") or "critical"
+        if prefix == "vm_unexpected_stop":
+            mapped = pd_settings.get("severity_vm_stopped") or "warning"
+            return mapped in ("error", "critical"), mapped
+        if toggle:
+            return bool(pd_settings.get(toggle, _PD_TOGGLE_DEFAULTS.get(toggle, True))), mapped
+        return sev == "critical", mapped
 
     # ── Typed convenience dispatchers ────────────────────────────────────────
 
@@ -494,11 +568,28 @@ class WebhookDispatcher:
         rule_name: Optional[str] = None,
         threshold: Optional[float] = None,
         dedup_key: Optional[str] = None,
-    ) -> None:
+        channels: Optional[Iterable[str]] = None,
+    ) -> Dict[str, bool]:
         """
-        Dispatch an alert.fired or alert.resolved event to webhooks, Slack,
-        and PagerDuty (for critical alerts on trigger, resolve on resolved).
+        Dispatch an alert.fired or alert.resolved event.
+
+        ``channels`` selects the destinations — any of ``"webhook"``,
+        ``"slack"`` and ``"pagerduty"``.  ``None`` means a built-in alert: all
+        generic webhooks and Slack, and PagerDuty according to the PagerDuty
+        integration settings (see :meth:`builtin_pagerduty_decision`).  A user
+        alert rule passes the channels it has ticked; a rule with PagerDuty
+        ticked always pages.
+
+        PagerDuty gets ``trigger`` on alert.fired and ``resolve`` on
+        alert.resolved, both with the same ``dedup_key`` (the alert's rule key)
+        so the resolve closes the incident the trigger opened.
+
+        Returns which channels were attempted (for logging and tests).
         """
+        wanted = set(channels) if channels is not None else {"webhook", "slack", "pagerduty"}
+        attempted = {"webhook": False, "slack": False, "pagerduty": False}
+        dedup_key = dedup_key or (f"alert:{rule_id}" if rule_id else None)
+
         payload = {
             "title": title,
             "message": message,
@@ -506,37 +597,67 @@ class WebhookDispatcher:
             "rule_id": rule_id,
             "rule_name": rule_name,
             "threshold": threshold,
+            "dedup_key": dedup_key,
         }
         blocks = self._build_alert_slack_blocks(event_type, title, message, severity, threshold)
         emoji = ":white_check_mark:" if event_type == "alert.resolved" else {
             "critical": ":red_circle:",
             "warning":  ":warning:",
         }.get(severity, ":bell:")
-        fallback = f"{emoji} *[{severity.upper()}] {title}*\n{message}"
+        label = "RESOLVED" if event_type == "alert.resolved" else severity.upper()
+        fallback = f"{emoji} *[{label}] {title}*\n{message}"
 
-        await self.dispatch(db, event_type, payload)
-        await self.dispatch_slack(db, fallback, blocks=blocks, event_type=event_type)
+        if "webhook" in wanted:
+            attempted["webhook"] = True
+            try:
+                await self.dispatch(db, event_type, payload)
+            except Exception as exc:
+                logger.error("alert webhook dispatch failed: %s", exc)
+        if "slack" in wanted:
+            attempted["slack"] = True
+            try:
+                await self.dispatch_slack(db, fallback, blocks=blocks, event_type=event_type)
+            except Exception as exc:
+                logger.error("alert Slack dispatch failed: %s", exc)
 
-        # PagerDuty: trigger on critical alert.fired, resolve on alert.resolved
-        if event_type == "alert.fired" and severity == "critical":
-            await self.dispatch_pagerduty(
-                db,
-                event_action="trigger",
-                summary=f"[{severity.upper()}] {title}",
-                severity=severity,
-                source="depl0y",
-                dedup_key=dedup_key or (f"alert:{rule_id}" if rule_id else None),
-                custom_details={"message": message, "rule_name": rule_name, "threshold": threshold},
-            )
-        elif event_type == "alert.resolved" and dedup_key:
-            await self.dispatch_pagerduty(
-                db,
-                event_action="resolve",
-                summary=f"[RESOLVED] {title}",
-                severity="info",
-                source="depl0y",
-                dedup_key=dedup_key,
-            )
+        if "pagerduty" in wanted:
+            pd_settings = self.get_pagerduty_settings(db)
+            if channels is None:
+                send, pd_severity = self.builtin_pagerduty_decision(dedup_key, severity, pd_settings)
+            else:
+                sev = (severity or "warning").lower()
+                pd_severity = pd_settings.get(f"severity_{sev}") or sev
+                send = True
+            if send and not dedup_key:
+                # A resolve can only close an incident it can name.
+                send = event_type == "alert.fired"
+            if send:
+                attempted["pagerduty"] = True
+                try:
+                    if event_type == "alert.resolved":
+                        await self.dispatch_pagerduty(
+                            db,
+                            event_action="resolve",
+                            summary=f"[RESOLVED] {title}",
+                            severity="info",
+                            source="depl0y",
+                            dedup_key=dedup_key,
+                            pd_settings=pd_settings,
+                        )
+                    else:
+                        await self.dispatch_pagerduty(
+                            db,
+                            event_action="trigger",
+                            summary=f"[{severity.upper()}] {title}",
+                            severity=pd_severity,
+                            source="depl0y",
+                            dedup_key=dedup_key,
+                            custom_details={"message": message, "rule_name": rule_name, "threshold": threshold},
+                            pd_settings=pd_settings,
+                        )
+                except Exception as exc:
+                    logger.error("alert PagerDuty dispatch failed: %s", exc)
+        return attempted
 
 
 dispatcher = WebhookDispatcher()

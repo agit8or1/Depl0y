@@ -164,7 +164,8 @@ class AlertEngine:
         rule_key: pbs_sync_fail:{server_id}:{job_id}  — one per job per server.
         """
         try:
-            from app.models.database import PBSServer, AlertEvent
+            from app.models.database import PBSServer
+            from app.models.alert_models import AlertEvent
             from app.services.pbs import PBSService
             from sqlalchemy import and_
 
@@ -211,8 +212,9 @@ class AlertEngine:
                             action_url=f"/pbs-management?highlight=sync:{server.id}:{job_id}",
                             cooldown_minutes=30,
                         )
-                    elif state in ("ok", ""):
-                        # Auto-acknowledge any open events for this job now that it's back to OK.
+                    elif state == "ok":
+                        # Auto-acknowledge open events only on an explicit OK
+                        # last run; an empty/missing state is unknown, not OK.
                         open_evts = db.query(AlertEvent).filter(
                             and_(AlertEvent.rule_key == rule_key, AlertEvent.acknowledged == False)
                         ).all()
@@ -222,6 +224,7 @@ class AlertEngine:
                                 e.acknowledged = True
                                 e.acknowledged_at = _dt.utcnow()
                             db.commit()
+                            self.dispatch_resolved_for_events(db, open_evts)
                             logger.info("Auto-acked %d PBS sync alerts for %s", len(open_evts), rule_key)
         except Exception as e:
             logger.debug("PBS sync-alert check errored: %s", e)
@@ -332,6 +335,7 @@ class AlertEngine:
             db.commit()
             # Clear the cooldown so a future genuine stop fires again immediately.
             self._alert_states.pop(rule_key, None)
+            self.dispatch_resolved_for_events(db, active)
             logger.info("Auto-resolved %d alert(s) for %s — VM is running", len(active), rule_key)
         except Exception as exc:
             db.rollback()
@@ -583,8 +587,6 @@ class AlertEngine:
         from app.models.database import Notification, User, UserRole
 
         rule_key = f"user_rule:{rule.id}"
-        if not self._should_fire(rule_key, rule.cooldown_minutes):
-            return
 
         triggered = False
         title = ""
@@ -608,7 +610,18 @@ class AlertEngine:
             logger.debug(f"User rule {rule.id} eval error: {exc}")
             return
 
+        if triggered is None:
+            # Unknown (data source unreadable): neither fire nor resolve.
+            return
+
         if not triggered:
+            # A successful reading below threshold: resolve any open events so
+            # the channels that were told it fired (e.g. a PagerDuty incident)
+            # are told it is over.  No open events -> nothing is sent.
+            self._auto_resolve(db, rule_key)
+            return
+
+        if not self._should_fire(rule_key, rule.cooldown_minutes):
             return
 
         # Record event
@@ -646,13 +659,89 @@ class AlertEngine:
         db.commit()
         self._record_fire(rule_key)
 
-        # Webhook + Slack + PagerDuty dispatch (fire-and-forget thread)
-        if rule.notify_webhook or rule.notify_slack:
+        # Webhook + Slack + PagerDuty dispatch (fire-and-forget thread) — only
+        # the channels ticked on the rule; any one of them alone is enough.
+        channels = self.rule_channels(rule)
+        if channels:
             threading.Thread(
                 target=self._dispatch_alert_fired,
-                args=(f"user_rule:{rule.id}", severity, title, message, rule.id, rule.name),
+                args=(rule_key, severity, title, message, rule.id, rule.name, channels),
                 daemon=True,
             ).start()
+
+    @staticmethod
+    def rule_channels(rule) -> List[str]:
+        """External channels ticked on a user alert rule."""
+        channels = []
+        if getattr(rule, "notify_webhook", False):
+            channels.append("webhook")
+        if getattr(rule, "notify_slack", False):
+            channels.append("slack")
+        if getattr(rule, "notify_pagerduty", False):
+            channels.append("pagerduty")
+        return channels
+
+    def _auto_resolve(self, db, rule_key: str):
+        """Acknowledge open events for ``rule_key`` (engine-resolved) and
+        dispatch alert.resolved for them."""
+        try:
+            from app.models.alert_models import AlertEvent
+            active = db.query(AlertEvent).filter(
+                AlertEvent.rule_key == rule_key,
+                AlertEvent.acknowledged == False,
+            ).all()
+            if not active:
+                return
+            now = datetime.utcnow()
+            for ev in active:
+                ev.acknowledged = True
+                ev.acknowledged_at = now
+                ev.acknowledged_by = None  # auto-resolved by the engine
+            db.commit()
+            self._alert_states.pop(rule_key, None)
+            self.dispatch_resolved_for_events(db, active)
+        except Exception as exc:
+            db.rollback()
+            logger.debug("auto-resolve %s failed: %s", rule_key, exc)
+
+    def dispatch_resolved_for_events(self, db, events):
+        """
+        Dispatch alert.resolved once per distinct rule key among ``events``
+        (AlertEvent rows that were just acknowledged/resolved).  User-rule
+        events go to the channels ticked on their rule; built-in events go to
+        webhooks/Slack and to PagerDuty per the PagerDuty settings.  The
+        PagerDuty dedup key is the rule key, the same one used on trigger.
+        """
+        try:
+            from app.models.alert_models import AlertRule
+            seen = set()
+            for ev in events:
+                key = ev.rule_key or (f"user_rule:{ev.rule_id}" if ev.rule_id else None)
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                channels = None
+                rule_name = None
+                if ev.rule_id:
+                    rule = db.query(AlertRule).filter(AlertRule.id == ev.rule_id).first()
+                    channels = self.rule_channels(rule) if rule else []
+                    rule_name = rule.name if rule else None
+                    if not channels:
+                        continue
+                self.dispatch_alert_resolved(
+                    key, ev.title, f"Resolved: {ev.message}", ev.rule_id, rule_name,
+                    channels=channels, severity=ev.severity,
+                )
+        except Exception as exc:
+            logger.debug("dispatch_resolved_for_events failed: %s", exc)
+
+    # Each _eval_* returns (state, title, message) where state is
+    #   True  — a successful reading is at/over the threshold (fire)
+    #   False — every targeted reading succeeded and is below it (may resolve)
+    #   None  — unknown: an endpoint/API error, timeout, offline or stale node,
+    #           missing value, or nothing to measure.  Unknown never fires and
+    #           never resolves — open events stay open.
+    _NODE_STALE_MINUTES = 10
 
     def _eval_storage_usage_rule(self, db, rule):
         from app.models.database import ProxmoxHost
@@ -662,80 +751,116 @@ class AlertEngine:
         hosts = db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True)
         if rule.host_id:
             hosts = hosts.filter(ProxmoxHost.id == rule.host_id)
+        unknown = False
+        measured = 0
         for host in hosts.all():
             try:
                 svc = ProxmoxService(host)
-                nodes = svc.get_nodes()
+                nodes = svc.proxmox.nodes.get()   # raises on error (get_nodes() hides it)
+                if not nodes:
+                    unknown = True
+                    continue
                 for node_info in nodes:
                     node_name = node_info.get("node")
                     if rule.node and node_name != rule.node:
                         continue
-                    stores = svc.proxmox.nodes(node_name).storage.get(content="images")
+                    if node_info.get("status") and node_info.get("status") != "online":
+                        unknown = True
+                        continue
+                    try:
+                        stores = svc.proxmox.nodes(node_name).storage.get(content="images")
+                    except Exception:
+                        unknown = True
+                        continue
                     for store in stores:
-                        total = store.get("total", 0)
-                        used = store.get("used", 0)
-                        if not total:
+                        if store.get("active") == 0 or store.get("enabled") == 0:
+                            continue  # disabled/inactive pool: not measured, not an error
+                        total = store.get("total")
+                        used = store.get("used")
+                        if not total or used is None:
+                            unknown = True
                             continue
                         pct = (used / total) * 100
+                        measured += 1
                         if pct >= threshold:
                             return True, \
                                 f"[{rule.name}] Storage at {pct:.1f}%", \
                                 f"Storage pool '{store.get('storage')}' on {node_name} ({host.name}) " \
                                 f"is {pct:.1f}% full (threshold {threshold}%)."
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug(f"storage rule {rule.id}: host {host.id} unreadable: {exc}")
+                unknown = True
+        if unknown or measured == 0:
+            return None, "", ""
         return False, "", ""
+
+    def _rule_nodes(self, db, rule):
+        """Nodes targeted by a node rule (host/node filters applied)."""
+        from app.models.database import ProxmoxNode
+        query = db.query(ProxmoxNode)
+        if rule.host_id:
+            query = query.filter(ProxmoxNode.host_id == rule.host_id)
+        if rule.node:
+            query = query.filter(ProxmoxNode.node_name == rule.node)
+        return query.all()
+
+    def _node_fresh(self, node) -> bool:
+        """Online and polled within the last 10 minutes."""
+        if node.status != "online" or not node.last_updated:
+            return False
+        return datetime.utcnow() - node.last_updated <= timedelta(minutes=self._NODE_STALE_MINUTES)
 
     def _eval_node_cpu_rule(self, db, rule):
-        from app.models.database import ProxmoxNode
         threshold = rule.threshold or 90.0
-        query = db.query(ProxmoxNode).filter(
-            ProxmoxNode.cpu_usage >= threshold,
-            ProxmoxNode.status == "online",
-        )
-        if rule.node:
-            query = query.filter(ProxmoxNode.node_name == rule.node)
-        node = query.first()
-        if node:
-            return True, \
-                f"[{rule.name}] High CPU: {node.node_name}", \
-                f"Node '{node.node_name}' CPU at {node.cpu_usage}% (threshold {threshold}%)."
-        return False, "", ""
+        nodes = self._rule_nodes(db, rule)
+        unknown = not nodes
+        for node in nodes:
+            if not self._node_fresh(node) or node.cpu_usage is None:
+                unknown = True
+                continue
+            if node.cpu_usage >= threshold:
+                return True, \
+                    f"[{rule.name}] High CPU: {node.node_name}", \
+                    f"Node '{node.node_name}' CPU at {node.cpu_usage}% (threshold {threshold}%)."
+        return (None if unknown else False), "", ""
 
     def _eval_node_memory_rule(self, db, rule):
-        from app.models.database import ProxmoxNode
         threshold = rule.threshold or 95.0
-        query = db.query(ProxmoxNode).filter(
-            ProxmoxNode.memory_total > 0,
-            ProxmoxNode.memory_used > 0,
-            ProxmoxNode.status == "online",
-        )
-        if rule.node:
-            query = query.filter(ProxmoxNode.node_name == rule.node)
-        for node in query.all():
+        nodes = self._rule_nodes(db, rule)
+        unknown = not nodes
+        for node in nodes:
+            if not self._node_fresh(node) or not node.memory_total or node.memory_used is None:
+                unknown = True
+                continue
             pct = (node.memory_used / node.memory_total) * 100
             if pct >= threshold:
                 return True, \
                     f"[{rule.name}] High memory: {node.node_name}", \
                     f"Node '{node.node_name}' memory at {pct:.1f}% (threshold {threshold}%)."
-        return False, "", ""
+        return (None if unknown else False), "", ""
 
     def _eval_vm_stopped_rule(self, db, rule):
-        # Delegates to built-in logic pattern
-        return False, "", ""
+        # Not implemented as a user rule (the built-in check covers it): it
+        # never fires, so it must never resolve either.
+        return None, "", ""
 
     def _eval_backup_failed_rule(self, db, rule):
-        return False, "", ""
+        return None, "", ""
 
     def _eval_login_failures_rule(self, db, rule):
         from sqlalchemy import text
         threshold = int(rule.threshold or 5)
         cutoff = datetime.utcnow() - timedelta(minutes=10)
-        rows = db.execute(text(
-            "SELECT ip_address, COUNT(*) as cnt FROM login_attempts "
-            "WHERE success = 0 AND timestamp >= :cutoff "
-            "GROUP BY ip_address HAVING cnt > :threshold"
-        ), {"cutoff": cutoff, "threshold": threshold}).fetchall()
+        try:
+            rows = db.execute(text(
+                "SELECT ip_address, COUNT(*) as cnt FROM login_attempts "
+                "WHERE success = 0 AND timestamp >= :cutoff "
+                "GROUP BY ip_address HAVING cnt > :threshold"
+            ), {"cutoff": cutoff, "threshold": threshold}).fetchall()
+        except Exception as exc:
+            logger.debug(f"login rule {rule.id}: query failed: {exc}")
+            db.rollback()
+            return None, "", ""
         if rows:
             ip, cnt = rows[0][0], rows[0][1]
             return True, \
@@ -753,6 +878,7 @@ class AlertEngine:
         message: str,
         rule_id: Optional[int] = None,
         rule_name: Optional[str] = None,
+        channels: Optional[List[str]] = None,
     ):
         """Dispatch alert.fired to webhooks, Slack, and PagerDuty (runs in a separate thread)."""
         try:
@@ -775,6 +901,7 @@ class AlertEngine:
                             rule_id=rule_id,
                             rule_name=rule_name,
                             dedup_key=rule_key,
+                            channels=channels,
                         )
                     )
                 finally:
@@ -791,15 +918,20 @@ class AlertEngine:
         message: str,
         rule_id: Optional[int] = None,
         rule_name: Optional[str] = None,
+        channels: Optional[List[str]] = None,
+        severity: str = "info",
     ):
         """
         Public helper: dispatch alert.resolved to webhooks, Slack, and PagerDuty.
-        Intended to be called when an alert is acknowledged/resolved.
+        Called when an alert is acknowledged/resolved (by the engine or a user).
+        ``channels`` as for :meth:`WebhookDispatcher.dispatch_alert_event`
+        (None = built-in alert).  ``severity`` is the original alert's
+        severity, used only to decide whether a built-in alert had paged.
         Runs in a background thread.
         """
         threading.Thread(
             target=self._dispatch_alert_resolved_sync,
-            args=(rule_key, title, message, rule_id, rule_name),
+            args=(rule_key, title, message, rule_id, rule_name, channels, severity),
             daemon=True,
         ).start()
 
@@ -810,6 +942,8 @@ class AlertEngine:
         message: str,
         rule_id: Optional[int],
         rule_name: Optional[str],
+        channels: Optional[List[str]] = None,
+        severity: str = "info",
     ):
         """Synchronous worker for alert.resolved dispatch."""
         try:
@@ -828,10 +962,11 @@ class AlertEngine:
                             event_type="alert.resolved",
                             title=title,
                             message=message,
-                            severity="info",
+                            severity=severity,
                             rule_id=rule_id,
                             rule_name=rule_name,
                             dedup_key=rule_key,
+                            channels=channels,
                         )
                     )
                 finally:

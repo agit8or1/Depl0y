@@ -145,6 +145,10 @@ class ScheduleCreate(BaseModel):
     enabled: bool = True
     include_executive_summary: bool = True
     include_raw_appendix: bool = True
+    deliver_email: bool = False
+    deliver_webhook: bool = False
+    deliver_slack: bool = False
+    email_to: Optional[str] = None
 
 
 class ScheduleUpdate(BaseModel):
@@ -157,6 +161,10 @@ class ScheduleUpdate(BaseModel):
     enabled: Optional[bool] = None
     include_executive_summary: Optional[bool] = None
     include_raw_appendix: Optional[bool] = None
+    deliver_email: Optional[bool] = None
+    deliver_webhook: Optional[bool] = None
+    deliver_slack: Optional[bool] = None
+    email_to: Optional[str] = None
 
 
 class ScheduleResponse(BaseModel):
@@ -172,6 +180,10 @@ class ScheduleResponse(BaseModel):
     next_run_at: Optional[datetime]
     include_executive_summary: bool
     include_raw_appendix: bool
+    deliver_email: bool = False
+    deliver_webhook: bool = False
+    deliver_slack: bool = False
+    email_to: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -552,20 +564,34 @@ def update_notes(
 
 # ── Schedules ───────────────────────────────────────────────────────────────
 
-def _compute_next_run(cadence: str, cron_expr: Optional[str], base: Optional[datetime] = None) -> Optional[datetime]:
-    """Compute next_run_at for a schedule. Returns None if cron is required but missing."""
-    from datetime import timedelta
-    now = base or datetime.utcnow()
-    if cadence == "daily":
-        return now + timedelta(days=1)
-    if cadence == "weekly":
-        return now + timedelta(days=7)
-    if cadence == "monthly":
-        return now + timedelta(days=30)
-    if cadence == "cron":
-        # Cron parsing is deferred — apscheduler handles it at run time.
-        return now + timedelta(hours=1)  # check hourly
-    return None
+def _compute_next_run(cadence: str, cron_expr: Optional[str], anchor: Optional[datetime] = None,
+                      after: Optional[datetime] = None) -> datetime:
+    """Next run strictly after ``after`` (default now) for a schedule anchored at
+    ``anchor`` (default now).  See app.services.ai_reports.schedule."""
+    from app.services.ai_reports import schedule as sched_mod
+    now = datetime.utcnow()
+    return sched_mod.next_run(cadence, cron_expr, anchor or now, after or now)
+
+
+def _validate_schedule(report_type: Optional[str], scope_type: Optional[str], cadence: Optional[str],
+                       cron_expr: Optional[str], email_to: Optional[str] = None) -> None:
+    """Raise 422 with a clear message for an invalid schedule."""
+    from app.services.ai_reports import schedule as sched_mod
+    from app.services.ai_reports.report_service import _VALID_REPORT_TYPES, _VALID_SCOPE_TYPES
+    if report_type is not None and report_type not in _VALID_REPORT_TYPES:
+        raise HTTPException(422, detail=f"report_type must be one of: {', '.join(sorted(_VALID_REPORT_TYPES))}")
+    if scope_type is not None and scope_type not in _VALID_SCOPE_TYPES:
+        raise HTTPException(422, detail=f"scope_type must be one of: {', '.join(sorted(_VALID_SCOPE_TYPES))}")
+    try:
+        sched_mod.validate(cadence, cron_expr)
+        if cadence == "cron":
+            _compute_next_run(cadence, cron_expr)  # also rejects expressions that never fire
+    except sched_mod.ScheduleError as exc:
+        raise HTTPException(422, detail=str(exc))
+    for addr in (email_to or "").split(","):
+        addr = addr.strip()
+        if addr and ("@" not in addr or " " in addr):
+            raise HTTPException(422, detail=f"Invalid email address in email_to: {addr}")
 
 
 @router.get("/schedules", response_model=List[ScheduleResponse])
@@ -583,7 +609,9 @@ def create_schedule(
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
-    next_run = _compute_next_run(payload.cadence, payload.cron_expr)
+    _validate_schedule(payload.report_type, payload.scope_type, payload.cadence, payload.cron_expr, payload.email_to)
+    now = datetime.utcnow()
+    next_run = _compute_next_run(payload.cadence, payload.cron_expr, anchor=now, after=now)
     row = ReportSchedule(
         name=payload.name,
         report_type=payload.report_type,
@@ -594,8 +622,13 @@ def create_schedule(
         enabled=payload.enabled,
         include_executive_summary=payload.include_executive_summary,
         include_raw_appendix=payload.include_raw_appendix,
+        deliver_email=payload.deliver_email,
+        deliver_webhook=payload.deliver_webhook,
+        deliver_slack=payload.deliver_slack,
+        email_to=(payload.email_to or "").strip() or None,
         next_run_at=next_run,
         created_by_user_id=admin.id,
+        created_at=now,
     )
     db.add(row)
     db.commit()
@@ -614,10 +647,17 @@ def update_schedule(
     row = db.query(ReportSchedule).filter(ReportSchedule.id == schedule_id).first()
     if not row:
         raise HTTPException(404, detail="Schedule not found")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    cadence = changes.get("cadence") or row.cadence
+    cron_expr = changes["cron_expr"] if "cron_expr" in changes else row.cron_expr
+    _validate_schedule(changes.get("report_type"), changes.get("scope_type"), cadence, cron_expr,
+                       changes.get("email_to"))
+    for field, value in changes.items():
+        if value is None and field != "cron_expr" and field != "email_to":
+            continue  # explicit null on a required column: ignore
         setattr(row, field, value)
-    if payload.cadence is not None or payload.cron_expr is not None:
-        row.next_run_at = _compute_next_run(row.cadence, row.cron_expr)
+    if "cadence" in changes or "cron_expr" in changes or (changes.get("enabled") and (not row.next_run_at or row.next_run_at <= datetime.utcnow())):
+        row.next_run_at = _compute_next_run(row.cadence, row.cron_expr, anchor=row.created_at)
     db.commit()
     db.refresh(row)
     _audit(db, admin.id, "ai_report_schedule_update", row.id, payload.model_dump(exclude_unset=True))

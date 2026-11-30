@@ -767,10 +767,14 @@ def run_time_sync_drift_check():
 
 
 def run_ai_report_schedules():
-    """Every 5 min: find due ReportSchedules and trigger generation."""
+    """Every 5 min: find due ReportSchedules, start generation, advance
+    next_run_at to the cadence's next slot, and deliver the finished report
+    (in-app always; email / webhooks / Slack as ticked on the schedule)."""
     from app.core.database import SessionLocal
     from app.models.database import ReportSchedule
     from app.services.ai_reports import report_service
+    from app.services.ai_reports import schedule as sched_mod
+    from app.services.ai_reports.delivery import deliver_scheduled_report
 
     db = SessionLocal()
     try:
@@ -784,7 +788,23 @@ def run_ai_report_schedules():
         )
         for sched in due:
             try:
+                # Advance first so a crash in generation cannot re-fire the
+                # schedule every 5 minutes.  Missed slots (downtime) are
+                # skipped, not replayed.
+                sched.last_run_at = now
+                try:
+                    sched.next_run_at = sched_mod.next_run(
+                        sched.cadence, sched.cron_expr, sched.created_at or now, now)
+                except sched_mod.ScheduleError as exc:
+                    logger.error("AI schedule %s (#%d) disabled: %s", sched.name, sched.id, exc)
+                    sched.enabled = False
+                    sched.next_run_at = None
+                    db.commit()
+                    continue
+                db.commit()
+
                 title = f"{sched.name} ({sched.report_type})"
+                schedule_id = sched.id
                 run = report_service.generate_report(
                     db,
                     user=None,
@@ -793,23 +813,29 @@ def run_ai_report_schedules():
                     scope_ref=sched.scope_ref,
                     title=title,
                     run_async=True,
+                    on_complete=lambda run_id, _sid=schedule_id: deliver_scheduled_report(run_id, _sid),
                 )
-                sched.last_run_at = now
-                # advance next_run_at
-                from datetime import timedelta
-                if sched.cadence == "daily":
-                    sched.next_run_at = now + timedelta(days=1)
-                elif sched.cadence == "weekly":
-                    sched.next_run_at = now + timedelta(days=7)
-                elif sched.cadence == "monthly":
-                    sched.next_run_at = now + timedelta(days=30)
-                else:
-                    sched.next_run_at = now + timedelta(hours=1)
-                db.commit()
-                logger.info("AI schedule %s (#%d) fired → report_run %d", sched.name, sched.id, run.id)
+                logger.info("AI schedule %s (#%d) fired → report_run %d; next run %s",
+                            sched.name, sched.id, run.id, sched.next_run_at)
             except Exception as exc:
                 logger.error("failed to run AI schedule %d: %s", sched.id, exc)
                 db.rollback()
+    finally:
+        db.close()
+
+
+def run_influxdb_export():
+    """Every `interval_seconds` (Integrations → InfluxDB Push): push node,
+    guest, storage and BMC metrics to InfluxDB when the export is enabled.
+    Never raises — a failing InfluxDB must not disturb the scheduler."""
+    from app.core.database import SessionLocal
+    from app.services import influx_export
+
+    db = SessionLocal()
+    try:
+        influx_export.export_once(db)
+    except Exception as exc:
+        logger.error("run_influxdb_export failed: %s", exc)
     finally:
         db.close()
 
@@ -916,6 +942,13 @@ def start_scheduler(update_hours: int = 24, scan_hours: int = 24):
         id="time_sync_drift_check",
         max_instances=1,
     )
+    _scheduler.add_job(
+        run_influxdb_export,
+        IntervalTrigger(seconds=_get_influxdb_interval_seconds()),
+        id="influxdb_export",
+        max_instances=1,
+        coalesce=True,
+    )
     _scheduler.start()
     _started = True
     logger.info(f"Scheduler started — update checks every {update_hours}h, security scans every {scan_hours}h, node poll every 5m, BMC poll every 2m, firmware check every 24h")
@@ -987,3 +1020,38 @@ def reschedule_bmc_poll(minutes: int) -> None:
         next_run_time=datetime.utcnow(),
     )
     logger.info("BMC poll rescheduled to every %d min", minutes)
+
+
+def _get_influxdb_interval_seconds() -> int:
+    """Push interval from the stored InfluxDB settings (default 60 s)."""
+    try:
+        from app.core.database import SessionLocal
+        from app.services import influx_export
+        db = SessionLocal()
+        try:
+            return influx_export.normalize(influx_export.load_raw(db))["interval_seconds"]
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.debug("InfluxDB interval lookup failed (using default): %s", exc)
+    return 60
+
+
+def reschedule_influxdb_export(seconds: int) -> None:
+    """Replace the InfluxDB export job with a new interval (clamped 10–3600 s)."""
+    if not _started:
+        return
+    from app.services.influx_export import clamp_interval
+    seconds = clamp_interval(seconds)
+    try:
+        _scheduler.remove_job("influxdb_export")
+    except Exception:
+        pass
+    _scheduler.add_job(
+        run_influxdb_export,
+        IntervalTrigger(seconds=seconds),
+        id="influxdb_export",
+        max_instances=1,
+        coalesce=True,
+    )
+    logger.info("InfluxDB export rescheduled to every %d s", seconds)

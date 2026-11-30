@@ -113,6 +113,7 @@
             <th>Type</th>
             <th>Scope</th>
             <th>Cadence</th>
+            <th>Delivery</th>
             <th>Next Run</th>
             <th>Enabled</th>
             <th></th>
@@ -123,7 +124,8 @@
             <td><strong>{{ s.name }}</strong></td>
             <td>{{ s.report_type }}</td>
             <td>{{ s.scope_type }}<span v-if="s.scope_ref"> / {{ s.scope_ref }}</span></td>
-            <td>{{ s.cadence }}</td>
+            <td>{{ s.cadence }}<code v-if="s.cadence === 'cron'"> {{ s.cron_expr }}</code></td>
+            <td>{{ deliveryLabel(s) }}</td>
             <td>{{ formatDate(s.next_run_at) }}</td>
             <td>
               <input type="checkbox" :checked="s.enabled" @change="toggleSchedule(s)" />
@@ -203,7 +205,26 @@
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
             <option value="monthly">Monthly</option>
+            <option value="cron">Custom (cron expression)</option>
           </select>
+          <p class="form-hint">
+            Daily, weekly and monthly runs keep the time of day you create the schedule at; monthly runs
+            on the same day of the month (or the month's last day). Due schedules are picked up within 5 minutes.
+          </p>
+        </div>
+        <div v-if="newSchedule.cadence === 'cron'" class="form-group">
+          <label>Cron expression (UTC)</label>
+          <input v-model="newSchedule.cron_expr" class="form-input" placeholder="0 6 * * 1  (Mondays 06:00 UTC)" />
+          <p class="form-hint">5 fields: minute hour day-of-month month day-of-week.</p>
+        </div>
+        <div class="form-group">
+          <label>Deliver finished report to</label>
+          <label class="checkbox-line"><input type="checkbox" checked disabled /> In-app notification (always)</label>
+          <label class="checkbox-line"><input type="checkbox" v-model="newSchedule.deliver_email" /> Email (uses the SMTP settings)</label>
+          <input v-if="newSchedule.deliver_email" v-model="newSchedule.email_to" class="form-input"
+                 placeholder="Recipients, comma-separated (empty = SMTP default recipient)" />
+          <label class="checkbox-line"><input type="checkbox" v-model="newSchedule.deliver_webhook" /> Webhooks (event <code>report.completed</code>)</label>
+          <label class="checkbox-line"><input type="checkbox" v-model="newSchedule.deliver_slack" /> Slack</label>
         </div>
         <div class="modal-actions">
           <button class="btn btn-ghost" @click="showScheduleModal = false">Cancel</button>
@@ -250,7 +271,10 @@ export default {
     const showScheduleModal = ref(false)
     const generating = ref(false)
     const newReport = reactive({ report_type: 'health', scope_type: 'global', scope_ref: '', custom_prompt: '' })
-    const newSchedule = reactive({ name: '', report_type: 'health', cadence: 'weekly', scope_type: 'global' })
+    const newSchedule = reactive({
+      name: '', report_type: 'health', cadence: 'weekly', scope_type: 'global', cron_expr: '',
+      deliver_email: false, deliver_webhook: false, deliver_slack: false, email_to: '',
+    })
 
     const deleteReport = async (r) => {
       if (!window.confirm(`Delete report "${r.title}"? This cannot be undone.`)) return
@@ -311,13 +335,29 @@ export default {
           report_type: newSchedule.report_type,
           scope_type: newSchedule.scope_type,
           cadence: newSchedule.cadence,
+          cron_expr: newSchedule.cadence === 'cron' ? newSchedule.cron_expr : null,
+          deliver_email: newSchedule.deliver_email,
+          deliver_webhook: newSchedule.deliver_webhook,
+          deliver_slack: newSchedule.deliver_slack,
+          email_to: newSchedule.deliver_email ? newSchedule.email_to : null,
           enabled: true,
         })
         toast.success('Schedule created')
         showScheduleModal.value = false
         newSchedule.name = ''
+        newSchedule.cron_expr = ''
         await loadSchedules()
-      } catch (e) {}
+      } catch (e) {
+        // interceptor shows the validation message (e.g. an invalid cron expression)
+      }
+    }
+
+    const deliveryLabel = (s) => {
+      const parts = ['In-app']
+      if (s.deliver_email) parts.push('Email')
+      if (s.deliver_webhook) parts.push('Webhook')
+      if (s.deliver_slack) parts.push('Slack')
+      return parts.join(', ')
     }
 
     const toggleSchedule = async (s) => {
@@ -370,7 +410,7 @@ export default {
     return {
       isAdmin, activeTab, loading, reports, filteredReports, hasAI, schedules, filters,
       showGenerateModal, showScheduleModal, generating, newReport, newSchedule,
-      loadReports, generateReport, deleteReport, createSchedule, toggleSchedule, deleteSchedule,
+      loadReports, generateReport, deleteReport, createSchedule, toggleSchedule, deleteSchedule, deliveryLabel,
       statusClass, statusLabel, relativeTime, formatDate,
     }
   },
@@ -458,6 +498,8 @@ export default {
 }
 .modal-card h3 { margin: 0 0 1rem; color: var(--text-primary); }
 .form-group { margin-bottom: 1rem; }
+.form-hint { font-size: 0.78rem; color: var(--text-secondary, #94a3b8); margin: 0.3rem 0 0; }
+.checkbox-line { display: flex; align-items: center; gap: 0.45rem; font-weight: normal; margin: 0.3rem 0; }
 .form-group label { display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; }
 .form-input, .form-select {
   width: 100%; padding: 0.5rem 0.7rem; border: 1px solid var(--border-color);

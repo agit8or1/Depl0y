@@ -140,8 +140,9 @@
         </div>
 
         <p class="info-text">
-          Depl0y will trigger PagerDuty incidents for critical alerts and resolve them automatically
-          when the alert is acknowledged. Uses the <strong>Events API v2</strong>.
+          Depl0y triggers PagerDuty incidents for critical built-in alerts (and the categories ticked
+          below), and for any alert rule with the PagerDuty channel ticked. The incident is resolved
+          when the alert clears or is acknowledged. Uses the <strong>Events API v2</strong>.
         </p>
 
         <div class="form-grid">
@@ -176,7 +177,7 @@
             </label>
             <label class="checkbox-item">
               <input type="checkbox" v-model="pagerduty.alert_storage_critical" />
-              <span>Storage &gt;90% full</span>
+              <span>Storage critically full (&ge;95%)</span>
             </label>
             <label class="checkbox-item">
               <input type="checkbox" v-model="pagerduty.alert_backup_failure" />
@@ -279,15 +280,35 @@
       <div class="section-card">
         <div class="section-header">
           <h2>InfluxDB Push</h2>
-          <span class="badge" :class="influxdb.host ? 'badge-green' : 'badge-gray'">
-            {{ influxdb.host ? 'Configured' : 'Not configured' }}
+          <span class="badge" :class="influxdb.enabled && influxdb.configured ? 'badge-green' : 'badge-gray'">
+            {{ influxdb.enabled && influxdb.configured ? 'Enabled' : (influxdb.configured ? 'Configured, disabled' : 'Not configured') }}
           </span>
         </div>
-        <p class="info-text">Depl0y will push system metrics to InfluxDB at the configured interval.</p>
+        <p class="info-text">
+          When enabled, Depl0y pushes metrics in InfluxDB line protocol at the configured interval:
+          <code>depl0y_node</code> (CPU, memory, disk, network, uptime), <code>depl0y_guest</code>
+          (status, CPU, memory per VM/container), <code>depl0y_storage</code> (usage per pool) and
+          <code>depl0y_bmc</code> (power, temperature, health from the BMC poll).
+          A ready-made Grafana dashboard is in <code>docs/grafana/depl0y-influxdb-dashboard.json</code>.
+        </p>
+
+        <div class="form-group">
+          <label class="checkbox-item">
+            <input type="checkbox" v-model="influxdb.enabled" />
+            <span>Enable metrics export</span>
+          </label>
+        </div>
 
         <div class="form-grid">
           <div class="form-group">
-            <label>InfluxDB Host</label>
+            <label>InfluxDB version</label>
+            <select v-model="influxdb.version" class="form-select">
+              <option value="v2">2.x / 3.x / Cloud (org, bucket, token)</option>
+              <option value="v1">1.x (database, optional user/password)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>InfluxDB URL</label>
             <input
               v-model="influxdb.host"
               type="text"
@@ -296,7 +317,7 @@
             />
           </div>
           <div class="form-group">
-            <label>Database / Bucket</label>
+            <label>{{ influxdb.version === 'v1' ? 'Database' : 'Bucket' }}</label>
             <input
               v-model="influxdb.database"
               type="text"
@@ -304,15 +325,36 @@
               class="form-input"
             />
           </div>
-          <div class="form-group">
-            <label>Token</label>
-            <input
-              v-model="influxdb.token"
-              type="password"
-              placeholder="InfluxDB API token"
-              class="form-input"
-            />
-          </div>
+          <template v-if="influxdb.version === 'v2'">
+            <div class="form-group">
+              <label>Organization</label>
+              <input v-model="influxdb.org" type="text" placeholder="my-org" class="form-input" />
+            </div>
+            <div class="form-group">
+              <label>API token</label>
+              <input
+                v-model="influxdb.token"
+                type="password"
+                placeholder="Token with write access to the bucket"
+                class="form-input"
+                autocomplete="new-password"
+              />
+            </div>
+          </template>
+          <template v-else>
+            <div class="form-group">
+              <label>Username (optional)</label>
+              <input v-model="influxdb.username" type="text" class="form-input" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label>Password (optional)</label>
+              <input v-model="influxdb.password" type="password" class="form-input" autocomplete="new-password" />
+            </div>
+            <div class="form-group">
+              <label>Retention policy (optional)</label>
+              <input v-model="influxdb.retention_policy" type="text" placeholder="autogen" class="form-input" />
+            </div>
+          </template>
           <div class="form-group">
             <label>Push interval (seconds)</label>
             <input
@@ -325,12 +367,24 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label class="checkbox-item">
+            <input type="checkbox" v-model="influxdb.verify_tls" />
+            <span>Verify TLS certificate (https URLs)</span>
+          </label>
+        </div>
+
         <div class="action-row">
+          <button class="btn btn-secondary" :disabled="influxTesting" @click="testInfluxDB">
+            <span v-if="influxTesting">Testing...</span>
+            <span v-else>Test connection</span>
+          </button>
           <button class="btn btn-primary" :disabled="influxSaving" @click="saveInfluxDB">
             <span v-if="influxSaving">Saving...</span>
             <span v-else>Save settings</span>
           </button>
         </div>
+        <p class="form-hint">Test connection writes one point to the measurement <code>depl0y_connection_test</code>.</p>
       </div>
     </div>
 
@@ -853,18 +907,52 @@ export default {
     }
 
     // ── InfluxDB ───────────────────────────────────────────────────────────
-    const influxdb = ref({ host: '', database: '', token: '', interval_seconds: 60 })
+    const influxdb = ref({
+      enabled: false,
+      version: 'v2',
+      host: '',
+      database: '',
+      org: '',
+      token: '',
+      username: '',
+      password: '',
+      retention_policy: '',
+      verify_tls: true,
+      interval_seconds: 60,
+      configured: false,
+    })
     const influxSaving = ref(false)
+    const influxTesting = ref(false)
+
+    const influxPayload = () => {
+      const { configured, ...rest } = influxdb.value
+      return rest
+    }
 
     const saveInfluxDB = async () => {
       influxSaving.value = true
       try {
-        await api.integrations.saveInfluxDB(influxdb.value)
+        await api.integrations.saveInfluxDB(influxPayload())
         toast.success('InfluxDB settings saved')
+        await loadSettings()
       } catch (e) {
-        toast.error('Failed to save InfluxDB settings')
+        const detail = e.response?.data?.detail
+        toast.error(typeof detail === 'string' ? detail : 'Failed to save InfluxDB settings')
       } finally {
         influxSaving.value = false
+      }
+    }
+
+    const testInfluxDB = async () => {
+      influxTesting.value = true
+      try {
+        const res = await api.integrations.testInfluxDB(influxPayload())
+        toast.success(res.data?.message || 'InfluxDB connection works')
+      } catch (e) {
+        const detail = e.response?.data?.detail
+        toast.error(typeof detail === 'string' ? detail : 'InfluxDB test failed')
+      } finally {
+        influxTesting.value = false
       }
     }
 
@@ -952,6 +1040,12 @@ export default {
           { value: 'task.failed',  label: 'Task failed',  icon: '❌' },
           { value: 'node.offline', label: 'Node offline', icon: '🔴' },
           { value: 'node.online',  label: 'Node online',  icon: '🟢' },
+        ],
+      },
+      {
+        label: 'Reports',
+        events: [
+          { value: 'report.completed', label: 'Scheduled AI report finished', icon: '📊' },
         ],
       },
     ]
@@ -1194,7 +1288,7 @@ export default {
       // PagerDuty
       pagerduty, pdSaving, pdTesting, savePagerDuty, testPagerDuty,
       // InfluxDB
-      influxdb, influxSaving, saveInfluxDB, apiBase, metricsExample, copyMetricsUrl,
+      influxdb, influxSaving, saveInfluxDB, influxTesting, testInfluxDB, apiBase, metricsExample, copyMetricsUrl,
       // Webhooks
       webhooks, webhooksLoading, showWebhookModal, showWebhookForm, editingWebhook,
       webhookForm, webhookSaving, webhookEventOptions, webhookEventGroups, testingWebhookId,

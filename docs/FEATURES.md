@@ -208,8 +208,52 @@ Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
 - **VM update management** — check and install OS updates on managed Linux VMs
   over SSH, with live streaming output and a configurable automatic check
   interval.
-- **Alerts** — rule-based alerting with an event history.
+- **Alerts** — rule-based alerting with an event history. Each alert rule
+  picks its channels — in-app, generic webhooks, Slack, PagerDuty — and any one
+  of them alone is enough. When the condition clears, or the alert is
+  dismissed or acknowledged, an `alert.resolved` goes to the same channels;
+  PagerDuty gets `resolve` with the same dedup key as the `trigger`, so the
+  incident closes. Only a successful reading below the threshold clears an
+  alert: if the data cannot be read (endpoint unreachable, API error or
+  timeout, node offline or not polled for 10 minutes, missing value) the state
+  is unknown — nothing fires, nothing resolves and open alerts stay open. The
+  same applies to the automatic resolves of built-in alerts (VM running again,
+  PBS sync job reporting OK, clock drift read back within the threshold with
+  NTP confirmed on). Built-in alerts page PagerDuty when they are critical or
+  their category is ticked under Integrations → PagerDuty (node offline,
+  storage critically full, backup failure, high memory, login failures);
+  the severity mapping there applies. PagerDuty uses the integration key (or
+  routing key) saved on that page, and **Send test alert** sends and resolves
+  a test event.
 - **Notifications** — in-app notification centre and webhook dispatch.
+- **InfluxDB / Grafana export** — Integrations → Monitoring pushes metrics in
+  InfluxDB line protocol every 10–3600 s (default 60) when enabled, to
+  InfluxDB 2.x/3.x/Cloud (`/api/v2/write`, org + bucket + token) or 1.x
+  (`/write`, database, optional username/password and retention policy), with
+  a TLS-verification switch and a **Test connection** button that writes one
+  `depl0y_connection_test` point. Measurements: `depl0y_node` (CPU, memory,
+  root disk, network rates, uptime, guest counts), `depl0y_guest` (status,
+  CPU, memory, network and disk counters per VM/container), `depl0y_storage`
+  (usage per pool) and `depl0y_bmc` (power state, watts, max temperature,
+  health from the BMC poll). Node figures come from the node poll and BMC
+  figures from the BMC cache; guests and storage cost one `/cluster/resources`
+  call per Proxmox endpoint per push, plus one `rrddata` call per online node
+  for network rates. Failures are logged and never stop the scheduler. The
+  token and password are stored Fernet-encrypted and masked in the UI.
+  Settings saved before this release keep working but start disabled. A
+  Grafana dashboard (Flux, InfluxDB 2.x data source) is in
+  `docs/grafana/depl0y-influxdb-dashboard.json`.
+- **Scheduled AI reports** — AI Reports → Schedules runs reports daily,
+  weekly, monthly or on a cron expression (5 fields, UTC, crontab
+  day-of-week numbering; invalid expressions are rejected with a 422).
+  Daily/weekly runs keep the creation time of day and weekday; monthly runs
+  keep the day of the month and fall back to the month's last day (Jan 31 →
+  Feb 28 → Mar 31). Due schedules are picked up within 5 minutes; slots missed
+  while the panel was down are skipped, not replayed. Every finished run sends
+  an in-app notification to admins and the schedule's creator; per schedule it
+  can also be emailed (SMTP settings from System Settings, recipients from the
+  schedule or `smtp_to`), sent to generic webhooks as `report.completed`, and
+  posted to Slack.
 - **Bulk operations** — act on many guests at once.
 - **Tasks** — running and historical Proxmox task views.
 - **API explorer** — browse and exercise the Depl0y REST API from inside the panel.

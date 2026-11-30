@@ -717,6 +717,29 @@
                 </div>
               </div>
             </template>
+
+            <!-- GPU passthrough device (required when GPU acceleration is on) -->
+            <template v-if="form.node_id && form.gpu_enabled">
+              <h4 class="section-label">GPU Device ({{ (form.gpu_type || '').toUpperCase() }})</h4>
+              <div v-if="gpuLoading" class="inline-loading">
+                <div class="spinner small"></div> Scanning for GPU devices...
+              </div>
+              <div v-else-if="matchingGpuDevices.length === 0" class="info-box warning">
+                No {{ (form.gpu_type || '').toUpperCase() }} GPU found on this node. Ensure IOMMU is enabled and a GPU is present,
+                or go back and choose CPU only.
+              </div>
+              <div v-else class="option-grid small">
+                <div
+                  v-for="dev in matchingGpuDevices"
+                  :key="dev.id"
+                  :class="['option-card small', { selected: form.gpu_device_id === dev.id }]"
+                  @click="form.gpu_device_id = dev.id"
+                >
+                  <span class="option-name">{{ dev.name }}</span>
+                  <p class="option-desc">PCI: {{ dev.id }} | IOMMU group: {{ dev.iommugroup }}</p>
+                </div>
+              </div>
+            </template>
           </div>
           <div class="wizard-nav">
             <button class="btn btn-secondary" @click="simpleStep--">← Back</button>
@@ -890,11 +913,12 @@
               Check progress at <code>/var/log/llm-setup.log</code> inside the VM.
             </div>
 
+            <div v-if="selectionError" class="error-box">{{ selectionError }}</div>
             <div v-if="deployError" class="error-box">{{ deployError }}</div>
           </div>
           <div class="wizard-nav">
             <button class="btn btn-secondary" @click="simpleStep--">← Back</button>
-            <button class="btn btn-primary btn-deploy" :disabled="deploying" @click="deployLLM">
+            <button class="btn btn-primary btn-deploy" :disabled="deploying || !!selectionError" @click="deployLLM">
               <span v-if="deploying"><div class="spinner inline"></div> Deploying...</span>
               <span v-else>Deploy LLM</span>
             </button>
@@ -948,6 +972,29 @@
                   <span class="stage-label">{{ stage.label }}</span>
                   <span v-if="stage.hint && idx === getDeployStage()" class="stage-hint">{{ stage.hint }}</span>
                 </div>
+              </div>
+            </div>
+
+            <div v-if="progressData && progressData.status === 'running'" class="setup-status-box" style="margin-top:1rem;">
+              <template v-if="setupStatus && setupStatus.available">
+                <div v-if="setupStatus.state === 'failed'" class="deploy-error-box">
+                  <strong>LLM setup failed</strong> (stage: {{ setupStatus.stage }})<br />
+                  {{ setupStatus.message }}<br />
+                  <small>Details: <code>/var/log/llm-setup.log</code> inside the VM.</small>
+                </div>
+                <div v-else-if="setupStatus.state === 'complete'" class="info-box">
+                  <strong>LLM setup complete.</strong> The model is loaded and answered a test request.
+                </div>
+                <div v-else class="info-box">
+                  <strong>LLM setup {{ setupStatus.state === 'rebooting' ? 'rebooting for the GPU driver' : 'in progress' }}</strong>
+                  — {{ setupStatus.stage }}: {{ setupStatus.message }}
+                </div>
+                <ul v-if="setupStatus.warnings && setupStatus.warnings.length" class="setup-warnings">
+                  <li v-for="(w, i) in setupStatus.warnings" :key="i">{{ w }}</li>
+                </ul>
+              </template>
+              <div v-else class="text-muted">
+                Waiting for the VM's guest agent to report setup progress…
               </div>
             </div>
 
@@ -1047,6 +1094,7 @@
                   <span class="model-size">{{ model.size_gb }} GB</span>
                 </div>
                 <p class="model-desc">{{ model.description }}</p>
+                <p v-if="model.source" class="model-desc model-source">Source: {{ model.source }}</p>
                 <div class="model-reqs">
                   <span class="req-item">
                     <strong>RAM:</strong> {{ model.min_ram_gb }}+ GB
@@ -1078,11 +1126,13 @@
 
             <div class="option-grid">
               <div
-                :class="['option-card', { selected: !form.gpu_enabled }]"
-                @click="setGpu(false)"
+                :class="['option-card', { selected: !form.gpu_enabled, disabled: !engineCpuSupported }]"
+                :title="engineCpuSupported ? '' : `${engineLabel} needs a GPU`"
+                @click="engineCpuSupported && setGpu(false)"
               >
                 <div class="option-header">
                   <span class="option-name">CPU Only</span>
+                  <span v-if="!engineCpuSupported" class="badge-gpu">Not available for {{ engineLabel }}</span>
                 </div>
                 <p class="option-desc">Works on any server. Slower inference but no GPU setup required. Good for smaller models (≤8B).</p>
               </div>
@@ -1103,6 +1153,7 @@
                 <h4>GPU Type</h4>
                 <div class="option-grid small">
                   <div
+                    v-if="engineGpuTypes.includes('nvidia')"
                     :class="['option-card small', { selected: form.gpu_type === 'nvidia' }]"
                     @click="selectGpuType('nvidia')"
                   >
@@ -1110,6 +1161,7 @@
                     <p class="option-desc">GeForce, RTX, Tesla, A-series</p>
                   </div>
                   <div
+                    v-if="engineGpuTypes.includes('amd')"
                     :class="['option-card small', { selected: form.gpu_type === 'amd' }]"
                     @click="selectGpuType('amd')"
                   >
@@ -1119,30 +1171,9 @@
                 </div>
               </div>
 
-              <!-- GPU device selection -->
-              <div v-if="form.gpu_type && form.proxmox_host_id && form.node_id" class="form-section-inner">
-                <h4>GPU Device</h4>
-                <div v-if="gpuLoading" class="inline-loading">
-                  <div class="spinner small"></div> Scanning for GPU devices...
-                </div>
-                <div v-else-if="gpuDevices.length === 0" class="info-box warning">
-                  No GPU devices found on the selected node. Ensure IOMMU is enabled and a GPU is present.
-                </div>
-                <div v-else class="option-grid small">
-                  <div
-                    v-for="dev in gpuDevices"
-                    :key="dev.id"
-                    :class="['option-card small', { selected: form.gpu_device_id === dev.id }]"
-                    @click="form.gpu_device_id = dev.id"
-                  >
-                    <span class="option-name">{{ dev.name }}</span>
-                    <p class="option-desc">PCI: {{ dev.id }} | IOMMU group: {{ dev.iommugroup }}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="form.gpu_enabled && (!form.proxmox_host_id || !form.node_id)" class="info-box">
-                Complete the Infrastructure step first to scan for GPU devices.
+              <div class="info-box">
+                You pick the GPU's PCI device in the Infrastructure step, once the node is chosen.
+                It is passed through to the VM before its first boot.
               </div>
             </template>
           </div>
@@ -1159,7 +1190,7 @@
             <p class="step-desc">Select the OS for your LLM VM. Ubuntu is required for cloud-image deployment.</p>
             <div class="option-grid">
               <div
-                v-for="os in catalog.os_options"
+                v-for="os in engineOsOptions"
                 :key="os.id"
                 :class="['option-card', { selected: form.os_variant === os.id }]"
                 @click="form.os_variant = os.id"
@@ -1185,7 +1216,7 @@
             <p class="step-desc">Choose how you want to interact with your LLM.</p>
             <div class="option-grid">
               <div
-                v-for="ui in catalog.ui_options"
+                v-for="ui in engineUiOptions"
                 :key="ui.id"
                 :class="['option-card', { selected: form.ui_type === ui.id }]"
                 @click="form.ui_type = ui.id"
@@ -1193,7 +1224,7 @@
                 <div class="option-header">
                   <span class="option-name">{{ ui.name }}</span>
                   <span v-if="ui.recommended" class="badge-recommended">Recommended</span>
-                  <span class="badge-port">:{{ ui.port }}</span>
+                  <span class="badge-port">:{{ uiPortFor(ui) }}</span>
                 </div>
                 <p class="option-desc">{{ ui.description }}</p>
               </div>
@@ -1271,6 +1302,29 @@
                     class="form-control"
                     placeholder="vmbr0 (default)"
                   />
+                </div>
+              </div>
+            </template>
+
+            <!-- GPU passthrough device (required when GPU acceleration is on) -->
+            <template v-if="form.node_id && form.gpu_enabled">
+              <h4 class="section-label">GPU Device ({{ (form.gpu_type || '').toUpperCase() }})</h4>
+              <div v-if="gpuLoading" class="inline-loading">
+                <div class="spinner small"></div> Scanning for GPU devices...
+              </div>
+              <div v-else-if="matchingGpuDevices.length === 0" class="info-box warning">
+                No {{ (form.gpu_type || '').toUpperCase() }} GPU found on this node. Ensure IOMMU is enabled and a GPU is present,
+                or go back and choose CPU only.
+              </div>
+              <div v-else class="option-grid small">
+                <div
+                  v-for="dev in matchingGpuDevices"
+                  :key="dev.id"
+                  :class="['option-card small', { selected: form.gpu_device_id === dev.id }]"
+                  @click="form.gpu_device_id = dev.id"
+                >
+                  <span class="option-name">{{ dev.name }}</span>
+                  <p class="option-desc">PCI: {{ dev.id }} | IOMMU group: {{ dev.iommugroup }}</p>
                 </div>
               </div>
             </template>
@@ -1475,6 +1529,7 @@
               </span>
             </div>
 
+            <div v-if="selectionError" class="error-box">{{ selectionError }}</div>
             <div v-if="deployError" class="error-box">
               {{ deployError }}
             </div>
@@ -1484,7 +1539,7 @@
             <button class="btn btn-secondary" @click="prev">← Back</button>
             <button
               class="btn btn-primary btn-deploy"
-              :disabled="deploying"
+              :disabled="deploying || !!selectionError"
               @click="deployLLM"
             >
               <span v-if="deploying"><div class="spinner inline"></div> Deploying...</span>
@@ -1543,6 +1598,29 @@
               </div>
             </div>
 
+            <div v-if="progressData && progressData.status === 'running'" class="setup-status-box" style="margin-top:1rem;">
+              <template v-if="setupStatus && setupStatus.available">
+                <div v-if="setupStatus.state === 'failed'" class="deploy-error-box">
+                  <strong>LLM setup failed</strong> (stage: {{ setupStatus.stage }})<br />
+                  {{ setupStatus.message }}<br />
+                  <small>Details: <code>/var/log/llm-setup.log</code> inside the VM.</small>
+                </div>
+                <div v-else-if="setupStatus.state === 'complete'" class="info-box">
+                  <strong>LLM setup complete.</strong> The model is loaded and answered a test request.
+                </div>
+                <div v-else class="info-box">
+                  <strong>LLM setup {{ setupStatus.state === 'rebooting' ? 'rebooting for the GPU driver' : 'in progress' }}</strong>
+                  — {{ setupStatus.stage }}: {{ setupStatus.message }}
+                </div>
+                <ul v-if="setupStatus.warnings && setupStatus.warnings.length" class="setup-warnings">
+                  <li v-for="(w, i) in setupStatus.warnings" :key="i">{{ w }}</li>
+                </ul>
+              </template>
+              <div v-else class="text-muted">
+                Waiting for the VM's guest agent to report setup progress…
+              </div>
+            </div>
+
             <div v-if="progressData && progressData.status === 'running' && deployedAccessUrl" class="access-url-box" style="margin-top:1.5rem;">
               <strong>Access URL (once model is ready):</strong><br />
               <a :href="deployedAccessUrl" target="_blank">{{ deployedAccessUrl }}</a>
@@ -1566,6 +1644,10 @@ import { getAccessToken } from '@/services/tokens'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useToast } from 'vue-toastification'
 import api from '@/services/api'
+import {
+  engineInfo, allowedGpuTypes, cpuSupported, allowedUiOptions, allowedOsOptions,
+  uiPort, reconcileForm, selectionProblem,
+} from '@/utils/llmCompat'
 
 // ─── Static model catalog for the catalog browser tab ────────────────────
 const CATALOG_CATEGORIES = [
@@ -1916,6 +1998,8 @@ export default {
     const deployedVmId = ref(null)
     const progressData = ref(null)
     let progressInterval = null
+    const setupStatus = ref(null)
+    let setupStatusInterval = null
 
     const catalog = ref({ engines: [], models: {}, os_options: [], ui_options: [] })
     const proxmoxHosts = ref([])
@@ -2028,13 +2112,25 @@ export default {
       () => nodes.value.find(n => n.id === form.value.node_id)?.node_name || '-'
     )
 
+    const selectedEngine = computed(() => engineInfo(catalog.value, form.value.engine))
+    const engineGpuTypes = computed(() => allowedGpuTypes(selectedEngine.value))
+    const engineCpuSupported = computed(() => cpuSupported(selectedEngine.value))
+    const engineUiOptions = computed(() => allowedUiOptions(catalog.value, selectedEngine.value))
+    const engineOsOptions = computed(() => allowedOsOptions(catalog.value, selectedEngine.value))
+    const uiPortFor = (ui) => uiPort(ui, selectedEngine.value)
+    const matchingGpuDevices = computed(
+      () => gpuDevices.value.filter(d => !form.value.gpu_type || d.type === form.value.gpu_type)
+    )
+    const selectionError = computed(() => selectionProblem(form.value, catalog.value))
+
     const hardwareValid = computed(() => {
-      if (!form.value.gpu_enabled) return true
-      return !!form.value.gpu_type
+      if (!form.value.gpu_enabled) return engineCpuSupported.value
+      return engineGpuTypes.value.includes(form.value.gpu_type)
     })
 
     const infraValid = computed(
-      () => !!(form.value.proxmox_host_id && form.value.node_id)
+      () => !!(form.value.proxmox_host_id && form.value.node_id) &&
+        (!form.value.gpu_enabled || !!form.value.gpu_device_id)
     )
 
     const resourcesValid = computed(
@@ -2183,6 +2279,8 @@ export default {
         form.value.gpu_enabled = true
         form.value.gpu_type = gpuAnswer  // 'nvidia' | 'amd'
         form.value.gpu_device_id = null
+        // The device itself is chosen on the Infrastructure step
+        if (form.value.proxmox_host_id && form.value.node_id) loadGpuDevices()
       }
     }
 
@@ -2209,6 +2307,7 @@ export default {
       form.value.engine = id
       form.value.model = ''
       activeModelCategory.value = 'all'
+      reconcileForm(form.value, catalog.value).forEach(msg => toast.info(msg))
     }
 
     function selectModel(model) {
@@ -2222,14 +2321,18 @@ export default {
     }
 
     function setGpu(enabled) {
+      if (!enabled && !engineCpuSupported.value) return
       form.value.gpu_enabled = enabled
       if (!enabled) {
         form.value.gpu_type = null
         form.value.gpu_device_id = null
+      } else if (engineGpuTypes.value.length === 1) {
+        form.value.gpu_type = engineGpuTypes.value[0]
       }
     }
 
     function selectGpuType(type) {
+      if (form.value.gpu_type !== type) form.value.gpu_device_id = null
       form.value.gpu_type = type
       if (form.value.proxmox_host_id && form.value.node_id) loadGpuDevices()
     }
@@ -2279,14 +2382,37 @@ export default {
         if (res.data.status === 'running' || res.data.status === 'error' || res.data.status === 'stopped') {
           if (progressInterval) { clearInterval(progressInterval); progressInterval = null }
         }
+        if (res.data.status === 'running') startSetupStatusPolling(vmId)
       } catch (e) {
         console.error('Progress poll failed:', e)
       }
     }
 
+    async function pollSetupStatus(vmId) {
+      try {
+        const res = await api.llm.getSetupStatus(vmId)
+        setupStatus.value = res.data
+        if (res.data.state === 'complete' || res.data.state === 'failed') stopSetupStatusPolling()
+      } catch (e) {
+        console.error('Setup status poll failed:', e)
+      }
+    }
+
+    function stopSetupStatusPolling() {
+      if (setupStatusInterval) { clearInterval(setupStatusInterval); setupStatusInterval = null }
+    }
+
+    function startSetupStatusPolling(vmId) {
+      if (setupStatusInterval) return
+      pollSetupStatus(vmId)
+      setupStatusInterval = setInterval(() => pollSetupStatus(vmId), 15000)
+    }
+
     function startProgressPolling(vmId) {
       deployedVmId.value = vmId
       progressData.value = null
+      setupStatus.value = null
+      stopSetupStatusPolling()
       if (progressInterval) clearInterval(progressInterval)
       pollProgress(vmId)
       progressInterval = setInterval(() => pollProgress(vmId), 3000)
@@ -2312,6 +2438,7 @@ export default {
 
     onUnmounted(() => {
       if (progressInterval) clearInterval(progressInterval)
+      stopSetupStatusPolling()
       stopNodesAutoRefresh()
     })
 
@@ -2386,6 +2513,8 @@ export default {
       deployedAccessUrl.value = null
       deployedVmId.value = null
       progressData.value = null
+      setupStatus.value = null
+      stopSetupStatusPolling()
       if (progressInterval) { clearInterval(progressInterval); progressInterval = null }
       deployError.value = null
     }
@@ -2416,6 +2545,8 @@ export default {
       engineModels, modelCategories, filteredModels, selectedModelInfo,
       engineLabel, uiLabel, osLabel, selectedHostName, selectedNodeName,
       hardwareValid, infraValid, resourcesValid, networkCredsValid,
+      engineGpuTypes, engineCpuSupported, engineUiOptions, engineOsOptions, uiPortFor,
+      matchingGpuDevices, selectionError, setupStatus,
       pickMode, resetToModePicker,
       simpleNext, goToSimpleStep, applySimpleRec,
       goToStep, next, prev, onInfraNext,
@@ -2427,6 +2558,11 @@ export default {
 </script>
 
 <style scoped>
+/* ── LLM setup status / model source ───────────────────── */
+.model-source { font-size: 0.75rem; opacity: 0.75; word-break: break-all; }
+.option-card.disabled { opacity: 0.5; cursor: not-allowed; }
+.setup-warnings { margin: 0.5rem 0 0; padding-left: 1.25rem; font-size: 0.85rem; }
+
 /* ── page layout ────────────────────────────────────────── */
 .deploy-llm-page { max-width: 900px; margin: 0 auto; }
 

@@ -310,9 +310,15 @@ class DeploymentService:
             logger.error(f"Failed to ensure VirtIO ISO: {e}")
             return None
 
-    def deploy_linux_vm(self, vm_id: int) -> bool:
-        """Deploy, then give back the VMID reservation (the VM exists by then, or the deploy failed)."""
+    def deploy_linux_vm(self, vm_id: int, extra_vm_config: Optional[Dict[str, Any]] = None) -> bool:
+        """Deploy, then give back the VMID reservation (the VM exists by then, or the deploy failed).
+
+        extra_vm_config: additional Proxmox VM config keys (e.g. hostpci0 for GPU
+        passthrough) applied with the hardware settings, before the first start.
+        """
         try:
+            if extra_vm_config:
+                return self._deploy_linux_vm(vm_id, extra_vm_config=extra_vm_config)
             return self._deploy_linux_vm(vm_id)
         finally:
             for vmid in self._reserved_vmids:
@@ -322,12 +328,14 @@ class DeploymentService:
     def _deploy_linux_vm(
         self,
         vm_id: int,
+        extra_vm_config: Optional[Dict[str, Any]] = None,
     ) -> bool:
         """
         Deploy a Linux VM with cloud-init
 
         Args:
             vm_id: Database ID of the VM to deploy
+            extra_vm_config: Extra Proxmox config keys applied before the first start
 
         Returns:
             True if deployment successful, False otherwise
@@ -385,7 +393,11 @@ class DeploymentService:
                     raise Exception("Cloud image not found")
 
                 logger.info(f"Using cloud image {cloud_image.name} for VM {vm.name}")
-                return self._deploy_from_cloud_image(vm, host, node, proxmox, vmid, cloud_image)
+                return self._deploy_from_cloud_image(
+                    vm, host, node, proxmox, vmid, cloud_image, extra_vm_config=extra_vm_config
+                )
+            if extra_vm_config:
+                raise Exception("Extra VM config (e.g. GPU passthrough) needs a cloud-image deployment")
 
             # Get ISO if specified
             vm.status_message = "Preparing installation media..."
@@ -698,7 +710,7 @@ class DeploymentService:
             logger.error(f"Failed to check VM status: {e}")
             return None
 
-    def _deploy_from_cloud_image(self, vm, host, node, proxmox, vmid, cloud_image) -> bool:
+    def _deploy_from_cloud_image(self, vm, host, node, proxmox, vmid, cloud_image, extra_vm_config=None) -> bool:
         """Deploy a VM from a cloud image using API-only approach (no SSH required)"""
         try:
             import time
@@ -1056,6 +1068,12 @@ class DeploymentService:
             if hasattr(vm, 'onboot') and vm.onboot is not None:
                 config_update['onboot'] = 1 if vm.onboot else 0
                 logger.info(f"Setting onboot={config_update['onboot']}")
+
+            # Caller-supplied hardware (e.g. hostpci0 GPU passthrough) goes in now,
+            # while the VM is still stopped, so it is present on first boot.
+            if extra_vm_config:
+                config_update.update(extra_vm_config)
+                logger.info(f"Applying extra VM config before first start: {sorted(extra_vm_config)}")
 
             # Use retry helper with automatic lock cleanup
             self._retry_with_lock_cleanup(

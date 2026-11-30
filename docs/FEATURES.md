@@ -150,10 +150,15 @@ down with it.
 **Cloud images**
 Built-in catalogue of 15 generic cloud images — Ubuntu 20.04 / 22.04 / 24.04 LTS,
 Debian 11 / 12, Rocky Linux 8 / 9, AlmaLinux 8 / 9, CentOS Stream 9, Fedora Cloud
-41, openSUSE Leap 15.6, Arch Linux, Alpine 3.21 and Flatcar — with cloud-init
-injection: hostname, user, SSH key, static IP, DNS and package lists. Ubuntu
-24.04 is the image verified in production; see the [roadmap](../ROADMAP.md)
-for the status of the others.
+45, openSUSE Leap 15.6, Arch Linux, Alpine 3.21 and Flatcar (Proxmox VE image) —
+with per-OS provisioning: hostname, user, SSH key, static IP, DNS, package lists and
+the QEMU guest agent. Each image's OS family picks the generator: cloud-init with
+apt / dnf / zypper / pacman / apk package names and systemd or OpenRC (Alpine)
+service handling, or an Ignition config for Flatcar. FreeBSD is not offered as a
+cloud image (deploy it from ISO). Ubuntu 24.04 is the image verified in production;
+the others are covered by config-generation tests only. See the
+[cloud images guide](../CLOUD_IMAGES_GUIDE.md#how-each-os-is-provisioned) and the
+[roadmap](../ROADMAP.md).
 
 **VM import**
 Upload OVA, OVF, VMDK, VHD, VHDX, QCOW2 or RAW images, or connect to an ESXi

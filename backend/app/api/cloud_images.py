@@ -65,67 +65,63 @@ def list_cloud_images(
         logger.error(f"Failed to list cloud images: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
+def _img(name, filename, os_type, version, url):
+    return {"name": name, "filename": filename, "os_type": os_type, "version": version,
+            "architecture": "amd64", "download_url": url}
+
+
+# The built-in catalogue.  Must match the presets in frontend/src/views/Images.vue and
+# CloudImages.vue (same name/filename/os_type/url); every os_type must resolve to a
+# deployable family in app.services.cloudinit (tests/test_cloud_image_os_families.py).
+CLOUD_IMAGE_CATALOGUE = [
+    _img("Ubuntu 24.04 LTS (Noble)", "noble-server-cloudimg-amd64.img", "ubuntu", "24.04",
+         "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"),
+    _img("Ubuntu 22.04 LTS (Jammy)", "jammy-server-cloudimg-amd64.img", "ubuntu", "22.04",
+         "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img"),
+    _img("Ubuntu 20.04 LTS (Focal)", "focal-server-cloudimg-amd64.img", "ubuntu", "20.04",
+         "https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img"),
+    _img("Debian 12 (Bookworm)", "debian-12-generic-amd64.qcow2", "debian", "12",
+         "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"),
+    _img("Debian 11 (Bullseye)", "debian-11-generic-amd64.qcow2", "debian", "11",
+         "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2"),
+    _img("Rocky Linux 9", "Rocky-9-GenericCloud-Base.latest.x86_64.qcow2", "rocky", "9",
+         "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"),
+    _img("Rocky Linux 8", "Rocky-8-GenericCloud-Base.latest.x86_64.qcow2", "rocky", "8",
+         "https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2"),
+    _img("AlmaLinux 9", "AlmaLinux-9-GenericCloud-latest.x86_64.qcow2", "alma", "9",
+         "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"),
+    _img("AlmaLinux 8", "AlmaLinux-8-GenericCloud-latest.x86_64.qcow2", "alma", "8",
+         "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"),
+    _img("Fedora Cloud 45", "Fedora-Cloud-Base-45.qcow2", "fedora", "45",
+         "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"),
+    _img("CentOS Stream 9", "CentOS-Stream-GenericCloud-9.qcow2", "centos", "9",
+         "https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2"),
+    _img("openSUSE Leap 15.6", "openSUSE-Leap-15.6-Minimal-VM.qcow2", "opensuse", "15.6",
+         "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2"),
+    _img("Arch Linux", "Arch-Linux-x86_64-cloudimg.qcow2", "arch", "latest",
+         "https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"),
+    _img("Alpine Linux 3.21", "alpine-virt-3.21.0-x86_64.qcow2", "alpine", "3.21",
+         "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2"),
+    # Flatcar: the Proxmox VE build, which reads Ignition from the cloud-init drive.
+    _img("Flatcar Container Linux", "flatcar_production_proxmoxve_image.img", "flatcar", "stable",
+         "https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img"),
+]
+
+
+def _validate_os_type(v: str) -> str:
+    """Refuse OS types the cloud-image deploy cannot provision (e.g. FreeBSD)."""
+    from app.services.cloudinit import UNSUPPORTED_OS_TYPES
+    key = (v or "").strip().lower()
+    if key in UNSUPPORTED_OS_TYPES:
+        raise ValueError(UNSUPPORTED_OS_TYPES[key])
+    return v
+
+
 def populate_default_cloud_images(db: Session):
     """Populate the database with default cloud images"""
     try:
-        default_images = [
-            {
-                "name": "Ubuntu 24.04 LTS (Noble)",
-                "filename": "noble-server-cloudimg-amd64.img",
-                "os_type": "ubuntu",
-                "version": "24.04",
-                "architecture": "amd64",
-                "download_url": "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
-            },
-            {
-                "name": "Ubuntu 22.04 LTS (Jammy)",
-                "filename": "jammy-server-cloudimg-amd64.img",
-                "os_type": "ubuntu",
-                "version": "22.04",
-                "architecture": "amd64",
-                "download_url": "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img"
-            },
-            {
-                "name": "Ubuntu 20.04 LTS (Focal)",
-                "filename": "focal-server-cloudimg-amd64.img",
-                "os_type": "ubuntu",
-                "version": "20.04",
-                "architecture": "amd64",
-                "download_url": "https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img"
-            },
-            {
-                "name": "Debian 12 (Bookworm)",
-                "filename": "debian-12-generic-amd64.qcow2",
-                "os_type": "debian",
-                "version": "12",
-                "architecture": "amd64",
-                "download_url": "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"
-            },
-            {
-                "name": "Debian 11 (Bullseye)",
-                "filename": "debian-11-generic-amd64.qcow2",
-                "os_type": "debian",
-                "version": "11",
-                "architecture": "amd64",
-                "download_url": "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2"
-            },
-            {
-                "name": "Rocky Linux 9",
-                "filename": "Rocky-9-GenericCloud-Base.latest.x86_64.qcow2",
-                "os_type": "rocky",
-                "version": "9",
-                "architecture": "amd64",
-                "download_url": "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"
-            },
-            {
-                "name": "Rocky Linux 8",
-                "filename": "Rocky-8-GenericCloud-Base.latest.x86_64.qcow2",
-                "os_type": "rocky",
-                "version": "8",
-                "architecture": "amd64",
-                "download_url": "https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2"
-            }
-        ]
+        default_images = CLOUD_IMAGE_CATALOGUE
 
         added_images = []
         errors = []
@@ -371,6 +367,11 @@ class CloudImageCreate(BaseModel):
     def _v_url(cls, v):
         return _validate_download_url(v)
 
+    @field_validator("os_type")
+    @classmethod
+    def _v_os_type(cls, v):
+        return _validate_os_type(v)
+
 
 class CloudImageUpdate(BaseModel):
     name: str | None = None
@@ -388,6 +389,13 @@ class CloudImageUpdate(BaseModel):
         if v is None:
             return v
         return _validate_filename(v)
+
+    @field_validator("os_type")
+    @classmethod
+    def _v_os_type(cls, v):
+        if v is None:
+            return v
+        return _validate_os_type(v)
 
     @field_validator("download_url")
     @classmethod

@@ -1,0 +1,50 @@
+#cloud-config
+hostname: web1
+fqdn: web1.local
+manage_etc_hosts: true
+timezone: UTC
+users:
+- name: administrator
+  groups:
+  - sudo
+  - users
+  - admin
+  shell: /bin/bash
+  sudo:
+  - ALL=(ALL) NOPASSWD:ALL
+  lock_passwd: false
+  ssh_authorized_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample admin@example
+ssh_pwauth: true
+disable_root: false
+package_update: true
+package_upgrade: true
+packages:
+- qemu-guest-agent
+- openssh-server
+runcmd:
+- systemctl enable qemu-guest-agent
+- systemctl start qemu-guest-agent
+- systemctl is-active --quiet ssh.socket || systemctl is-active --quiet ssh || systemctl
+  is-active --quiet sshd || systemctl enable --now ssh 2>/dev/null || systemctl enable
+  --now sshd 2>/dev/null || true
+- sed -ri '/^[[:space:]]*#?[[:space:]]*(PasswordAuthentication|PermitRootLogin|KbdInteractiveAuthentication|ChallengeResponseAuthentication)[[:space:]]/d'
+  /etc/ssh/sshd_config.d/*.conf 2>/dev/null || true
+- mkdir -p /etc/ssh/sshd_config.d
+- printf 'PasswordAuthentication yes\nPubkeyAuthentication yes\nPermitRootLogin yes\nKbdInteractiveAuthentication
+  no\n' > /etc/ssh/sshd_config.d/00-depl0y-ssh.conf
+- chmod 644 /etc/ssh/sshd_config.d/00-depl0y-ssh.conf
+- sed -ri 's/^[[:space:]]*#?[[:space:]]*PasswordAuthentication[[:space:]].*/PasswordAuthentication
+  yes/' /etc/ssh/sshd_config
+- sed -ri 's/^[[:space:]]*#?[[:space:]]*PubkeyAuthentication[[:space:]].*/PubkeyAuthentication
+  yes/' /etc/ssh/sshd_config
+- sed -ri 's/^[[:space:]]*#?[[:space:]]*PermitRootLogin[[:space:]].*/PermitRootLogin
+  yes/' /etc/ssh/sshd_config
+- grep -q '^PasswordAuthentication yes' /etc/ssh/sshd_config || echo 'PasswordAuthentication
+  yes' >> /etc/ssh/sshd_config
+- sshd -t && (systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null)
+  || true
+chpasswd:
+  expire: false
+  list:
+  - 'administrator:S3cret: #pw'

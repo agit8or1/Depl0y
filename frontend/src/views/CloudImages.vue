@@ -295,6 +295,9 @@
                 <option value="alma">AlmaLinux</option>
                 <option value="fedora">Fedora</option>
                 <option value="opensuse">openSUSE</option>
+                <option value="arch">Arch Linux</option>
+                <option value="alpine">Alpine Linux</option>
+                <option value="flatcar">Flatcar (Proxmox VE image)</option>
                 <option value="other">Other</option>
               </select>
             </div>
@@ -454,12 +457,12 @@ export default {
         icon: '🔵'
       },
       {
-        name: 'Fedora Cloud 41',
-        filename: 'Fedora-Cloud-Base-41.qcow2',
+        name: 'Fedora Cloud 45',
+        filename: 'Fedora-Cloud-Base-45.qcow2',
         os_type: 'fedora',
-        version: '41',
+        version: '45',
         architecture: 'amd64',
-        download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/41/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-41-1.4.x86_64.qcow2',
+        download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2',
         icon: '🔷'
       },
       {
@@ -483,7 +486,7 @@ export default {
       {
         name: 'Arch Linux',
         filename: 'Arch-Linux-x86_64-cloudimg.qcow2',
-        os_type: 'other',
+        os_type: 'arch',
         version: 'latest',
         architecture: 'amd64',
         download_url: 'https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2',
@@ -492,7 +495,7 @@ export default {
       {
         name: 'Alpine Linux 3.21',
         filename: 'alpine-virt-3.21.0-x86_64.qcow2',
-        os_type: 'other',
+        os_type: 'alpine',
         version: '3.21',
         architecture: 'amd64',
         download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2',
@@ -500,11 +503,11 @@ export default {
       },
       {
         name: 'Flatcar Container Linux',
-        filename: 'flatcar_production_qemu_image.img',
-        os_type: 'other',
+        filename: 'flatcar_production_proxmoxve_image.img',
+        os_type: 'flatcar',
         version: 'stable',
         architecture: 'amd64',
-        download_url: 'https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_qemu_image.img',
+        download_url: 'https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img',
         icon: '🐋'
       }
     ])
@@ -688,6 +691,9 @@ export default {
         alma: 'AlmaLinux',
         fedora: 'Fedora',
         opensuse: 'openSUSE',
+        arch: 'Arch Linux',
+        alpine: 'Alpine Linux',
+        flatcar: 'Flatcar',
         other: 'Other'
       }
       return map[osType] || osType

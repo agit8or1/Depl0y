@@ -1,0 +1,264 @@
+{
+  "schema": 1,
+  "generatedFrom": "docs/roadmap.json",
+  "asOf": "2026-11-30",
+  "rule": "percent = complete / (all items - deferred), rounded down. Only items verified on a production install are complete.",
+  "statuses": [
+    {
+      "id": "complete",
+      "label": "Complete",
+      "count": 44
+    },
+    {
+      "id": "awaiting_verification",
+      "label": "Awaiting verification",
+      "count": 35
+    },
+    {
+      "id": "partial",
+      "label": "Partial",
+      "count": 5
+    },
+    {
+      "id": "in_progress",
+      "label": "In progress",
+      "count": 1
+    },
+    {
+      "id": "planned",
+      "label": "Planned",
+      "count": 11
+    },
+    {
+      "id": "blocked",
+      "label": "Blocked",
+      "count": 3
+    },
+    {
+      "id": "deferred",
+      "label": "Deferred",
+      "count": 4
+    }
+  ],
+  "overall": {
+    "complete": 44,
+    "counted": 99,
+    "total": 103,
+    "percent": 44,
+    "counts": {
+      "complete": 44,
+      "awaiting_verification": 35,
+      "partial": 5,
+      "in_progress": 1,
+      "planned": 11,
+      "blocked": 3,
+      "deferred": 4
+    }
+  },
+  "categories": [
+    {
+      "id": "proxmox",
+      "title": "Proxmox cluster and host management",
+      "complete": 5,
+      "counted": 11,
+      "total": 11,
+      "percent": 45,
+      "counts": {
+        "complete": 5,
+        "awaiting_verification": 4,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 2,
+        "blocked": 0,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "guests",
+      "title": "VM and container management",
+      "complete": 4,
+      "counted": 9,
+      "total": 9,
+      "percent": 44,
+      "counts": {
+        "complete": 4,
+        "awaiting_verification": 5,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 0,
+        "blocked": 0,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "provisioning",
+      "title": "Provisioning and deployment",
+      "complete": 3,
+      "counted": 9,
+      "total": 9,
+      "percent": 33,
+      "counts": {
+        "complete": 3,
+        "awaiting_verification": 4,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 0,
+        "blocked": 2,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "bmc",
+      "title": "iDRAC, iLO and Redfish integration",
+      "complete": 6,
+      "counted": 8,
+      "total": 8,
+      "percent": 75,
+      "counts": {
+        "complete": 6,
+        "awaiting_verification": 0,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 1,
+        "blocked": 1,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "hardware",
+      "title": "Hardware inventory and health monitoring",
+      "complete": 6,
+      "counted": 7,
+      "total": 8,
+      "percent": 85,
+      "counts": {
+        "complete": 6,
+        "awaiting_verification": 1,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 0,
+        "blocked": 0,
+        "deferred": 1
+      }
+    },
+    {
+      "id": "storage-network",
+      "title": "Storage and networking",
+      "complete": 2,
+      "counted": 8,
+      "total": 8,
+      "percent": 25,
+      "counts": {
+        "complete": 2,
+        "awaiting_verification": 5,
+        "partial": 1,
+        "in_progress": 0,
+        "planned": 0,
+        "blocked": 0,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "automation",
+      "title": "Automation and orchestration",
+      "complete": 1,
+      "counted": 8,
+      "total": 8,
+      "percent": 12,
+      "counts": {
+        "complete": 1,
+        "awaiting_verification": 6,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 1,
+        "blocked": 0,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "security",
+      "title": "Security and access control",
+      "complete": 6,
+      "counted": 11,
+      "total": 11,
+      "percent": 54,
+      "counts": {
+        "complete": 6,
+        "awaiting_verification": 3,
+        "partial": 1,
+        "in_progress": 0,
+        "planned": 1,
+        "blocked": 0,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "integrations",
+      "title": "MSP and product integrations",
+      "complete": 1,
+      "counted": 6,
+      "total": 7,
+      "percent": 16,
+      "counts": {
+        "complete": 1,
+        "awaiting_verification": 2,
+        "partial": 1,
+        "in_progress": 0,
+        "planned": 2,
+        "blocked": 0,
+        "deferred": 1
+      }
+    },
+    {
+      "id": "ux",
+      "title": "User interface and experience",
+      "complete": 4,
+      "counted": 9,
+      "total": 9,
+      "percent": 44,
+      "counts": {
+        "complete": 4,
+        "awaiting_verification": 2,
+        "partial": 1,
+        "in_progress": 0,
+        "planned": 2,
+        "blocked": 0,
+        "deferred": 0
+      }
+    },
+    {
+      "id": "install",
+      "title": "Installation and upgrades",
+      "complete": 3,
+      "counted": 6,
+      "total": 8,
+      "percent": 50,
+      "counts": {
+        "complete": 3,
+        "awaiting_verification": 2,
+        "partial": 0,
+        "in_progress": 0,
+        "planned": 1,
+        "blocked": 0,
+        "deferred": 2
+      }
+    },
+    {
+      "id": "readiness",
+      "title": "Testing and production readiness",
+      "complete": 3,
+      "counted": 7,
+      "total": 7,
+      "percent": 42,
+      "counts": {
+        "complete": 3,
+        "awaiting_verification": 1,
+        "partial": 1,
+        "in_progress": 1,
+        "planned": 1,
+        "blocked": 0,
+        "deferred": 0
+      }
+    }
+  ]
+}

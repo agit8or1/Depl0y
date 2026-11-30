@@ -1,7 +1,9 @@
 # Feature reference
 
 The complete catalogue of what Depl0y does. The [README](../README.md) covers the
-short version; this page is the detail.
+short version; this page is the detail. Which of these are verified on real
+infrastructure, and which are built but not yet verified, is tracked in the
+[roadmap](../ROADMAP.md).
 
 ---
 
@@ -146,9 +148,12 @@ down with it.
 ## Deployment and import
 
 **Cloud images**
-Built-in catalogue of Ubuntu 20.04 / 22.04 / 24.04 LTS, Debian 11 / 12 and
-Rocky Linux 8 / 9 generic cloud images, with cloud-init injection — hostname,
-user, SSH key, static IP, DNS and package lists.
+Built-in catalogue of 15 generic cloud images — Ubuntu 20.04 / 22.04 / 24.04 LTS,
+Debian 11 / 12, Rocky Linux 8 / 9, AlmaLinux 8 / 9, CentOS Stream 9, Fedora Cloud
+41, openSUSE Leap 15.6, Arch Linux, Alpine 3.21 and Flatcar — with cloud-init
+injection: hostname, user, SSH key, static IP, DNS and package lists. Ubuntu
+24.04 is the image verified in production; see the [roadmap](../ROADMAP.md)
+for the status of the others.
 
 **VM import**
 Upload OVA, OVF, VMDK, VHD, VHDX, QCOW2 or RAW images, or connect to an ESXi

@@ -1,0 +1,118 @@
+name: Development status
+
+# Recalculates the development status from docs/roadmap.json (scripts/dev_status.py, standard
+# library only) on every push, and checks that every pushed commit reconciles the roadmap.
+#
+# The generated files (ROADMAP.md, docs/dev-status.json, docs/dev-status*.svg and README.md's
+# status block) are committed together with the work that changes a status. On a branch or a pull
+# request this workflow only checks them: out of date fails. On main it regenerates them and, if
+# they drifted, commits them with a plain push. That push goes through the "Protect main" ruleset
+# like any other (no force push, no bypass); if main moved or a rule refuses it, the job fails and
+# the next run publishes. Commits made with GITHUB_TOKEN do not start workflows, so this cannot
+# loop, and the generator is deterministic, so an unchanged roadmap never produces a commit.
+#
+# The only third-party code is actions/checkout, pinned to a full commit SHA.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    concurrency:
+      group: dev-status-check-${{ github.ref }}
+      cancel-in-progress: true
+    outputs:
+      stale: ${{ steps.check.outputs.stale }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # reconciliation reads every pushed commit
+          persist-credentials: false
+
+      - name: Test the generator and the roadmap calculations
+        env:
+          DEV_STATUS_SKIP_CURRENT: "1" # staleness is reported by the Recalculate step, which main repairs
+        run: python3 -m unittest discover -s scripts/tests -p 'test_dev_status.py' -v
+
+      - name: Roadmap reconciliation (each product-code commit updates docs/roadmap.json or names its item)
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then BEFORE="$PR_BASE"; AFTER="$PR_HEAD"; fi
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then BEFORE=0000000000000000000000000000000000000000; fi
+          python3 scripts/dev_status.py --reconcile "$BEFORE" "$AFTER"
+
+      - name: Recalculate
+        id: check
+        run: |
+          if python3 scripts/dev_status.py --check; then echo "stale=false" >> "$GITHUB_OUTPUT"; else
+            rc=$?
+            [ "$rc" -eq 1 ] || exit "$rc"   # 2 = invalid roadmap: always fail
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Summary
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, subprocess
+          subprocess.run(["python3", "scripts/dev_status.py"], check=True, capture_output=True)
+          s = json.load(open("docs/dev-status.json"))
+          o = s["overall"]
+          print(f"## Development status: {o['percent']}% ({o['complete']} of {o['counted']} items verified complete)\n")
+          print("| Status | Items |\n|---|---|")
+          for st in s["statuses"]:
+              print(f"| {st['label']} | {st['count']} |")
+          print("\n| Category | Complete | Counted | % |\n|---|---|---|---|")
+          for c in s["categories"]:
+              print(f"| {c['title']} | {c['complete']} | {c['counted']} | {c['percent']}% |")
+          EOF
+
+      - name: Generated files must be committed outside main
+        if: steps.check.outputs.stale == 'true' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The development status is out of date. Run python3 scripts/dev_status.py and commit the result with the change."
+          exit 1
+
+  publish:
+    needs: status
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.status.outputs.stale == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # commit the regenerated files; nothing else
+    concurrency:
+      group: dev-status-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Regenerate and commit only what changed
+        run: |
+          python3 scripts/dev_status.py
+          FILES="ROADMAP.md README.md docs/dev-status.json docs/dev-status.svg docs/dev-status-dark.svg"
+          if git diff --quiet -- $FILES; then
+            echo "Development status already current on main; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- $FILES
+          git commit -m "Development status: regenerate from docs/roadmap.json" \
+                     -m "Generated by .github/workflows/dev-status.yml (scripts/dev_status.py)."
+          # Plain push: a rejection (ruleset, newer commits on main) fails this job instead of being worked around.
+          git push origin HEAD:main

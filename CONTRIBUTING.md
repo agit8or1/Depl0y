@@ -84,12 +84,9 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
    npm run dev
    ```
 
-4. **Database setup**:
-   ```bash
-   # The installer script handles this in production
-   # For development, you can manually initialize the database
-   sqlite3 /var/lib/depl0y/db/depl0y.db < backend/schema.sql
-   ```
+4. **Database setup**: nothing to run. The backend creates its SQLite tables on
+   first start (`backend/app/core/database.py`); `backend/create_admin.py` creates
+   the first admin account.
 
 5. **Run backend**:
    ```bash
@@ -111,19 +108,45 @@ Before submitting a PR, ensure:
 1. **Backend tests pass**:
    ```bash
    cd backend
-   pytest
+   python -m pytest -q tests
    ```
 
-2. **Frontend builds successfully**:
+2. **Frontend tests pass and it builds**:
    ```bash
    cd frontend
+   npm test
    npm run build
    ```
 
-3. **Manual testing**:
+3. **The roadmap is reconciled** (see [Roadmap and development status](#roadmap-and-development-status)):
+   ```bash
+   python3 scripts/dev_status.py --check
+   ```
+
+4. **Manual testing**:
    - Test the specific feature you added/modified
    - Test related features that might be affected
    - Test in both fresh install and upgrade scenarios
+
+## Roadmap and development status
+
+[ROADMAP.md](ROADMAP.md) and the status block in the README are generated from
+[`docs/roadmap.json`](docs/roadmap.json), the single source of truth. Every commit
+that changes product code (`backend/app/`, `frontend/src/`, `install.sh`,
+`uninstall.sh`, `scripts/depl0y-update`, `nginx/`) must reconcile the roadmap in
+one of three ways:
+
+- update the affected item's `status` and `evidence` in `docs/roadmap.json`, then
+  run `python3 scripts/dev_status.py` and commit the regenerated files with it;
+- or add a `Roadmap: <item-id>` trailer when the work belongs to an existing item
+  whose status does not change;
+- or add `Roadmap: none` for work that is not on the roadmap (refactors, small fixes).
+
+An item is **complete** only when it has been seen working on a production
+install; built and tested code is *awaiting verification*. The generator refuses a
+complete item without production evidence and a `verified` date. The
+[dev-status workflow](.github/workflows/dev-status.yml) checks every pushed commit
+and fails on a branch whose generated files are stale.
 
 ## Code Style Guidelines
 
@@ -203,6 +226,9 @@ Use clear, descriptive commit messages:
 - **test**: Adding or updating tests
 - **chore**: Maintenance tasks
 
+Add a `Roadmap:` trailer when the commit changes product code without updating
+`docs/roadmap.json` (see above).
+
 ### Examples:
 
 ```
@@ -230,21 +256,25 @@ Depl0y/
 │   ├── app/
 │   │   ├── api/         # API endpoints
 │   │   ├── core/        # Core functionality
+│   │   ├── middleware/  # Request middleware
 │   │   ├── models/      # Database models
-│   │   ├── schemas/     # Pydantic schemas
-│   │   └── services/    # Business logic
-│   ├── requirements.txt
-│   └── main.py
+│   │   ├── services/    # Business logic
+│   │   └── main.py
+│   ├── tests/           # pytest suite
+│   └── requirements.txt
 ├── frontend/            # Vue.js frontend
 │   ├── src/
 │   │   ├── components/  # Vue components
 │   │   ├── views/       # Page views
-│   │   ├── stores/      # Pinia stores
+│   │   ├── store/       # Pinia stores
 │   │   └── router/      # Vue Router
+│   ├── tests/           # node --test suite
 │   ├── package.json
 │   └── vite.config.js
+├── docs/                # Guides, roadmap.json, generated status files
+├── scripts/             # Release, updater, screenshots, dev_status.py
 ├── install.sh           # Installation script
-├── deploy.sh           # Deployment script
+├── ROADMAP.md           # Generated from docs/roadmap.json
 └── README.md
 ```
 

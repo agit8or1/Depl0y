@@ -5,6 +5,44 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.116] - 2026-11-30 🗺️ Roadmap and development status
+
+No change to the running application; this release is documentation and repository tooling.
+
+### Added
+
+- **[ROADMAP.md](ROADMAP.md)** and **[docs/roadmap.json](docs/roadmap.json)**: 103 items across twelve
+  categories, each graded *Complete*, *Awaiting verification*, *Partial*, *In progress*, *Planned*,
+  *Blocked* or *Deferred* with the evidence behind it. An item is complete only when it has been seen
+  working on a production install; built and tested code counts as awaiting verification. Deferred
+  items are left out of the percentage, and the figure is rounded down.
+- **Development status** near the top of the README: overall completion, a progress bar per category
+  and status counts, as light and dark SVGs (`docs/dev-status.svg`, `docs/dev-status-dark.svg`) and
+  as machine-readable `docs/dev-status.json`.
+- `scripts/dev_status.py` (standard library only) validates the roadmap and generates all of the
+  above; `scripts/tests/test_dev_status.py` tests the calculations, the validation rules, the
+  generated files and the README block.
+- `.github/workflows/dev-status.yml` recalculates the status on every push and pull request and
+  checks that each commit changing product code either updates `docs/roadmap.json` or carries a
+  `Roadmap: <item-id>` / `Roadmap: none` trailer. Stale generated files fail on a branch; on `main`
+  they are regenerated and committed with a plain push through the branch ruleset. Read-only by
+  default, `contents: write` only for that commit, `actions/checkout` pinned to a commit SHA.
+
+### Changed
+
+- README: Roadmap link in the navigation; the documentation table now lists the roadmap, node
+  maintenance, the security policy and contributing; gallery count corrected to 32 views; the cloud
+  image list matches the 15-image catalogue.
+- `docs/FEATURES.md`: full cloud-image catalogue, and a pointer to the roadmap for what is verified.
+- `CONTRIBUTING.md`: removed the step that loaded a `backend/schema.sql` that does not exist (the
+  backend creates its tables itself), current test commands and project layout, and the roadmap rule
+  for commits. The pull request template asks for the same.
+
+### Removed
+
+- `scripts/quickstart.sh`, `scripts/quick-sqlite.sh` and `scripts/install-native.sh`: installers from
+  the MariaDB era that nothing referenced; `install.sh` replaced them.
+
 ## [2.2.115] - 2026-11-10 🛠️ Node maintenance preview and verified evacuation
 
 ### Added

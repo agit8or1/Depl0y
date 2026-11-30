@@ -754,12 +754,17 @@ def check_drift_and_alert(db: Session, threshold_seconds: Optional[int] = None) 
                 cooldown_minutes=60, action_url="/time-sync",
             )
             summary["alerts"] += 1
-        else:
-            # Auto-ack any open alert for this target
+        elif t.error is None and t.drift_seconds is not None:
+            # Auto-ack open alerts only on a successful reading within the
+            # threshold.  A failed read (error / no drift value) is unknown and
+            # leaves them open; an NTP-disabled alert also needs NTP confirmed on.
             try:
-                open_evts = db.query(AlertEvent).filter(
-                    and_(AlertEvent.rule_key == rule_key, AlertEvent.acknowledged == False)  # noqa: E712
-                ).all()
+                open_evts = [
+                    e for e in db.query(AlertEvent).filter(
+                        and_(AlertEvent.rule_key == rule_key, AlertEvent.acknowledged == False)  # noqa: E712
+                    ).all()
+                    if t.ntp_enabled is True or "NTP" not in (e.title or "") + (e.message or "")
+                ]
                 if open_evts:
                     now = datetime.utcnow()
                     for e in open_evts:

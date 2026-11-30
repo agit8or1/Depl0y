@@ -208,7 +208,13 @@ Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
   of them alone is enough. When the condition clears, or the alert is
   dismissed or acknowledged, an `alert.resolved` goes to the same channels;
   PagerDuty gets `resolve` with the same dedup key as the `trigger`, so the
-  incident closes. Built-in alerts page PagerDuty when they are critical or
+  incident closes. Only a successful reading below the threshold clears an
+  alert: if the data cannot be read (endpoint unreachable, API error or
+  timeout, node offline or not polled for 10 minutes, missing value) the state
+  is unknown — nothing fires, nothing resolves and open alerts stay open. The
+  same applies to the automatic resolves of built-in alerts (VM running again,
+  PBS sync job reporting OK, clock drift read back within the threshold with
+  NTP confirmed on). Built-in alerts page PagerDuty when they are critical or
   their category is ticked under Integrations → PagerDuty (node offline,
   storage critically full, backup failure, high memory, login failures);
   the severity mapping there applies. PagerDuty uses the integration key (or

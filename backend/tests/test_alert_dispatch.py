@@ -217,3 +217,236 @@ def test_builtin_alert_resolve_goes_to_all_channels(db, rec):
     pd = rec.to(PD_URL)
     assert len(pd) == 1 and pd[0]["body"]["event_action"] == "resolve"
     assert pd[0]["body"]["dedup_key"] == "node_offline:1"
+
+
+# ── Unknown readings never resolve (or fire) ─────────────────────────────────
+
+from datetime import datetime, timedelta  # noqa: E402
+
+from app.models.database import PBSServer, ProxmoxHost  # noqa: E402
+
+
+def _open_events(rule_key):
+    s = SessionLocal()
+    try:
+        return s.query(AlertEvent).filter(AlertEvent.rule_key == rule_key,
+                                          AlertEvent.acknowledged == False).count()  # noqa: E712
+    finally:
+        s.close()
+
+
+def _resolves(rec, url=WEBHOOK_URL):
+    return [c for c in rec.to(url) if c["body"].get("event") == "alert.resolved"
+            or c["body"].get("event_action") == "resolve"]
+
+
+def _node(db):
+    return db.query(ProxmoxNode).first()
+
+
+@pytest.mark.parametrize("break_reading", [
+    lambda n: setattr(n, "status", "offline"),
+    lambda n: setattr(n, "last_updated", datetime.utcnow() - timedelta(minutes=30)),
+    lambda n: setattr(n, "cpu_usage", None),
+], ids=["node-offline", "stale-poll", "missing-value"])
+def test_node_rule_unreadable_is_unknown_then_clear_resolves_once(db, rec, break_reading):
+    rule = _rule(db, notify_pagerduty=True)
+    eng = ae_mod.AlertEngine()
+    eng._evaluate_user_rule(db, rule)
+    key = f"user_rule:{rule.id}"
+    assert _open_events(key) == 1 and len(rec.to(PD_URL)) == 1
+
+    break_reading(_node(db))
+    db.commit()
+    eng._alert_states.clear()                        # cooldown over: a re-fire would be possible
+    eng._evaluate_user_rule(db, rule)
+    eng._evaluate_user_rule(db, rule)
+    assert _open_events(key) == 1, "unknown reading must not resolve"
+    assert len(rec.calls) == 1, "unknown reading sends nothing (no resolve, no fire)"
+
+    n = _node(db)
+    n.status, n.last_updated, n.cpu_usage = "online", datetime.utcnow(), 10
+    db.commit()
+    eng._evaluate_user_rule(db, rule)
+    assert _open_events(key) == 0
+    assert len(_resolves(rec, PD_URL)) == 1
+    eng._evaluate_user_rule(db, rule)                 # second clear reading
+    assert len(_resolves(rec, PD_URL)) == 1, "no duplicate resolve"
+
+
+def test_memory_rule_unknown_without_reading(db, rec):
+    n = _node(db)
+    n.memory_total, n.memory_used = 100, 99
+    db.commit()
+    rule = _rule(db, rule_type="node_memory", notify_webhook=True)
+    eng = ae_mod.AlertEngine()
+    eng._evaluate_user_rule(db, rule)
+    assert _open_events(f"user_rule:{rule.id}") == 1
+    n = _node(db)
+    n.memory_total = None
+    db.commit()
+    eng._evaluate_user_rule(db, rule)
+    assert _open_events(f"user_rule:{rule.id}") == 1 and _resolves(rec) == []
+
+
+class _FakePVE:
+    """Minimal proxmoxer stand-in for nodes.get(), storage, qemu and tasks."""
+
+    def __init__(self, state):
+        outer = self
+        self.state = state
+
+        class _Nodes:
+            def get(self_inner):
+                if outer.state.get("error"):
+                    raise ConnectionError("endpoint unreachable")
+                return [{"node": "pve1", "status": "online"}]
+
+            def __call__(self_inner, name):
+                return types.SimpleNamespace(
+                    storage=types.SimpleNamespace(get=lambda **kw: outer._stores()),
+                    qemu=types.SimpleNamespace(get=lambda: outer._vms()),
+                    tasks=types.SimpleNamespace(get=lambda **kw: []),
+                )
+        self.nodes = _Nodes()
+
+    def _stores(self):
+        if self.state.get("error"):
+            raise TimeoutError("timed out")
+        return [{"storage": "local-lvm", "total": 100, "used": self.state["used"], "active": 1}]
+
+    def _vms(self):
+        if self.state.get("error"):
+            raise TimeoutError("timed out")
+        return [{"vmid": 100, "name": "web", "status": self.state["vm"]}]
+
+
+@pytest.fixture
+def fake_pve(monkeypatch):
+    import app.services.proxmox as px
+    state = {"used": 95, "vm": "stopped", "error": False}
+
+    class _Svc:
+        def __init__(self, host):
+            self.proxmox = _FakePVE(state)
+
+        def get_nodes(self):
+            try:
+                return self.proxmox.nodes.get()
+            except Exception:
+                return []
+    monkeypatch.setattr(px, "ProxmoxService", _Svc)
+    return state
+
+
+def _host(db):
+    db.add(ProxmoxHost(id=1, name="lab", hostname="pve.invalid", username="root@pam"))
+    db.commit()
+
+
+def test_storage_rule_endpoint_error_keeps_event_open(db, rec, fake_pve):
+    _host(db)
+    rule = _rule(db, rule_type="storage_usage", threshold=90.0, notify_slack=True)
+    eng = ae_mod.AlertEngine()
+    eng._evaluate_user_rule(db, rule)
+    key = f"user_rule:{rule.id}"
+    assert _open_events(key) == 1 and len(rec.to(SLACK_URL)) == 1
+
+    fake_pve["error"] = True
+    eng._alert_states.clear()
+    eng._evaluate_user_rule(db, rule)
+    assert _open_events(key) == 1 and len(rec.to(SLACK_URL)) == 1
+
+    fake_pve.update(error=False, used=10)
+    eng._evaluate_user_rule(db, rule)
+    eng._evaluate_user_rule(db, rule)
+    assert _open_events(key) == 0
+    slack = rec.to(SLACK_URL)
+    assert len(slack) == 2 and "RESOLVED" in slack[1]["body"]["text"]
+
+
+def test_builtin_vm_stop_resolves_only_on_running_reading(db, rec, fake_pve):
+    _host(db)
+    eng = ae_mod.AlertEngine()
+    eng._check_vm_stopped_unexpectedly(db)
+    key = "vm_unexpected_stop:1:pve1:100"
+    assert _open_events(key) == 1
+
+    fake_pve["error"] = True
+    eng._check_vm_stopped_unexpectedly(db)
+    assert _open_events(key) == 1 and _resolves(rec) == []
+
+    fake_pve.update(error=False, vm="running")
+    eng._check_vm_stopped_unexpectedly(db)
+    eng._check_vm_stopped_unexpectedly(db)
+    assert _open_events(key) == 0 and len(_resolves(rec)) == 1
+
+
+def test_builtin_pbs_sync_resolves_only_on_explicit_ok(db, rec, monkeypatch):
+    import app.services.pbs as pbs_mod
+    db.add(PBSServer(id=1, name="pbs", hostname="pbs.invalid", username="root@pam", password="x"))
+    db.commit()
+    state = {"jobs": [{"id": "job1", "last-run-state": "error: connection refused"}], "raise": False}
+
+    class _PBS:
+        def __init__(self, server):
+            pass
+
+        def get_sync_jobs(self):
+            if state["raise"]:
+                raise ConnectionError("unreachable")
+            return state["jobs"]
+    monkeypatch.setattr(pbs_mod, "PBSService", _PBS)
+    eng = ae_mod.AlertEngine()
+    eng._check_pbs_sync_failed(db)
+    key = "pbs_sync_fail:1:job1"
+    assert _open_events(key) == 1
+
+    state["raise"] = True                                   # endpoint error
+    eng._check_pbs_sync_failed(db)
+    state.update({"raise": False, "jobs": [{"id": "job1"}]})  # no last-run-state reported
+    eng._check_pbs_sync_failed(db)
+    assert _open_events(key) == 1 and _resolves(rec) == []
+
+    state["jobs"] = [{"id": "job1", "last-run-state": "OK"}]
+    eng._check_pbs_sync_failed(db)
+    eng._check_pbs_sync_failed(db)
+    assert _open_events(key) == 0 and len(_resolves(rec)) == 1
+
+
+def test_builtin_time_sync_resolves_only_on_successful_reading(db, rec, monkeypatch):
+    from app.services import time_sync as ts
+    target = ts.TimeTarget(kind="pve_node", id=1, label="pve1", address="10.0.0.1", drift_seconds=120.0,
+                           ntp_enabled=True)
+    monkeypatch.setattr(ts, "collect_all", lambda db_: [target])
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    key = "time_sync:pve_node:1"
+    assert _open_events(key) == 1
+
+    target.drift_seconds, target.error = None, "ssh timeout"
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    assert _open_events(key) == 1 and _resolves(rec) == []
+
+    target.drift_seconds, target.error = 1.0, None
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    assert _open_events(key) == 0 and len(_resolves(rec)) == 1
+
+
+def test_time_sync_ntp_alert_needs_ntp_confirmed_on(db, rec, monkeypatch):
+    from app.services import time_sync as ts
+    target = ts.TimeTarget(kind="bmc", id=2, label="idrac", address="10.0.0.2", drift_seconds=0.5,
+                           ntp_enabled=False)
+    monkeypatch.setattr(ts, "collect_all", lambda db_: [target])
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    key = "time_sync:bmc:2"
+    assert _open_events(key) == 1
+
+    target.ntp_enabled = None                       # NTP state could not be read
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    assert _open_events(key) == 1 and _resolves(rec) == []
+
+    target.ntp_enabled = True
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    ts.check_drift_and_alert(db, threshold_seconds=30)
+    assert _open_events(key) == 0 and len(_resolves(rec)) == 1

@@ -164,7 +164,8 @@ class AlertEngine:
         rule_key: pbs_sync_fail:{server_id}:{job_id}  — one per job per server.
         """
         try:
-            from app.models.database import PBSServer, AlertEvent
+            from app.models.database import PBSServer
+            from app.models.alert_models import AlertEvent
             from app.services.pbs import PBSService
             from sqlalchemy import and_
 
@@ -211,8 +212,9 @@ class AlertEngine:
                             action_url=f"/pbs-management?highlight=sync:{server.id}:{job_id}",
                             cooldown_minutes=30,
                         )
-                    elif state in ("ok", ""):
-                        # Auto-acknowledge any open events for this job now that it's back to OK.
+                    elif state == "ok":
+                        # Auto-acknowledge open events only on an explicit OK
+                        # last run; an empty/missing state is unknown, not OK.
                         open_evts = db.query(AlertEvent).filter(
                             and_(AlertEvent.rule_key == rule_key, AlertEvent.acknowledged == False)
                         ).all()
@@ -608,10 +610,14 @@ class AlertEngine:
             logger.debug(f"User rule {rule.id} eval error: {exc}")
             return
 
+        if triggered is None:
+            # Unknown (data source unreadable): neither fire nor resolve.
+            return
+
         if not triggered:
-            # Condition cleared: resolve any open events for this rule so the
-            # channels that were told it fired (e.g. a PagerDuty incident) are
-            # told it is over.
+            # A successful reading below threshold: resolve any open events so
+            # the channels that were told it fired (e.g. a PagerDuty incident)
+            # are told it is over.  No open events -> nothing is sent.
             self._auto_resolve(db, rule_key)
             return
 
@@ -729,6 +735,14 @@ class AlertEngine:
         except Exception as exc:
             logger.debug("dispatch_resolved_for_events failed: %s", exc)
 
+    # Each _eval_* returns (state, title, message) where state is
+    #   True  — a successful reading is at/over the threshold (fire)
+    #   False — every targeted reading succeeded and is below it (may resolve)
+    #   None  — unknown: an endpoint/API error, timeout, offline or stale node,
+    #           missing value, or nothing to measure.  Unknown never fires and
+    #           never resolves — open events stay open.
+    _NODE_STALE_MINUTES = 10
+
     def _eval_storage_usage_rule(self, db, rule):
         from app.models.database import ProxmoxHost
         from app.services.proxmox import ProxmoxService
@@ -737,80 +751,116 @@ class AlertEngine:
         hosts = db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True)
         if rule.host_id:
             hosts = hosts.filter(ProxmoxHost.id == rule.host_id)
+        unknown = False
+        measured = 0
         for host in hosts.all():
             try:
                 svc = ProxmoxService(host)
-                nodes = svc.get_nodes()
+                nodes = svc.proxmox.nodes.get()   # raises on error (get_nodes() hides it)
+                if not nodes:
+                    unknown = True
+                    continue
                 for node_info in nodes:
                     node_name = node_info.get("node")
                     if rule.node and node_name != rule.node:
                         continue
-                    stores = svc.proxmox.nodes(node_name).storage.get(content="images")
+                    if node_info.get("status") and node_info.get("status") != "online":
+                        unknown = True
+                        continue
+                    try:
+                        stores = svc.proxmox.nodes(node_name).storage.get(content="images")
+                    except Exception:
+                        unknown = True
+                        continue
                     for store in stores:
-                        total = store.get("total", 0)
-                        used = store.get("used", 0)
-                        if not total:
+                        if store.get("active") == 0 or store.get("enabled") == 0:
+                            continue  # disabled/inactive pool: not measured, not an error
+                        total = store.get("total")
+                        used = store.get("used")
+                        if not total or used is None:
+                            unknown = True
                             continue
                         pct = (used / total) * 100
+                        measured += 1
                         if pct >= threshold:
                             return True, \
                                 f"[{rule.name}] Storage at {pct:.1f}%", \
                                 f"Storage pool '{store.get('storage')}' on {node_name} ({host.name}) " \
                                 f"is {pct:.1f}% full (threshold {threshold}%)."
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug(f"storage rule {rule.id}: host {host.id} unreadable: {exc}")
+                unknown = True
+        if unknown or measured == 0:
+            return None, "", ""
         return False, "", ""
+
+    def _rule_nodes(self, db, rule):
+        """Nodes targeted by a node rule (host/node filters applied)."""
+        from app.models.database import ProxmoxNode
+        query = db.query(ProxmoxNode)
+        if rule.host_id:
+            query = query.filter(ProxmoxNode.host_id == rule.host_id)
+        if rule.node:
+            query = query.filter(ProxmoxNode.node_name == rule.node)
+        return query.all()
+
+    def _node_fresh(self, node) -> bool:
+        """Online and polled within the last 10 minutes."""
+        if node.status != "online" or not node.last_updated:
+            return False
+        return datetime.utcnow() - node.last_updated <= timedelta(minutes=self._NODE_STALE_MINUTES)
 
     def _eval_node_cpu_rule(self, db, rule):
-        from app.models.database import ProxmoxNode
         threshold = rule.threshold or 90.0
-        query = db.query(ProxmoxNode).filter(
-            ProxmoxNode.cpu_usage >= threshold,
-            ProxmoxNode.status == "online",
-        )
-        if rule.node:
-            query = query.filter(ProxmoxNode.node_name == rule.node)
-        node = query.first()
-        if node:
-            return True, \
-                f"[{rule.name}] High CPU: {node.node_name}", \
-                f"Node '{node.node_name}' CPU at {node.cpu_usage}% (threshold {threshold}%)."
-        return False, "", ""
+        nodes = self._rule_nodes(db, rule)
+        unknown = not nodes
+        for node in nodes:
+            if not self._node_fresh(node) or node.cpu_usage is None:
+                unknown = True
+                continue
+            if node.cpu_usage >= threshold:
+                return True, \
+                    f"[{rule.name}] High CPU: {node.node_name}", \
+                    f"Node '{node.node_name}' CPU at {node.cpu_usage}% (threshold {threshold}%)."
+        return (None if unknown else False), "", ""
 
     def _eval_node_memory_rule(self, db, rule):
-        from app.models.database import ProxmoxNode
         threshold = rule.threshold or 95.0
-        query = db.query(ProxmoxNode).filter(
-            ProxmoxNode.memory_total > 0,
-            ProxmoxNode.memory_used > 0,
-            ProxmoxNode.status == "online",
-        )
-        if rule.node:
-            query = query.filter(ProxmoxNode.node_name == rule.node)
-        for node in query.all():
+        nodes = self._rule_nodes(db, rule)
+        unknown = not nodes
+        for node in nodes:
+            if not self._node_fresh(node) or not node.memory_total or node.memory_used is None:
+                unknown = True
+                continue
             pct = (node.memory_used / node.memory_total) * 100
             if pct >= threshold:
                 return True, \
                     f"[{rule.name}] High memory: {node.node_name}", \
                     f"Node '{node.node_name}' memory at {pct:.1f}% (threshold {threshold}%)."
-        return False, "", ""
+        return (None if unknown else False), "", ""
 
     def _eval_vm_stopped_rule(self, db, rule):
-        # Delegates to built-in logic pattern
-        return False, "", ""
+        # Not implemented as a user rule (the built-in check covers it): it
+        # never fires, so it must never resolve either.
+        return None, "", ""
 
     def _eval_backup_failed_rule(self, db, rule):
-        return False, "", ""
+        return None, "", ""
 
     def _eval_login_failures_rule(self, db, rule):
         from sqlalchemy import text
         threshold = int(rule.threshold or 5)
         cutoff = datetime.utcnow() - timedelta(minutes=10)
-        rows = db.execute(text(
-            "SELECT ip_address, COUNT(*) as cnt FROM login_attempts "
-            "WHERE success = 0 AND timestamp >= :cutoff "
-            "GROUP BY ip_address HAVING cnt > :threshold"
-        ), {"cutoff": cutoff, "threshold": threshold}).fetchall()
+        try:
+            rows = db.execute(text(
+                "SELECT ip_address, COUNT(*) as cnt FROM login_attempts "
+                "WHERE success = 0 AND timestamp >= :cutoff "
+                "GROUP BY ip_address HAVING cnt > :threshold"
+            ), {"cutoff": cutoff, "threshold": threshold}).fetchall()
+        except Exception as exc:
+            logger.debug(f"login rule {rule.id}: query failed: {exc}")
+            db.rollback()
+            return None, "", ""
         if rows:
             ip, cnt = rows[0][0], rows[0][1]
             return True, \

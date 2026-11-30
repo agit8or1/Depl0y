@@ -471,6 +471,11 @@ export default {
     listEnrollments: () => api.get('/vm-agent/enrollments'),
     revokeEnrollment: (id) => api.delete(`/vm-agent/enrollments/${id}`),
     updateSettings: (data) => api.put('/vm-agent/settings/linux-agent', data),
+    // Remediation: allow-listed actions only (see backend validate_action)
+    setRemediation: (id, enabled) => api.put(`/vm-agent/${id}/remediation`, { enabled }),
+    listActions: (id, limit = 50) => api.get(`/vm-agent/${id}/actions`, { params: { limit } }),
+    queueAction: (id, action) => api.post(`/vm-agent/${id}/actions`, { action }),
+    cancelAction: (id, actionId) => api.post(`/vm-agent/${id}/actions/${actionId}/cancel`),
     runAITune: (vmId) => api.post(`/llm/ai-tune/${vmId}`),
     applyTuneAction: (vmId, actionId) => api.post(`/llm/ai-tune/${vmId}/apply`, { action_id: actionId }),
     getApplyJobStatus: (vmId, jobId) => api.get(`/llm/ai-tune/${vmId}/apply/${jobId}`)

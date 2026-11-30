@@ -87,6 +87,17 @@ def init_db():
                 conn.commit()
         except Exception:
             pass  # Column already exists
+    # VM-agent remediation (vm_agent_actions itself comes from create_all above)
+    for col_name, col_def in [
+        ("remediation_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("last_poll_at", "DATETIME"),
+    ]:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text(f"ALTER TABLE vm_agents ADD COLUMN {col_name} {col_def}"))
+                conn.commit()
+        except Exception:
+            pass  # Column already exists
 
     with engine.connect() as conn:
         # Create api_keys table if it doesn't exist yet (for older deployments)

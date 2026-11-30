@@ -371,10 +371,37 @@ class VmAgent(Base):
     enabled = Column(Boolean, default=True, nullable=False)
     last_seen = Column(DateTime, nullable=True)
     registered_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    # Remediation (allow-listed actions pulled by the agent). Off until an
+    # admin enables it for this agent.
+    remediation_enabled = Column(Boolean, default=False, nullable=False)
+    last_poll_at = Column(DateTime, nullable=True)
 
     # Relationships
     vm = relationship("VirtualMachine")
     scan_results = relationship("VmScanResult", back_populates="agent", cascade="all, delete-orphan")
+    actions = relationship("VmAgentAction", back_populates="agent", cascade="all, delete-orphan")
+
+
+class VmAgentAction(Base):
+    """One remediation action an admin queued for an agent. The action is a
+    fixed allow-list value (see app.api.vm_agent.validate_action); the agent
+    pulls it once, runs it and reports the outcome."""
+    __tablename__ = "vm_agent_actions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    agent_id = Column(Integer, ForeignKey("vm_agents.id", ondelete="CASCADE"), nullable=False, index=True)
+    action = Column(String(160), nullable=False)
+    # queued | dispatched | succeeded | failed | rejected | cancelled
+    status = Column(String(16), nullable=False, default="queued")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    dispatched_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    exit_code = Column(Integer, nullable=True)
+    output = Column(Text, nullable=True)
+
+    agent = relationship("VmAgent", back_populates="actions")
 
 
 class VmAgentEnrollment(Base):

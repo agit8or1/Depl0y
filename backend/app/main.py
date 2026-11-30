@@ -93,10 +93,11 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 # Cap request bodies on the VM-agent endpoints, which take data without a user login.
 from app.middleware.body_limit import BodySizeLimitMiddleware
-from app.api.vm_agent import REGISTER_BODY_LIMIT, REPORT_BODY_LIMIT
+from app.api.vm_agent import ACTION_RESULT_BODY_LIMIT, REGISTER_BODY_LIMIT, REPORT_BODY_LIMIT
 app.add_middleware(BodySizeLimitMiddleware, limits={
     f"{settings.API_V1_PREFIX}/vm-agent/register": REGISTER_BODY_LIMIT,
     f"{settings.API_V1_PREFIX}/vm-agent/report": REPORT_BODY_LIMIT,
+    f"{settings.API_V1_PREFIX}/vm-agent/actions/result": ACTION_RESULT_BODY_LIMIT,
 })
 
 # Add rate limiting middleware (default rpm driven by config)

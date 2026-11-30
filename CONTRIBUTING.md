@@ -114,9 +114,11 @@ Before submitting a PR, ensure:
 2. **Frontend tests pass and it builds**:
    ```bash
    cd frontend
-   npm test
+   npm test          # node --test files, then the vitest suite in tests/unit
    npm run build
    ```
+   `npm run test:unit` runs only the vitest suite (API client, stores, router
+   guards, utilities and component tests with a mocked API).
 
 3. **The roadmap is reconciled** (see [Roadmap and development status](#roadmap-and-development-status)):
    ```bash
@@ -271,7 +273,7 @@ Depl0y/
 │   │   ├── views/       # Page views
 │   │   ├── store/       # Pinia stores
 │   │   └── router/      # Vue Router
-│   ├── tests/           # node --test suite
+│   ├── tests/           # node --test files; tests/unit: vitest suite
 │   ├── package.json
 │   └── vite.config.js
 ├── docs/                # Guides, roadmap.json, generated status files

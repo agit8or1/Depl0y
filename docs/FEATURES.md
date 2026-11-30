@@ -292,6 +292,19 @@ Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
 - **VM update management** — check and install OS updates on managed Linux VMs
   over SSH, with live streaming output and a configurable automatic check
   interval.
+- **Linux VM agent** — a push agent enrolled per VM with a single-use token.
+  Every 12 hours it reports pending OS updates (apt, dnf, yum or zypper, with
+  security-only counts where the package manager provides them, and whether a
+  reboot is required), basic security checks (sshd settings, host firewall,
+  failed systemd units, listening ports) and outdated pip packages.
+- **Agent remediation** — off by default per agent. Once an admin enables it, an
+  admin can queue one of a fixed set of actions: apply security updates, apply
+  all updates, reboot if required, or restart a named systemd service. There is
+  no way to run other commands. Each action is audit-logged, runs once and
+  expires after 24 hours if not picked up. The agent fetches it over HTTPS on a
+  5-minute check (nothing listens on the VM) and reports the exit status and the
+  end of the output, shown in the UI and the audit log. The agent pages and
+  routes are admin-only.
 - **Alerts** — rule-based alerting with an event history. Each alert rule
   picks its channels — in-app, generic webhooks, Slack, PagerDuty — and any one
   of them alone is enough. When the condition clears, or the alert is

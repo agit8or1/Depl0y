@@ -92,6 +92,7 @@
               <th>Status</th>
               <th>Last Seen</th>
               <th>Scans</th>
+              <th>Remediation</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -114,6 +115,11 @@
                 </td>
                 <td class="text-sm text-muted">{{ formatDate(agent.last_seen) }}</td>
                 <td class="text-sm">{{ agent.scan_count }}</td>
+                <td>
+                  <span :class="['badge', agent.remediation_enabled ? 'badge-warning' : 'badge-secondary']">
+                    {{ agent.remediation_enabled ? 'Enabled' : 'Off' }}
+                  </span>
+                </td>
                 <td @click.stop>
                   <div class="action-btns">
                     <button
@@ -136,8 +142,78 @@
 
               <!-- Expanded scan results -->
               <tr v-if="expandedAgent === agent.id" class="scan-row">
-                <td colspan="7">
+                <td colspan="8">
                   <div class="scan-panel">
+                    <!-- Remediation: fixed allow-list of actions, queued by an admin, pulled by the agent -->
+                    <div class="remediation">
+                      <div class="remediation-header">
+                        <h4>Remediation</h4>
+                        <span :class="['badge', agent.remediation_enabled ? 'badge-warning' : 'badge-secondary']">
+                          {{ agent.remediation_enabled ? 'Enabled' : 'Disabled' }}
+                        </span>
+                        <button class="btn btn-sm btn-outline remediation-toggle" @click="askToggleRemediation(agent)">
+                          {{ agent.remediation_enabled ? 'Disable remediation' : 'Enable remediation' }}
+                        </button>
+                      </div>
+                      <p v-if="!supportsRemediation(agent)" class="text-sm text-muted remediation-note">
+                        This agent ({{ agent.agent_version || 'unknown version' }}) has no remediation check yet.
+                        Reinstall it with the Install button to add it.
+                      </p>
+                      <p v-else class="text-sm text-muted">
+                        The agent checks for queued actions about every 5 minutes<template v-if="agent.last_poll_at">
+                        (last check {{ formatUtc(agent.last_poll_at) }})</template>. An action that is not picked up
+                        within 24 hours expires.
+                      </p>
+                      <div v-if="agent.remediation_enabled" class="remediation-form">
+                        <select v-model="actionKind" class="form-control action-kind">
+                          <option v-for="opt in actionOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                        </select>
+                        <input
+                          v-if="actionKind === 'restart_service'"
+                          v-model.trim="serviceName"
+                          class="form-control service-name"
+                          placeholder="Service name, e.g. nginx"
+                          maxlength="100"
+                        />
+                        <button class="btn btn-sm btn-primary queue-action" :disabled="!!actionError" @click="askQueue(agent)">
+                          Queue action
+                        </button>
+                      </div>
+                      <p v-if="agent.remediation_enabled && actionError && serviceName" class="text-sm action-error">
+                        {{ actionError }}
+                      </p>
+                      <table v-if="actions[agent.id] && actions[agent.id].length" class="actions-table">
+                        <thead>
+                          <tr><th>Action</th><th>Status</th><th>Queued</th><th>Result</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="a in actions[agent.id]" :key="a.id" class="action-row">
+                            <td>{{ actionLabel(a.action) }}</td>
+                            <td><span :class="['badge', actionBadge(a.status)]">{{ a.status }}</span></td>
+                            <td class="text-sm text-muted">
+                              {{ formatUtc(a.created_at) }}<template v-if="a.created_by_username"> by {{ a.created_by_username }}</template>
+                            </td>
+                            <td class="text-sm">
+                              <template v-if="a.completed_at && a.status !== 'cancelled'">
+                                exit {{ a.exit_code ?? '—' }}, {{ formatUtc(a.completed_at) }}
+                                <details v-if="a.output" class="scan-details">
+                                  <summary>Output</summary>
+                                  <pre class="scan-json action-output">{{ a.output }}</pre>
+                                </details>
+                              </template>
+                              <template v-else-if="a.status === 'dispatched'">running since {{ formatUtc(a.dispatched_at) }}</template>
+                              <template v-else>—</template>
+                            </td>
+                            <td>
+                              <button v-if="a.status === 'queued'" class="btn btn-sm btn-outline cancel-action" @click="cancelAction(agent, a)">
+                                Cancel
+                              </button>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
                     <div v-if="scansLoading[agent.id]" class="scan-loading">
                       <div class="loading-spinner"></div>
                       <span>Loading scans...</span>
@@ -194,13 +270,34 @@
             <p class="text-sm">The install script will:</p>
             <ul class="text-sm" style="margin: 0.5rem 0 0 1.5rem;">
               <li>Create <code>/opt/depl0y-agent/agent.py</code></li>
-              <li>Install a systemd timer to run every 12 hours</li>
+              <li>Install a systemd timer to scan every 12 hours</li>
+              <li>Install a timer that checks for queued remediation actions every 5 minutes (nothing runs until you enable remediation for the agent)</li>
               <li>Run an initial scan immediately</li>
             </ul>
           </div>
         </div>
         <div class="modal-footer">
           <button @click="installModal.show = false" class="btn btn-primary">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirm Modal (remediation) -->
+    <div v-if="confirmModal.show" class="modal confirm-modal" @click="confirmModal.show = false">
+      <div class="modal-content" @click.stop>
+        <div class="modal-header">
+          <h3>{{ confirmModal.title }}</h3>
+          <button @click="confirmModal.show = false" class="btn-close">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="confirm-message">{{ confirmModal.message }}</p>
+          <p v-if="confirmModal.detail" class="text-sm text-muted">{{ confirmModal.detail }}</p>
+        </div>
+        <div class="modal-footer">
+          <button @click="confirmModal.show = false" class="btn btn-outline confirm-cancel">Cancel</button>
+          <button @click="runConfirm" class="btn btn-primary confirm-ok" :disabled="confirmModal.loading">
+            {{ confirmModal.loading ? 'Working…' : confirmModal.confirmLabel }}
+          </button>
         </div>
       </div>
     </div>
@@ -234,6 +331,26 @@ import { ref, computed, onMounted } from 'vue'
 import api from '@/services/api'
 import { useToast } from 'vue-toastification'
 
+const ACTION_OPTIONS = [
+  { value: 'apply_security_updates', label: 'Apply security updates' },
+  { value: 'apply_all_updates', label: 'Apply all updates' },
+  { value: 'reboot_if_required', label: 'Reboot if required' },
+  { value: 'restart_service', label: 'Restart a service' }
+]
+const UNIT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,99}$/
+const NON_SERVICE_SUFFIXES = ['.socket', '.target', '.timer', '.mount', '.automount', '.path',
+  '.slice', '.scope', '.device', '.swap']
+
+function versionAtLeast (version, min) {
+  const parse = (v) => String(v || '').split('.').map(n => parseInt(n, 10) || 0)
+  const a = parse(version)
+  const b = parse(min)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0)
+  }
+  return true
+}
+
 export default {
   name: 'LinuxVMManagement',
   setup() {
@@ -246,6 +363,10 @@ export default {
     const commandCopied = ref(false)
 
     const installModal = ref({ show: false, command: '', hostname: '', agentId: null })
+    const confirmModal = ref({ show: false, title: '', message: '', detail: '', confirmLabel: 'Confirm', loading: false, onConfirm: null })
+    const actions = ref({})
+    const actionKind = ref('apply_security_updates')
+    const serviceName = ref('')
     const deleteModal = ref({ show: false, agentId: null, hostname: '', loading: false })
 
     const vms = ref([])
@@ -310,12 +431,21 @@ export default {
       }
     }
 
+    const fetchActions = async (agentId) => {
+      try {
+        actions.value[agentId] = (await api.vmAgent.listActions(agentId)).data
+      } catch {
+        actions.value[agentId] = []
+      }
+    }
+
     const toggleExpand = async (agentId) => {
       if (expandedAgent.value === agentId) {
         expandedAgent.value = null
         return
       }
       expandedAgent.value = agentId
+      fetchActions(agentId)
       if (!scans.value[agentId]) {
         scansLoading.value[agentId] = true
         try {
@@ -376,6 +506,104 @@ export default {
       }
     }
 
+    // ── Remediation ────────────────────────────────────────────────────────
+    const actionOptions = ACTION_OPTIONS
+
+    // Same rule as the backend (validate_action) and the agent.
+    const actionError = computed(() => {
+      if (actionKind.value !== 'restart_service') return ''
+      const name = serviceName.value
+      if (!name) return 'Enter a service name'
+      if (!UNIT_NAME.test(name) || name.includes('..') || NON_SERVICE_SUFFIXES.some(s => name.endsWith(s))) {
+        return 'Use a systemd service name such as nginx or nginx.service (letters, digits, - _ . @)'
+      }
+      return ''
+    })
+
+    const actionString = () =>
+      actionKind.value === 'restart_service' ? `restart_service:${serviceName.value}` : actionKind.value
+
+    const openConfirm = (opts) => {
+      confirmModal.value = { show: true, detail: '', confirmLabel: 'Confirm', loading: false, ...opts }
+    }
+
+    const runConfirm = async () => {
+      confirmModal.value.loading = true
+      try {
+        await confirmModal.value.onConfirm()
+        confirmModal.value.show = false
+      } catch (e) {
+        toast.error(e.response?.data?.detail || 'Request failed')
+      } finally {
+        confirmModal.value.loading = false
+      }
+    }
+
+    const askToggleRemediation = (agent) => {
+      const enable = !agent.remediation_enabled
+      openConfirm({
+        title: enable ? 'Enable remediation' : 'Disable remediation',
+        message: enable
+          ? `Allow administrators to queue update, reboot and service-restart actions for ${agent.hostname || 'this agent'}?`
+          : `Stop remediation for ${agent.hostname || 'this agent'}? Queued actions are cancelled.`,
+        detail: enable ? 'Only these fixed actions exist; nothing else can be run through the agent.' : '',
+        confirmLabel: enable ? 'Enable' : 'Disable',
+        onConfirm: async () => {
+          await api.vmAgent.setRemediation(agent.id, enable)
+          agent.remediation_enabled = enable
+          toast.success(enable ? 'Remediation enabled' : 'Remediation disabled')
+          await fetchActions(agent.id)
+        }
+      })
+    }
+
+    const askQueue = (agent) => {
+      if (actionError.value) return
+      const action = actionString()
+      openConfirm({
+        title: 'Queue remediation action',
+        message: `${actionLabel(action)} on ${agent.hostname || 'this agent'}?`,
+        detail: 'The agent picks it up on its next check (about 5 minutes) and runs it once. It expires after 24 hours.',
+        confirmLabel: 'Queue action',
+        onConfirm: async () => {
+          await api.vmAgent.queueAction(agent.id, action)
+          toast.success('Action queued')
+          serviceName.value = ''
+          await fetchActions(agent.id)
+        }
+      })
+    }
+
+    const cancelAction = async (agent, a) => {
+      try {
+        await api.vmAgent.cancelAction(agent.id, a.id)
+        await fetchActions(agent.id)
+      } catch (e) {
+        toast.error(e.response?.data?.detail || 'Failed to cancel')
+      }
+    }
+
+    const supportsRemediation = (agent) => !!agent.last_poll_at || versionAtLeast(agent.agent_version, '1.2.0')
+
+    const actionLabel = (action) => {
+      if (action?.startsWith('restart_service:')) return `Restart service ${action.slice('restart_service:'.length)}`
+      return ACTION_OPTIONS.find(o => o.value === action)?.label || action
+    }
+
+    const actionBadge = (status) => ({
+      queued: 'badge-info',
+      dispatched: 'badge-warning',
+      succeeded: 'badge-success',
+      failed: 'badge-danger',
+      rejected: 'badge-danger'
+    }[status] || 'badge-secondary')
+
+    // The API returns naive UTC timestamps.
+    const formatUtc = (dt) => {
+      if (!dt) return 'Never'
+      return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(dt) ? dt : dt + 'Z').toLocaleString()
+    }
+
     const getStatusBadge = (agent) => {
       if (!agent.last_seen) return 'badge-secondary'
       const diff = Date.now() - new Date(agent.last_seen).getTime()
@@ -413,7 +641,9 @@ export default {
 
     return {
       loading, agents, expandedAgent, scans, scansLoading, commandCopied,
-      installModal, deleteModal,
+      installModal, deleteModal, confirmModal, runConfirm,
+      actions, actionKind, serviceName, actionOptions, actionError,
+      askToggleRemediation, askQueue, cancelAction, supportsRemediation, actionLabel, actionBadge, formatUtc,
       fetchAgents, toggleExpand, showInstallModal, copyInstallCommand,
       confirmDelete, deleteAgent,
       vms, enrollVmId, enrollTtl, enrolling, newEnrollment, pendingEnrollments,
@@ -432,6 +662,16 @@ export default {
 .enroll-form .ttl { min-width: 9rem; }
 .enroll-result .command-box { display: flex; gap: 0.5rem; align-items: flex-start; }
 .enroll-result code { flex: 1; word-break: break-all; padding: 0.5rem; background: var(--bg-secondary, #f3f4f6); border-radius: 4px; font-size: 0.8rem; }
+.remediation { margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color); }
+.remediation-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.remediation-header h4 { margin: 0; }
+.remediation-toggle { margin-left: auto; }
+.remediation-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.remediation-form .action-kind { min-width: 13rem; max-width: 100%; }
+.remediation-form .service-name { min-width: 12rem; max-width: 100%; }
+.action-error { color: #ef4444; margin: 0.25rem 0; }
+.actions-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 0.75rem; }
+.actions-table th, .actions-table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border-color); vertical-align: top; }
 .pending-list ul { margin: 0.25rem 0 0 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
 .linux-vm-page {
   display: flex;

@@ -121,15 +121,17 @@ fi
 # Remove nginx configuration
 echo ""
 echo "🗑️  Removing nginx configuration..."
-if [ -f /etc/nginx/sites-enabled/depl0y ]; then
-    rm -f /etc/nginx/sites-enabled/depl0y
-    echo "✓ Removed nginx sites-enabled/depl0y"
-fi
-
-if [ -f /etc/nginx/sites-available/depl0y ]; then
-    rm -f /etc/nginx/sites-available/depl0y
-    echo "✓ Removed nginx sites-available/depl0y"
-fi
+# depl0y.conf (current installs) and depl0y (installs made before it).
+for site in depl0y.conf depl0y; do
+    if [ -e /etc/nginx/sites-enabled/$site ] || [ -L /etc/nginx/sites-enabled/$site ]; then
+        rm -f /etc/nginx/sites-enabled/$site
+        echo "✓ Removed nginx sites-enabled/$site"
+    fi
+    if [ -f /etc/nginx/sites-available/$site ]; then
+        rm -f /etc/nginx/sites-available/$site
+        echo "✓ Removed nginx sites-available/$site"
+    fi
+done
 
 # Restore default site if it existed
 if [ -f /etc/nginx/sites-available/default ] && [ ! -f /etc/nginx/sites-enabled/default ]; then

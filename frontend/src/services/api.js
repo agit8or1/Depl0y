@@ -171,6 +171,9 @@ export default {
   auth: {
     login: (credentials) => api.post('/auth/login', credentials),
     login2fa: (data) => api.post('/auth/2fa/login', data),
+    // Single sign-on: whether to show the button (public). The flow itself is a
+    // full-page navigation to /api/v1/auth/oidc/login.
+    oidcConfig: () => api.get('/auth/oidc/config'),
     // The server revokes the session named by the httpOnly cookie and clears it.
     logout: () => {
       clearAccessToken()
@@ -965,6 +968,8 @@ export default {
     // OIDC
     getOIDC: () => api.get('/integrations/oidc'),
     saveOIDC: (data) => api.put('/integrations/oidc', data),
+    getOIDCLinks: () => api.get('/integrations/oidc/links'),
+    deleteOIDCLink: (id) => api.delete(`/integrations/oidc/links/${id}`),
   },
 
   // Notifications / Webhooks

@@ -77,6 +77,33 @@ class User(Base):
     # Relationships
     vms = relationship("VirtualMachine", back_populates="created_by_user")
     audit_logs = relationship("AuditLog", back_populates="user")
+    # Deleted with the user, so a later account that reuses the id never
+    # inherits someone else's single sign-on identity.
+    oidc_identities = relationship("UserOidcIdentity", back_populates="user",
+                                   cascade="all, delete-orphan")
+
+
+class UserOidcIdentity(Base):
+    """An OpenID Connect identity (issuer + subject) linked to an existing
+    Depl0y user. Single sign-on only ever logs in users that have one of these
+    rows; there is no automatic account creation."""
+    __tablename__ = "user_oidc_identities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    issuer = Column(String(512), nullable=False)
+    subject = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=True)  # as asserted when linked; informational
+    linked_via = Column(String(20), nullable=False, default="email")  # how the first link was made
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_login = Column(DateTime, nullable=True)
+
+    user = relationship("User", back_populates="oidc_identities")
+
+    __table_args__ = (
+        UniqueConstraint("issuer", "subject", name="uq_oidc_issuer_subject"),
+        UniqueConstraint("user_id", "issuer", name="uq_oidc_user_issuer"),
+    )
 
 
 class ProxmoxHost(Base):

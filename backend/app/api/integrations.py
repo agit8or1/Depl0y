@@ -56,12 +56,14 @@ class InfluxDBSettings(BaseModel):
 
 
 class OIDCSettings(BaseModel):
-    provider_url: Optional[str] = ""
+    provider_url: Optional[str] = ""   # the issuer URL
     client_id: Optional[str] = ""
-    client_secret: Optional[str] = ""
+    client_secret: Optional[str] = ""  # "****..." (as returned by GET) keeps the stored one
     scopes: Optional[str] = "openid email profile"
-    callback_url: Optional[str] = ""
+    callback_url: Optional[str] = ""   # redirect URI: https://<depl0y>/api/v1/auth/oidc/callback
     enabled: bool = False
+    display_name: Optional[str] = ""   # login button: "Sign in with <display_name>"
+    allow_email_linking: bool = False  # first sign-in may link by verified e-mail
 
 
 # ── Slack ─────────────────────────────────────────────────────────────────────
@@ -232,22 +234,24 @@ async def save_influxdb_settings(
 
 # ── OIDC / SSO ────────────────────────────────────────────────────────────────
 
+def _oidc_public_view(db: Session) -> Dict[str, Any]:
+    """OIDC settings for the admin UI: the client secret is never returned."""
+    from app.services import oidc as oidc_svc
+    cfg = oidc_svc.load_settings(db)
+    sec = cfg.pop("client_secret", "")
+    cfg["client_secret"] = ("****" + sec[-4:] if len(sec) > 8 else "****") if sec else ""
+    cfg["client_secret_set"] = bool(sec)
+    cfg["redirect_uri_path"] = oidc_svc.CALLBACK_PATH
+    return cfg
+
+
 @router.get("/oidc")
 async def get_oidc_settings(
     current_user=Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Get OIDC/SSO configuration."""
-    raw = _get_setting(db, "oidc_settings", "{}")
-    try:
-        data = json.loads(raw)
-    except Exception:
-        data = {}
-    # Mask client_secret
-    sec = data.get("client_secret", "")
-    if sec and len(sec) > 8:
-        data["client_secret"] = "****" + sec[-4:]
-    return data
+    """Get OIDC/SSO configuration (client secret masked)."""
+    return _oidc_public_view(db)
 
 
 @router.put("/oidc")
@@ -256,20 +260,93 @@ async def save_oidc_settings(
     current_user=Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Save OIDC/SSO configuration (UI only — actual auth flow is not yet implemented)."""
-    existing_raw = _get_setting(db, "oidc_settings", "{}")
+    """Save OIDC/SSO configuration. The client secret is stored encrypted."""
+    from app.services import oidc as oidc_svc
+    from app.core.security import encrypt_data
+
+    existing = oidc_svc.load_settings(db)
+    new = data.dict()
     try:
-        existing = json.loads(existing_raw)
-    except Exception:
-        existing = {}
+        provider_url = oidc_svc.validate_issuer_url(new["provider_url"]) if (new.get("provider_url") or "").strip() else ""
+        callback_url = oidc_svc.validate_callback_url(new["callback_url"]) if (new.get("callback_url") or "").strip() else ""
+        scopes = oidc_svc.validate_scopes(new.get("scopes") or "")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    client_id = (new.get("client_id") or "").strip()
+    display_name = (new.get("display_name") or "").strip()
+    if len(display_name) > 64 or len(client_id) > 255:
+        raise HTTPException(status_code=400, detail="Display name or client ID is too long")
+    if new.get("enabled") and not (provider_url and client_id and callback_url):
+        raise HTTPException(status_code=400,
+                            detail="Issuer URL, client ID and callback URL are required to enable single sign-on")
 
-    new_data = data.dict()
-    sec = new_data.get("client_secret", "")
-    if sec and sec.startswith("****"):
-        new_data["client_secret"] = existing.get("client_secret", "")
+    secret = new.get("client_secret") or ""
+    if secret.startswith("****"):
+        secret = existing.get("client_secret", "")
 
-    _set_setting(db, "oidc_settings", json.dumps(new_data), "OIDC/SSO provider configuration")
+    stored = {
+        "enabled": bool(new.get("enabled")),
+        "display_name": display_name,
+        "provider_url": provider_url,
+        "client_id": client_id,
+        "scopes": scopes,
+        "callback_url": callback_url,
+        "allow_email_linking": bool(new.get("allow_email_linking")),
+        "client_secret_enc": encrypt_data(secret) if secret else "",
+    }
+    _set_setting(db, "oidc_settings", json.dumps(stored), "OIDC/SSO provider configuration")
+    oidc_svc.clear_caches()
     logger.info(f"OIDC settings updated by {current_user.username}")
+    try:
+        from app.api.audit import log_audit_event
+        log_audit_event(db, action="oidc_settings_updated", user_id=current_user.id,
+                        resource_type="settings",
+                        details={"enabled": stored["enabled"], "provider_url": provider_url,
+                                 "client_id": client_id, "callback_url": callback_url,
+                                 "allow_email_linking": stored["allow_email_linking"]})
+    except Exception:
+        pass
+    return {"success": True}
+
+
+@router.get("/oidc/links")
+async def list_oidc_links(
+    current_user=Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Depl0y accounts linked to a single sign-on identity."""
+    from app.models.database import UserOidcIdentity, User
+    rows = (db.query(UserOidcIdentity, User.username)
+            .join(User, User.id == UserOidcIdentity.user_id)
+            .order_by(User.username).all())
+    return [{
+        "id": r.id, "user_id": r.user_id, "username": username, "issuer": r.issuer,
+        "subject": r.subject, "email": r.email, "linked_via": r.linked_via,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+        "last_login": r.last_login.isoformat() if r.last_login else None,
+    } for r, username in rows]
+
+
+@router.delete("/oidc/links/{link_id}")
+async def delete_oidc_link(
+    link_id: int,
+    current_user=Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Unlink a single sign-on identity from its Depl0y account."""
+    from app.models.database import UserOidcIdentity
+    row = db.query(UserOidcIdentity).filter(UserOidcIdentity.id == link_id).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Link not found")
+    details = {"user_id": row.user_id, "issuer": row.issuer, "subject": row.subject}
+    db.delete(row)
+    db.commit()
+    try:
+        from app.api.audit import log_audit_event
+        log_audit_event(db, action="oidc_identity_unlinked", user_id=current_user.id,
+                        resource_type="user", resource_id=details["user_id"], details=details)
+    except Exception:
+        pass
     return {"success": True}
 
 
@@ -315,14 +392,7 @@ async def get_all_integration_settings(
         influx["token"] = "****" + tok[-4:]
 
     # OIDC
-    oidc_raw = _get_setting(db, "oidc_settings", "{}")
-    try:
-        oidc = json.loads(oidc_raw)
-    except Exception:
-        oidc = {}
-    sec = oidc.get("client_secret", "")
-    if sec and len(sec) > 8:
-        oidc["client_secret"] = "****" + sec[-4:]
+    oidc = _oidc_public_view(db)
 
     return {
         "slack": {

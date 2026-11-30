@@ -11,6 +11,14 @@ const router = createRouter({
       meta: { requiresAuth: false }
     },
     {
+      // Where the backend's OIDC callback sends the browser; the outcome is in
+      // the URL fragment (#status=ok|2fa, #error=<code>). See app/api/oidc.py.
+      path: '/login/oidc',
+      name: 'OidcCallback',
+      component: () => import('@/views/Login.vue'),
+      meta: { requiresAuth: false }
+    },
+    {
       path: '/',
       name: 'Dashboard',
       component: () => import(/* webpackPrefetch: true */ '@/views/Dashboard.vue'),

@@ -6,6 +6,25 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# No 'unsafe-inline' or 'unsafe-eval' for scripts: the production build has
+# neither inline scripts nor eval. The only foreign scripts are the pinned
+# noVNC and xterm.js releases on jsdelivr. Styles keep 'unsafe-inline' because
+# xterm.js and Leaflet inject <style> elements.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' https://cdn.jsdelivr.net/npm/@novnc/novnc@1.4.0/ "
+    "https://cdn.jsdelivr.net/npm/xterm@5.3.0/ https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/xterm@5.3.0/; "
+    "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
+    "font-src 'self' data:; "
+    "connect-src 'self' https://nominatim.openstreetmap.org; "
+    "worker-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Add security headers to all responses"""
@@ -29,17 +48,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "max-age=31536000; includeSubDomains; preload"
             )
 
-        # Content Security Policy
-        # Note: Adjust as needed for your frontend assets
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-            "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: blob:; "
-            "font-src 'self' data:; "
-            "connect-src 'self'; "
-            "frame-ancestors 'none';"
-        )
+        # Content Security Policy — the same policy nginx sends with the SPA
+        # (nginx-depl0y.conf); keep the two in step.
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
 
         # Referrer Policy
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

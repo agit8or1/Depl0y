@@ -14,6 +14,8 @@
 #     /etc/nginx, /var/lib/depl0y-update, /var/log/depl0y-update).
 #   - Anything under /opt/depl0y is written as the user that owns it (depl0y or
 #     www-data) via runuser, so a symlink planted by depl0y can't redirect a root write.
+#     The same goes for the database (/var/lib/depl0y/db), which is backed up before the
+#     update and put back by the rollback.
 #   - pip runs as depl0y, never as root.
 set -euo pipefail
 umask 022
@@ -37,6 +39,8 @@ UNIT=depl0y-update
 HEALTH_URL=http://127.0.0.1:8000/health
 UNIT_FILE=/etc/systemd/system/depl0y-backend.service
 ENV_FILE=/etc/depl0y/config.env
+DB_PATH=/var/lib/depl0y/db/depl0y.db
+NGINX_DIR=/etc/nginx
 
 # Root-owned override, for testing against a fork. Read, never sourced.
 CONF=/etc/depl0y/updater.conf
@@ -87,6 +91,133 @@ as_user() {
     local u=$1; shift
     runuser -u "$u" -- env HOME="$(getent passwd "$u" | cut -d: -f6)" "$@"
 }
+
+# BEGIN testable functions (scripts/tests/test_depl0y_update.py sources this block)
+
+# db_backup LIVE DEST OWNER: consistent online copy of the SQLite database, made as the
+# file's owner with the sqlite3 backup API (it reads committed data, including anything
+# still in a -wal file, under a read lock). The copy is checked and left as one
+# self-contained file (rollback journal mode).
+db_backup() {
+    local live=$1 dest=$2 owner=$3
+    # shellcheck disable=SC2016
+    as_user "$owner" python3 -c '
+import sqlite3, sys
+src = sqlite3.connect(sys.argv[1], timeout=60)
+dst = sqlite3.connect(sys.argv[2])
+src.backup(dst)
+src.close()
+ok = dst.execute("PRAGMA integrity_check").fetchone()[0]
+dst.execute("PRAGMA journal_mode=DELETE")
+dst.close()
+if ok != "ok":
+    sys.exit("integrity_check of the copy: " + ok)
+' "$live" "$dest"
+}
+
+# db_restore BACKUP LIVE OWNER MODE GID: put the backed-up database back, as the owner,
+# with the backend stopped. The backup API writes into the live file in place, so a
+# stale -wal/-journal left by the failed version is resolved by SQLite rather than
+# replayed afterwards, and the inode (owner, group, mode) stays the same. If the live
+# file cannot be opened that way, it is replaced by a copy and its -wal/-shm/-journal
+# files are removed before anything can open it.
+db_restore() {
+    local bak=$1 live=$2 owner=$3 mode=$4 gid=$5
+    # shellcheck disable=SC2016
+    as_user "$owner" python3 -c '
+import os, shutil, sqlite3, sys
+bak, live, mode, gid = sys.argv[1], sys.argv[2], int(sys.argv[3], 8), int(sys.argv[4])
+src = sqlite3.connect(bak)
+if src.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+    sys.exit("the backup copy " + bak + " fails integrity_check")
+try:
+    dst = sqlite3.connect(live, timeout=60)
+    src.backup(dst)
+    dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    ok = dst.execute("PRAGMA integrity_check").fetchone()[0]
+    dst.close()
+    if ok != "ok":
+        raise RuntimeError("integrity_check after restore: " + ok)
+except Exception as e:
+    print("in-place restore failed (%s); replacing the file" % e, file=sys.stderr)
+    tmp = live + ".restore-tmp"
+    shutil.copyfile(bak, tmp)
+    os.chmod(tmp, mode)
+    os.replace(tmp, live)
+    for ext in ("-wal", "-shm", "-journal"):
+        try:
+            os.unlink(live + ext)
+        except FileNotFoundError:
+            pass
+src.close()
+os.chmod(live, mode)
+try:
+    os.chown(live, -1, gid)
+except OSError:
+    pass
+' "$bak" "$live" "$mode" "$gid"
+}
+
+# update_nginx RELEASE_CONF NGINX_DIR: install the release nginx config as
+# sites-available/depl0y.conf and make sure that is the enabled site. install.sh before
+# this release enabled sites-available/depl0y (a different file), so the shipped config
+# never took effect; that legacy link is switched over. Anything else is left alone.
+# Every change is reverted if nginx -t fails. Never fails the update.
+update_nginx() {
+    local new=$1 dir=$2
+    local avail="$dir/sites-available/depl0y.conf" en="$dir/sites-enabled/depl0y.conf"
+    local legacy_en="$dir/sites-enabled/depl0y" legacy_avail="$dir/sites-available/depl0y"
+    local prev="$STATE_DIR/nginx.conf.prev" had_prev=false changed=false
+    local legacy_target="" created_en=false removed_legacy=false
+    [ -f "$new" ] || return 0
+    if [ -L "$avail" ] || { [ -e "$avail" ] && [ ! -f "$avail" ]; }; then
+        log "⚠ $avail is not a regular file; leaving nginx unchanged"
+        return 0
+    fi
+
+    if [ ! -f "$avail" ] || ! cmp -s "$new" "$avail"; then
+        log "📦 Updating nginx config..."
+        rm -f "$prev"
+        if [ -f "$avail" ]; then
+            cp -p "$avail" "$prev"
+            had_prev=true
+        fi
+        install -m 0644 -o root -g root "$new" "$avail"
+        changed=true
+    fi
+
+    if [ -L "$legacy_en" ] && [ "$(realpath -m "$legacy_en")" = "$(realpath -m "$legacy_avail")" ]; then
+        legacy_target=$(readlink "$legacy_en")
+        if [ ! -e "$en" ] && [ ! -L "$en" ]; then
+            ln -s "$avail" "$en"
+            created_en=true
+        fi
+        rm -f "$legacy_en"
+        removed_legacy=true
+        log "📦 Enabled $avail in place of the old site file $legacy_avail (kept for reference)"
+    elif [ ! -e "$en" ]; then
+        log "⚠ $en is not enabled and no install.sh-style depl0y site was found; enable it by hand"
+    fi
+
+    [ "$changed" = true ] || [ "$removed_legacy" = true ] || return 0
+    if nginx -t >/dev/null 2>&1; then
+        systemctl reload nginx || log "⚠ nginx reload failed"
+    else
+        log "⚠ New nginx config failed nginx -t; keeping the previous one"
+        if [ "$created_en" = true ]; then rm -f "$en"; fi
+        if [ "$removed_legacy" = true ]; then ln -s "$legacy_target" "$legacy_en"; fi
+        if [ "$changed" = true ]; then
+            if [ "$had_prev" = true ]; then
+                install -m 0644 -o root -g root "$prev" "$avail"
+            else
+                rm -f "$avail"
+            fi
+        fi
+    fi
+    return 0
+}
+
+# END testable functions
 
 # 0711: service users may traverse to the verified release, but not list the directory.
 prepare_dir "$STATE_DIR" 0711 root
@@ -179,6 +310,23 @@ as_user "$SVC_USER" mkdir -p "$BACKUP"
 as_user "$SVC_USER" rsync -a --exclude venv --exclude __pycache__ "$INSTALL_DIR/backend/" "$BACKUP/backend/"
 as_user "$SVC_USER" rsync -a "$INSTALL_DIR/frontend/dist/" "$BACKUP/dist/"
 
+# The database too: the new version's startup migrations (ALTER TABLE ...) would
+# otherwise stay applied after a rollback. Nothing has been changed yet if this fails.
+DB_BACKED_UP=""
+if [ -L "$DB_PATH" ]; then
+    die "$DB_PATH is a symlink; refusing"
+elif [ -f "$DB_PATH" ]; then
+    read -r DB_OWNER DB_MODE DB_GID < <(stat -c '%U %a %g' "$DB_PATH")
+    [ "$DB_OWNER" = "$SVC_USER" ] || die "$DB_PATH is owned by $DB_OWNER, not $SVC_USER; refusing"
+    as_user "$SVC_USER" mkdir -p "$BACKUP/db"
+    db_backup "$DB_PATH" "$BACKUP/db/depl0y.db" "$DB_OWNER" \
+        || die "could not back up the database; nothing was changed"
+    DB_BACKED_UP=1
+    log "✅ Database backed up"
+else
+    log "⚠ No database at $DB_PATH; not backing it up"
+fi
+
 wait_healthy() {
     for _ in $(seq 1 30); do
         sleep 2
@@ -198,6 +346,16 @@ restore() {
         fi
         rm -f "$STATE_DIR/unit.prev" "$STATE_DIR/config.env.prev"
         systemctl daemon-reload
+    fi
+    # Stop the failed version before putting the database back, so nothing writes to it.
+    systemctl stop depl0y-backend || true
+    if [ -n "$DB_BACKED_UP" ]; then
+        if db_restore "$BACKUP/db/depl0y.db" "$DB_PATH" "$DB_OWNER" "$DB_MODE" "$DB_GID"; then
+            log "✅ Database restored from the backup"
+        else
+            log "❌ DATABASE RESTORE FAILED. The pre-update copy is $BACKUP/db/depl0y.db;"
+            log "❌ stop depl0y-backend and copy it over $DB_PATH (as $DB_OWNER) by hand."
+        fi
     fi
     as_user "$SVC_USER" rsync -a --exclude venv --exclude __pycache__ "$BACKUP/backend/" "$INSTALL_DIR/backend/" || true
     as_user "$SVC_USER" "$INSTALL_DIR/backend/venv/bin/pip" install -q -r "$INSTALL_DIR/backend/requirements.txt" || true
@@ -323,18 +481,7 @@ db.execute("UPDATE system_settings SET value = ? WHERE key = ?", (sys.argv[1], "
 db.commit()' "$NEW" || log "⚠ Could not update app_version in the database"
 
 # ── Root-owned files, from the verified release ───────────────────────────────
-NGINX_CONF=/etc/nginx/sites-available/depl0y.conf
-if [ -f "$SRC/nginx-depl0y.conf" ] && [ -f "$NGINX_CONF" ] && ! cmp -s "$SRC/nginx-depl0y.conf" "$NGINX_CONF"; then
-    log "📦 Updating nginx config..."
-    cp -p "$NGINX_CONF" "$STATE_DIR/nginx.conf.prev"
-    install -m 0644 -o root -g root "$SRC/nginx-depl0y.conf" "$NGINX_CONF"
-    if nginx -t >/dev/null 2>&1; then
-        systemctl reload nginx
-    else
-        log "⚠ New nginx config failed nginx -t; keeping the previous one"
-        install -m 0644 -o root -g root "$STATE_DIR/nginx.conf.prev" "$NGINX_CONF"
-    fi
-fi
+update_nginx "$SRC/nginx-depl0y.conf" "$NGINX_DIR" || log "⚠ Could not update the nginx config"
 
 log "🔐 Updating sudoers and updater..."
 if visudo -cqf "$SRC/scripts/sudoers.depl0y"; then

@@ -44,6 +44,19 @@
         </button>
       </form>
 
+      <!-- Single sign-on (only when an administrator enabled OIDC) -->
+      <div v-if="step === 'credentials' && sso.enabled" class="sso-block">
+        <div class="sso-divider"><span>{{ t('login.sso_or') }}</span></div>
+        <button
+          type="button"
+          class="btn btn-sso btn-block"
+          :disabled="ssoRedirecting"
+          @click="startSso"
+        >
+          {{ ssoRedirecting ? t('login.sso_redirecting') : t('login.sso_button', { name: sso.display_name }) }}
+        </button>
+      </div>
+
       <!-- Step 2: 2FA Challenge -->
       <div v-else-if="step === '2fa'" class="login-form">
         <div class="twofa-header">
@@ -123,15 +136,17 @@
 </template>
 
 <script>
-import { ref, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, nextTick, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
+import api from '@/services/api'
 import { useI18n } from '@/i18n/index.js'
 
 export default {
   name: 'Login',
   setup() {
     const router = useRouter()
+    const route = useRoute()
     const authStore = useAuthStore()
     const { t } = useI18n()
 
@@ -145,6 +160,58 @@ export default {
 
     const totpInput = ref(null)
     const backupInput = ref(null)
+    const sso = ref({ enabled: false, display_name: '' })
+    const ssoRedirecting = ref(false)
+    // Where to go after signing in; only ever a same-origin SPA path.
+    const nextPath = ref('/')
+
+    const safeNext = (p) =>
+      (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') &&
+        !p.startsWith('/api')) ? p : '/'
+
+    const SSO_ERRORS = ['not_configured', 'ip_not_allowed', 'ip_blocked', 'bad_state', 'idp_error',
+      'missing_code', 'discovery_failed', 'token_exchange_failed', 'jwks_unavailable', 'invalid_token',
+      'unknown_user', 'already_linked', 'account_locked', 'account_disabled', 'session']
+    const ssoError = (code) => t(SSO_ERRORS.includes(code) ? `login.sso_error.${code}` : 'login.sso_error.generic')
+
+    const startSso = () => {
+      ssoRedirecting.value = true
+      window.location.assign('/api/v1/auth/oidc/login?next=' + encodeURIComponent(nextPath.value))
+    }
+
+    // Back from the provider: the backend put the outcome in the URL fragment.
+    const handleOidcReturn = async () => {
+      const params = new URLSearchParams((window.location.hash || '').replace(/^#/, ''))
+      // Drop the fragment (it can hold the 2FA temp token) from the address bar and history.
+      window.history.replaceState(window.history.state, '', window.location.pathname)
+      nextPath.value = safeNext(params.get('next') || '/')
+      const status = params.get('status')
+      if (params.get('error')) {
+        errorMsg.value = ssoError(params.get('error'))
+      } else if (status === '2fa' && params.get('temp_token')) {
+        tempToken.value = params.get('temp_token')
+        step.value = '2fa'
+        await nextTick()
+        totpInput.value?.focus()
+      } else if (status === 'ok') {
+        // The router guard already traded the new refresh cookie for a session.
+        if (authStore.isAuthenticated) {
+          router.replace(nextPath.value)
+        } else {
+          errorMsg.value = ssoError('session')
+        }
+      }
+    }
+
+    onMounted(async () => {
+      if (route.path === '/login/oidc') await handleOidcReturn()
+      try {
+        const r = await api.auth.oidcConfig()
+        sso.value = { enabled: !!r.data?.enabled, display_name: r.data?.display_name || '' }
+      } catch (e) {
+        sso.value = { enabled: false, display_name: '' }
+      }
+    })
 
     const handleLogin = async () => {
       errorMsg.value = ''
@@ -173,7 +240,7 @@ export default {
       try {
         const result = await authStore.login2fa(tempToken.value, code)
         if (result.success) {
-          router.push('/')
+          router.push(nextPath.value)
         } else {
           errorMsg.value = result.error || t('login.verification_failed')
           totpCode.value = ''
@@ -221,6 +288,9 @@ export default {
       backupInput,
       handleLogin,
       handleTwoFA,
+      sso,
+      ssoRedirecting,
+      startSso,
       toggleBackupCode,
       backToCredentials,
     }
@@ -321,6 +391,30 @@ export default {
 .btn-block:hover:not(:disabled) { background: #1d4ed8; }
 .btn-block:disabled { opacity: 0.55; cursor: not-allowed; }
 
+.sso-block {
+  margin-bottom: 1.5rem;
+}
+.sso-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #4b5563;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.sso-divider::before,
+.sso-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid rgba(255,255,255,0.1);
+}
+.btn-block.btn-sso {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #e2e8f0;
+}
+.btn-block.btn-sso:hover:not(:disabled) { background: rgba(255,255,255,0.06); }
 .login-footer {
   margin-top: 2rem;
   padding-top: 1rem;

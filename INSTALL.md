@@ -151,8 +151,8 @@ sudo systemctl disable depl0y-backend
 sudo rm -rf /opt/depl0y
 sudo rm -rf /var/lib/depl0y
 sudo rm /etc/systemd/system/depl0y-backend.service
-sudo rm /etc/nginx/sites-enabled/depl0y
-sudo rm /etc/nginx/sites-available/depl0y
+sudo rm -f /etc/nginx/sites-enabled/depl0y.conf /etc/nginx/sites-available/depl0y.conf
+sudo rm -f /etc/nginx/sites-enabled/depl0y /etc/nginx/sites-available/depl0y   # older installs
 sudo rm /etc/sudoers.d/depl0y
 
 # Remove user

@@ -5,6 +5,38 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.117] - 2026-11-30 📊 Separate development, testing and readiness figures
+
+### Changed
+
+- **The development status now reports three separate figures** instead of one: **development
+  completion 93%**, **testing & validation 54%** and **production readiness 44%** across 92
+  current-release features. The single figure published in 2.2.116 (44%) counted only features verified
+  on a production install, so built but untested features were shown as unfinished. Implementation is
+  now graded from the code (complete 100%, substantial 75%, partial 50%, early 25%, not started 0%),
+  test evidence separately (production 100%, automated tests 50%, mock demo 25%), and readiness
+  separately (ready 100%, limited 50%). Future work (15 features) is excluded from all three. Method:
+  [docs/STATUS_METHODOLOGY.md](docs/STATUS_METHODOLOGY.md).
+- **Every feature regraded from a code audit.** 35 features were built but previously counted as
+  unfinished; six implemented features were missing from the inventory (host package updates, Proxmox
+  access control, resource pools, scheduled VM scans, scheduled AI reports, global task bar); two
+  duplicates were merged. The audit also found real gaps, now recorded: llama.cpp is built but never
+  serves a model, the AMD GPU driver install cannot succeed, non-Ubuntu catalogue images get
+  Ubuntu-style cloud-init (Flatcar needs Ignition), iLO support lacks HPE-specific handling, OIDC and
+  InfluxDB are settings-only, PagerDuty-only alert rules never dispatch, updater rollback does not
+  restore the database, and the web app is served without a CSP.
+- `docs/roadmap.json` schema 2: `scope`, `implementation`, `validation`, `readiness` per feature. The
+  generator rejects production validation without a date, readiness without production evidence, and
+  duplicate features. Badges for the three figures are generated into `docs/badges/`.
+- `.github/workflows/security.yml`: every action is pinned to a full commit SHA.
+- `CLAUDE.md` holds the development instructions, including this methodology.
+
+### Fixed
+
+- Backend tests failed on GitHub runners since 2026-11-10: `app/services/cloud_images.py` created
+  `/var/lib/depl0y/cloud-images` when imported, so `/cloud-images/setup-templates` returned 500 instead of
+  403 in `test_host_scoping`. The directory is now created when a download needs it.
+
 ## [2.2.116] - 2026-11-30 🗺️ Roadmap and development status
 
 No change to the running application; this release is documentation and repository tooling.

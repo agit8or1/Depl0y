@@ -34,36 +34,42 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
 
 ## Development status
 
+<p align="center"><a href="ROADMAP.md"><img src="docs/badges/development.svg" alt="Development completion: 93%"></a> <a href="ROADMAP.md"><img src="docs/badges/testing.svg" alt="Testing & validation: 54%"></a> <a href="ROADMAP.md"><img src="docs/badges/readiness.svg" alt="Production readiness: 44%"></a></p>
+
 <p align="center">
   <a href="ROADMAP.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-      <img src="docs/dev-status.svg" width="880" alt="Development status: 44% complete, 44 of 99 roadmap items verified in production">
+      <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 93%, Testing &amp; validation 54%, Production readiness 44%">
     </picture>
   </a>
 </p>
 
-**44% complete** — 44 of 99 tracked items are verified on a production install. Code that is merged but untested is *not* counted.
+| Indicator | Progress | What it measures |
+|---|---|---|
+| **Development completion** | `██████████████████░░` **93%** | 78 of 92 current-release features fully implemented; 14 partly built, 0 not started |
+| **Testing & validation** | `██████████░░░░░░░░░░` **54%** | 43 verified in production, 12 by automated tests only, 5 on the mock demo only, 32 untested |
+| **Production readiness** | `████████░░░░░░░░░░░░` **44%** | 39 ready, 4 usable with limitations, 49 not ready |
 
-🟢 Complete **44** · 🔵 Awaiting verification **34** · 🟡 Partial **6** · 🟣 In progress **1** · ⚪ Planned **11** · 🔴 Blocked **3** · ⚫ Deferred **4**
+The three are measured separately and never combined. 15 future features are listed in the roadmap but excluded from all three. [How the figures are calculated](docs/STATUS_METHODOLOGY.md).
 
 <details>
 <summary><b>Progress by category</b></summary>
 
-| Category | Verified complete | Items |
-|---|---|---|
-| Proxmox cluster and host management | `█████████░░░░░░░░░░░` 45% | 5 / 11 |
-| VM and container management | `████████░░░░░░░░░░░░` 44% | 4 / 9 |
-| Provisioning and deployment | `██████░░░░░░░░░░░░░░` 33% | 3 / 9 |
-| iDRAC, iLO and Redfish integration | `███████████████░░░░░` 75% | 6 / 8 |
-| Hardware inventory and health monitoring | `█████████████████░░░` 85% | 6 / 7 |
-| Storage and networking | `█████░░░░░░░░░░░░░░░` 25% | 2 / 8 |
-| Automation and orchestration | `██░░░░░░░░░░░░░░░░░░` 12% | 1 / 8 |
-| Security and access control | `██████████░░░░░░░░░░` 54% | 6 / 11 |
-| MSP and product integrations | `███░░░░░░░░░░░░░░░░░` 16% | 1 / 6 |
-| User interface and experience | `████████░░░░░░░░░░░░` 44% | 4 / 9 |
-| Installation and upgrades | `██████████░░░░░░░░░░` 50% | 3 / 6 |
-| Testing and production readiness | `████████░░░░░░░░░░░░` 42% | 3 / 7 |
+| Category | Development | Testing | Readiness | Features |
+|---|---|---|---|---|
+| Proxmox cluster and host management | `██████████` 100% | 52% | 37% | 12 |
+| VM and container management | `██████████` 100% | 47% | 44% | 9 |
+| Provisioning and deployment | `████████░░` 86% | 33% | 33% | 9 |
+| iDRAC, iLO and Redfish integration | `█████████░` 92% | 89% | 78% | 7 |
+| Hardware inventory and health monitoring | `█████████░` 96% | 85% | 85% | 7 |
+| Storage and networking | `█████████░` 96% | 28% | 25% | 8 |
+| Automation and orchestration | `█████████░` 94% | 27% | 11% | 9 |
+| Security and access control | `█████████░` 90% | 75% | 50% | 10 |
+| MSP and product integrations | `███████░░░` 75% | 37% | 25% | 4 |
+| User interface and experience | `██████████` 100% | 70% | 66% | 6 |
+| Installation and upgrades | `█████████░` 95% | 60% | 60% | 5 |
+| Testing and production readiness | `████████░░` 87% | 58% | 33% | 6 |
 
 </details>
 

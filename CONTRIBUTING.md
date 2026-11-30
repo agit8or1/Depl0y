@@ -131,21 +131,24 @@ Before submitting a PR, ensure:
 ## Roadmap and development status
 
 [ROADMAP.md](ROADMAP.md) and the status block in the README are generated from
-[`docs/roadmap.json`](docs/roadmap.json), the single source of truth. Every commit
-that changes product code (`backend/app/`, `frontend/src/`, `install.sh`,
-`uninstall.sh`, `scripts/depl0y-update`, `nginx/`) must reconcile the roadmap in
-one of three ways:
+[`docs/roadmap.json`](docs/roadmap.json), the single source of truth. Each feature has
+three separate fields — `implementation`, `validation` and `readiness` — which give three
+separate figures: development completion, testing & validation, and production readiness.
+How each is graded and calculated is in [docs/STATUS_METHODOLOGY.md](docs/STATUS_METHODOLOGY.md).
+In short: a feature that is fully built counts as complete for development whether or not it
+has been tested; testing credit needs real evidence; future features are not counted.
 
-- update the affected item's `status` and `evidence` in `docs/roadmap.json`, then
-  run `python3 scripts/dev_status.py` and commit the regenerated files with it;
-- or add a `Roadmap: <item-id>` trailer when the work belongs to an existing item
-  whose status does not change;
+Every commit that changes product code (`backend/app/`, `frontend/src/`, `install.sh`,
+`uninstall.sh`, `scripts/depl0y-update`, `nginx/`) must reconcile the roadmap in one of
+three ways:
+
+- update the feature's fields in `docs/roadmap.json`, then run
+  `python3 scripts/dev_status.py` and commit the regenerated files with it;
+- or add a `Roadmap: <item-id>` trailer when the work belongs to an existing feature
+  whose fields do not change;
 - or add `Roadmap: none` for work that is not on the roadmap (refactors, small fixes).
 
-An item is **complete** only when it has been seen working on a production
-install; built and tested code is *awaiting verification*. The generator refuses a
-complete item without production evidence and a `verified` date. The
-[dev-status workflow](.github/workflows/dev-status.yml) checks every pushed commit
+The [dev-status workflow](.github/workflows/dev-status.yml) checks every pushed commit
 and fails on a branch whose generated files are stale.
 
 ## Code Style Guidelines

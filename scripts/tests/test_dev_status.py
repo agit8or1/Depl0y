@@ -25,9 +25,11 @@ def item(**kw):
     base = {
         "id": "proxmox.example",
         "category": "proxmox",
-        "title": "Example",
-        "status": "planned",
-        "evidence": ["none"],
+        "title": "Example feature",
+        "scope": "current",
+        "implementation": "complete",
+        "validation": [],
+        "readiness": "not_ready",
         "note": "n",
     }
     base.update(kw)
@@ -40,6 +42,14 @@ def with_items(*items):
     return data
 
 
+def only(cat_items, data=None):
+    """The repository roadmap with the first category's items replaced."""
+    data = data or roadmap()
+    cat = data["categories"][0]["id"]
+    data["items"] = [i for i in data["items"] if i["category"] != cat] + cat_items
+    return data, cat
+
+
 class Validation(unittest.TestCase):
     def assertRejected(self, data, fragment):
         with self.assertRaises(ds.RoadmapError) as cm:
@@ -49,96 +59,127 @@ class Validation(unittest.TestCase):
     def test_repository_roadmap_is_valid(self):
         ds.validate(roadmap())
 
-    def test_complete_needs_production_evidence(self):
+    def test_untested_complete_feature_is_valid(self):
+        # The methodology's core point: built but untested is still built.
+        ds.validate(with_items(item()))
+
+    def test_production_validation_needs_a_date(self):
+        self.assertRejected(with_items(item(validation=["production"])), "requires a 'verified' date")
+        self.assertRejected(with_items(item(validation=["automated"], verified="2026-01-01")), "only for items with production")
+        self.assertRejected(with_items(item(validation=["production"], verified="2999-01-01")), "after asOf")
+
+    def test_ready_needs_complete_production_and_no_blocker(self):
+        self.assertRejected(with_items(item(readiness="ready", validation=["automated"])), "ready requires production")
         self.assertRejected(
-            with_items(item(status="complete", evidence=["automated-tests"], verified="2026-01-01")),
-            "complete requires 'production' evidence",
+            with_items(item(readiness="ready", implementation="substantial", validation=["production"], verified="2026-01-01")),
+            "ready requires implementation 'complete'",
         )
-        self.assertRejected(with_items(item(status="complete", evidence=["code"], verified="2026-01-01")), "production")
-        self.assertRejected(with_items(item(status="complete", evidence=["demo"], verified="2026-01-01")), "production")
-
-    def test_complete_needs_verified_date(self):
-        self.assertRejected(with_items(item(status="complete", evidence=["production"])), "'verified' date")
-
-    def test_verified_only_on_complete(self):
         self.assertRejected(
-            with_items(item(status="awaiting_verification", evidence=["code"], verified="2026-01-01")),
-            "only complete items",
+            with_items(item(readiness="ready", validation=["production"], verified="2026-01-01", blockedBy="x")),
+            "blocked feature cannot be ready",
         )
 
-    def test_verified_not_in_future(self):
-        data = with_items(item(status="complete", evidence=["production"], verified="2999-01-01"))
-        self.assertRejected(data, "after asOf")
+    def test_limited_needs_evidence_and_substance(self):
+        self.assertRejected(with_items(item(readiness="limited")), "requires production validation")
+        self.assertRejected(with_items(item(readiness="limited", validation=["automated"])), "requires production validation")
+        self.assertRejected(with_items(item(readiness="limited", implementation="partial", validation=["automated"])),
+                            "limited readiness requires")
 
-    def test_blocked_needs_blocker(self):
-        self.assertRejected(with_items(item(status="blocked", evidence=["code"])), "blockedBy")
-        self.assertRejected(with_items(item(blockedBy="x")), "only for blocked")
+    def test_not_started_has_no_evidence(self):
+        self.assertRejected(with_items(item(implementation="not_started", validation=["automated"])), "cannot have test evidence")
 
-    def test_unknown_status_and_evidence(self):
-        self.assertRejected(with_items(item(status="done")), "status must be one of")
-        self.assertRejected(with_items(item(evidence=["vibes"])), "evidence must be")
-        self.assertRejected(with_items(item(evidence=["none", "code"])), "cannot be combined")
-        self.assertRejected(with_items(item(status="partial", evidence=["none"])), "needs some evidence")
+    def test_enums(self):
+        self.assertRejected(with_items(item(implementation="done")), "implementation must be one of")
+        self.assertRejected(with_items(item(validation=["vibes"])), "validation must be")
+        self.assertRejected(with_items(item(validation=["automated", "automated"])), "validation must be")
+        self.assertRejected(with_items(item(readiness="yes")), "readiness must be one of")
+        self.assertRejected(with_items(item(scope="someday")), "scope must be one of")
 
-    def test_ids(self):
-        self.assertRejected(with_items(item(id="proxmox.endpoint-registration")), "duplicate id")
+    def test_no_duplicate_counting(self):
+        first = roadmap()["items"][0]
+        self.assertRejected(with_items(item(id=first["id"], category=first["category"])), "duplicate id")
+        self.assertRejected(with_items(item(title=first["title"].upper())), "duplicate title")
+
+    def test_ids_fields_docs(self):
         self.assertRejected(with_items(item(id="guests.example")), "must start with its category")
         self.assertRejected(with_items(item(id="Bad Id")), "id must look like")
         self.assertRejected(with_items(item(category="nope", id="nope.x")), "unknown category")
-
-    def test_note_and_fields(self):
         self.assertRejected(with_items(item(note="")), "note is required")
         self.assertRejected(with_items(item(percent=100)), "unknown fields")
-
-    def test_docs_link_must_exist(self):
         self.assertRejected(with_items(item(docs="docs/NOPE.md")), "does not exist")
+        self.assertRejected(with_items(item(blockedBy="")), "must name the blocker")
 
-    def test_all_twelve_categories(self):
+    def test_categories(self):
         data = roadmap()
         dropped = data["categories"].pop()
         data["items"] = [i for i in data["items"] if i["category"] != dropped["id"]]
         self.assertRejected(data, "expected 12")
-        data = roadmap()
-        cid = data["categories"][0]["id"]
-        data["items"] = [i for i in data["items"] if i["category"] != cid]
-        self.assertRejected(data, "has no items")
+        data, cat = only([item(id="x.y", scope="future")])
+        data["items"][-1]["id"] = f"{cat}.y"
+        data["items"][-1]["category"] = cat
+        self.assertRejected(data, "has no current-release items")
 
 
 class Calculation(unittest.TestCase):
     def test_percent_rounds_down(self):
-        self.assertEqual(ds.percent(2, 3), 66)
-        self.assertEqual(ds.percent(199, 200), 99)  # never shows 100% before everything is done
+        self.assertEqual(ds.percent(200, 300), 66)
+        self.assertEqual(ds.percent(19900, 20000), 99)
         self.assertEqual(ds.percent(0, 0), 0)
-        self.assertEqual(ds.percent(5, 5), 100)
 
-    def test_only_complete_counts_and_deferred_is_excluded(self):
-        data = roadmap()
-        cat = data["categories"][0]["id"]
-        data["items"] = [i for i in data["items"] if i["category"] != cat] + [
-            item(id=f"{cat}.a", category=cat, status="complete", evidence=["production"], verified="2026-01-01"),
-            item(id=f"{cat}.b", category=cat, status="awaiting_verification", evidence=["automated-tests"]),
-            item(id=f"{cat}.c", category=cat, status="partial", evidence=["code"]),
-            item(id=f"{cat}.d", category=cat, status="deferred"),
-        ]
-        stats = ds.calculate(data)
-        c = stats["categories"][0]
-        self.assertEqual((c["complete"], c["counted"], c["total"], c["percent"]), (1, 3, 4, 33))
+    def test_credits_follow_the_methodology(self):
+        self.assertEqual({k: v[0] for k, v in ds.IMPLEMENTATION.items()},
+                         {"complete": 100, "substantial": 75, "partial": 50, "early": 25, "not_started": 0})
+        self.assertEqual({k: v[0] for k, v in ds.VALIDATION.items()},
+                         {"production": 100, "automated": 50, "demo": 25, "none": 0})
+        self.assertEqual({k: v[0] for k, v in ds.READINESS.items()}, {"ready": 100, "limited": 50, "not_ready": 0})
 
-    def test_overall_matches_items(self):
+    def test_three_independent_indicators(self):
+        cat = roadmap()["categories"][0]["id"]
+        mk = lambda n, **kw: item(id=f"{cat}.{n}", category=cat, title=n, **kw)  # noqa: E731
+        data, _ = only([
+            mk("a", validation=["production", "automated"], verified="2026-01-01", readiness="ready"),
+            mk("b"),                                                     # built, untested
+            mk("c", implementation="substantial", validation=["production"], verified="2026-01-01", readiness="limited"),
+            mk("d", implementation="partial", validation=["demo"]),
+            mk("e", implementation="early"),
+            mk("f", implementation="not_started"),
+            mk("g", implementation="not_started", scope="future"),        # excluded everywhere
+        ])
+        c = ds.calculate(data)["categories"][0]
+        self.assertEqual(c["items"], 6)
+        self.assertEqual(c["development"]["points"], 100 + 100 + 75 + 50 + 25 + 0)
+        self.assertEqual(c["development"]["percent"], 350 * 100 // 600)
+        self.assertEqual(c["testing"]["points"], 100 + 0 + 100 + 25 + 0 + 0)
+        self.assertEqual(c["readiness"]["points"], 100 + 0 + 50 + 0 + 0 + 0)
+        self.assertEqual(c["development"]["counts"]["complete"], 2)
+        self.assertEqual(c["testing"]["counts"], {"production": 2, "automated": 0, "demo": 1, "none": 3})
+
+    def test_untested_feature_gets_full_development_credit(self):
+        cat = roadmap()["categories"][0]["id"]
+        data, _ = only([item(id=f"{cat}.a", category=cat)])
+        c = ds.calculate(data)["categories"][0]
+        self.assertEqual((c["development"]["percent"], c["testing"]["percent"], c["readiness"]["percent"]), (100, 0, 0))
+
+    def test_future_items_never_lower_current_figures(self):
+        before = ds.calculate(roadmap())["overall"]
+        after = ds.calculate(with_items(item(implementation="not_started", scope="future", title="Some idea")))["overall"]
+        for k in ("development", "testing", "readiness"):
+            self.assertEqual(before[k]["percent"], after[k]["percent"])
+
+    def test_overall_is_consistent(self):
         data = roadmap()
         stats = ds.calculate(data)
         o = stats["overall"]
-        self.assertEqual(o["total"], len(data["items"]))
-        self.assertEqual(o["complete"], sum(1 for i in data["items"] if i["status"] == "complete"))
-        self.assertEqual(sum(o["counts"].values()), o["total"])
-        self.assertEqual(sum(c["complete"] for c in stats["categories"]), o["complete"])
-        self.assertEqual(sum(c["counted"] for c in stats["categories"]), o["counted"])
-        self.assertEqual(o["percent"], o["complete"] * 100 // o["counted"])
-
-    def test_adding_unverified_items_never_raises_completion(self):
-        before = ds.calculate(roadmap())["overall"]["percent"]
-        after = ds.calculate(with_items(item(status="awaiting_verification", evidence=["code"])))["overall"]["percent"]
-        self.assertLessEqual(after, before)
+        cur = [i for i in data["items"] if i["scope"] == "current"]
+        self.assertEqual(o["items"], len(cur))
+        self.assertEqual(stats["futureItems"], len(data["items"]) - len(cur))
+        for k in ("development", "testing", "readiness"):
+            self.assertEqual(sum(c[k]["points"] for c in stats["categories"]), o[k]["points"])
+            self.assertEqual(sum(o[k]["counts"].values()), len(cur))
+            self.assertEqual(o[k]["percent"], o[k]["points"] * 100 // o[k]["max"])
+        L = stats["lists"]
+        self.assertEqual(len(L["incomplete"]), len(cur) - o["development"]["counts"]["complete"])
+        self.assertEqual(len(L["future"]), stats["futureItems"])
 
 
 class Generated(unittest.TestCase):
@@ -150,32 +191,31 @@ class Generated(unittest.TestCase):
     def test_output_is_deterministic(self):
         self.assertEqual(ds.build(), ds.build())
 
-    def test_svgs_are_well_formed_and_accessible(self):
+    def test_svgs_and_badges_are_well_formed(self):
         files = ds.build()
-        for p in (ds.OUT_SVG, ds.OUT_SVG_DARK):
+        o = ds.calculate(roadmap())["overall"]
+        for p in (ds.OUT_SVG, ds.OUT_SVG_DARK, *ds.BADGES.values()):
             root = ET.fromstring(files[p])
-            self.assertTrue(root.tag.endswith("svg"))
-            self.assertEqual(root.get("role"), "img")
-            title = root.find("{http://www.w3.org/2000/svg}title")
-            self.assertIsNotNone(title)
-            self.assertIn("% complete", title.text)
+            self.assertTrue(root.tag.endswith("svg"), p)
+            self.assertIsNotNone(root.find("{http://www.w3.org/2000/svg}title"), p)
+        for k, path in ds.BADGES.items():
+            self.assertIn(f"{o[k]['percent']}%", files[path])
+        for k in ("development", "testing", "readiness"):
+            self.assertIn(f">{o[k]['percent']}%<", files[ds.OUT_SVG])
         self.assertIn('fill="#0d1117"', files[ds.OUT_SVG_DARK])
-        self.assertIn('fill="#ffffff"', files[ds.OUT_SVG])
 
-    def test_readme_block(self):
+    def test_readme_block_shows_three_separate_indicators(self):
         readme = ds.build()[ds.README]
         self.assertEqual(readme.count(ds.START), 1)
-        self.assertEqual(readme.count(ds.END), 1)
         block = readme[readme.index(ds.START): readme.index(ds.END)]
-        stats = ds.calculate(roadmap())
-        self.assertIn(f"**{stats['overall']['percent']}% complete**", block)
+        o = ds.calculate(roadmap())["overall"]
+        for k, label, _f, _t in ds.INDICATORS:
+            self.assertIn(f"**{label}**", block)
+            self.assertIn(f"**{o[k]['percent']}%**", block)
+            self.assertIn(ds.BADGES[k], block)
         self.assertIn('srcset="docs/dev-status-dark.svg"', block)
         self.assertIn('href="ROADMAP.md"', block)
-        for c in stats["categories"]:
-            self.assertIn(c["title"], block)
-        for s in stats["statuses"]:
-            self.assertIn(s["label"], block)
-        # The block sits right after the badges and navigation, before the hero screenshot.
+        self.assertIn(ds.METHODOLOGY, block)
         self.assertLess(readme.index('href="docs/QUICKSTART.md">Quick start'), readme.index(ds.START))
         self.assertLess(readme.index(ds.END), readme.index("infrastructure-dashboard-dark.png"))
 
@@ -187,13 +227,16 @@ class Generated(unittest.TestCase):
 
     def test_relative_links_resolve(self):
         files = ds.build()
-        for path in (ds.README, ds.OUT_ROADMAP):
-            text = files[path]
+        for path in (ds.README, ds.OUT_ROADMAP, ds.METHODOLOGY):
+            text = files.get(path) or (ROOT / path).read_text(encoding="utf-8")
+            base = (ROOT / path).parent
             for m in re.finditer(r'\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"', text):
                 target = (m.group(1) or m.group(2)).split("#")[0]
                 if not target or target.startswith(("http://", "https://", "mailto:")):
                     continue
-                self.assertTrue((ROOT / target).exists() or target in files, f"{path}: broken link {target}")
+                resolved = (base / target).resolve()
+                rel = os.path.relpath(resolved, ROOT)
+                self.assertTrue(resolved.exists() or rel in files, f"{path}: broken link {target}")
 
     def test_roadmap_anchors_resolve(self):
         text = ds.build()[ds.OUT_ROADMAP]

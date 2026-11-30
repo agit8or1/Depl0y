@@ -2,320 +2,348 @@
 
 # Depl0y roadmap and development status
 
-**44% complete** — 44 of 99 tracked items verified on a production install (as of 2026-11-30).
+As of 2026-11-30, across 92 current-release features:
+
+| Indicator | Progress |
+|---|---|
+| **Development completion** | `██████████████████░░` **93%** |
+| **Testing & validation** | `██████████░░░░░░░░░░` **54%** |
+| **Production readiness** | `████████░░░░░░░░░░░░` **44%** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: 44% complete">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 93%, Testing &amp; validation 54%, Production readiness 44%">
 </picture>
 
-This page is generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth. The same data is published for tools as [`docs/dev-status.json`](docs/dev-status.json).
+Generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth, by `scripts/dev_status.py`. Machine-readable output: [`docs/dev-status.json`](docs/dev-status.json). Methodology: [`docs/STATUS_METHODOLOGY.md`](docs/STATUS_METHODOLOGY.md).
 
-**Contents:** [How an item is graded](#how-an-item-is-graded) · [Summary](#summary) · [Proxmox cluster and host management](#proxmox-cluster-and-host-management) · [VM and container management](#vm-and-container-management) · [Provisioning and deployment](#provisioning-and-deployment) · [iDRAC, iLO and Redfish integration](#idrac-ilo-and-redfish-integration) · [Hardware inventory and health monitoring](#hardware-inventory-and-health-monitoring) · [Storage and networking](#storage-and-networking) · [Automation and orchestration](#automation-and-orchestration) · [Security and access control](#security-and-access-control) · [MSP and product integrations](#msp-and-product-integrations) · [User interface and experience](#user-interface-and-experience) · [Installation and upgrades](#installation-and-upgrades) · [Testing and production readiness](#testing-and-production-readiness) · [What comes next](#what-comes-next) · [Keeping this page honest](#keeping-this-page-honest)
+**Contents:** [How the figures are calculated](#how-the-figures-are-calculated) · [Summary](#summary) · [Proxmox cluster and host management](#proxmox-cluster-and-host-management) · [VM and container management](#vm-and-container-management) · [Provisioning and deployment](#provisioning-and-deployment) · [iDRAC, iLO and Redfish integration](#idrac-ilo-and-redfish-integration) · [Hardware inventory and health monitoring](#hardware-inventory-and-health-monitoring) · [Storage and networking](#storage-and-networking) · [Automation and orchestration](#automation-and-orchestration) · [Security and access control](#security-and-access-control) · [MSP and product integrations](#msp-and-product-integrations) · [User interface and experience](#user-interface-and-experience) · [Installation and upgrades](#installation-and-upgrades) · [Testing and production readiness](#testing-and-production-readiness) · [Implemented, awaiting testing](#implemented-awaiting-testing) · [Still being built](#still-being-built) · [Future](#future) · [Keeping this page honest](#keeping-this-page-honest)
 
-## How an item is graded
+## How the figures are calculated
 
-| Status | Meaning |
-|---|---|
-| 🟢 Complete | Working on a production install, with the evidence named in the item. **Only these count toward completion.** |
-| 🔵 Awaiting verification | Built (and often tested), but not yet seen working on real infrastructure. |
-| 🟡 Partial | Some of it works; a named part is missing. |
-| 🟣 In progress | Being worked on now. |
-| ⚪ Planned | Intended, not started. |
-| 🔴 Blocked | Cannot be finished or verified until the named blocker is removed. |
-| ⚫ Deferred | Deliberately out of scope for now. Not counted in the percentage. |
+Every feature carries three independent fields. Each indicator is the sum of its credits divided by 100 × the number of current-release features, rounded down. Future features are excluded from all three.
 
-Evidence: `production`: verified on a production install; `automated-tests`: covered by automated tests in CI; `demo`: shown against the mock demo instance; `code`: implemented, not exercised; `none`: nothing yet.
+| Development completion | Credit | | Testing & validation | Credit | | Production readiness | Credit |
+|---|---|---|---|---|---|---|---|
+| 🟢 Implemented — Fully implemented; tested or not, minor bugs or cosmetic issues allowed | 100% | | Verified in production — Seen working on real infrastructure (production install, real Proxmox/BMC) | 100% | | ✅ Ready — Implemented, verified in production, no open major defect | 100% |
+| 🟡 Substantially implemented — Works; a named, non-core part is missing | 75% | | Automated tests — Exercised by automated tests in CI, not yet on real infrastructure | 50% | | ⚠️ Limited — Partly verified in production; a named part is unverified, or a known defect or gap remains | 50% |
+| 🟠 Partially implemented — Significant functionality missing | 50% | | Mock demo only — Exercised by hand against the mock demo instance only | 25% | | — Not ready — Not yet something to rely on in production | 0% |
+| 🔴 Early implementation — Skeleton, settings-only storage, placeholder UI or stub | 25% | | Untested — No test evidence | 0% | |  |  |
+| ⚪ Not started — No code | 0% | |  |  | |  |  |
 
-Completion is `complete ÷ (all items − deferred)`, rounded down. Production evidence comes from the maintainer's own install (its audit log, BMC history and job records), and the generator refuses an item marked complete without it. Pushing code never raises the number on its own.
+A feature is never marked unbuilt because it has not been tested, reviewed or accepted; that shows up in the testing and readiness figures instead. Placeholders, settings forms that nothing reads, mocks and stubs get early-implementation credit at most. Testing credit needs named evidence; the generator rejects production validation without a `verified` date and readiness without production validation.
 
 ## Summary
 
-| Category | Progress | Complete | 🔵 | 🟡 | 🟣 | ⚪ | 🔴 | ⚫ |
-|---|---|---|---|---|---|---|---|---|
-| [Proxmox cluster and host management](#proxmox-cluster-and-host-management) | `████░░░░░░` 45% | 5 / 11 | 4 | 0 | 0 | 2 | 0 | 0 |
-| [VM and container management](#vm-and-container-management) | `████░░░░░░` 44% | 4 / 9 | 5 | 0 | 0 | 0 | 0 | 0 |
-| [Provisioning and deployment](#provisioning-and-deployment) | `███░░░░░░░` 33% | 3 / 9 | 4 | 0 | 0 | 0 | 2 | 0 |
-| [iDRAC, iLO and Redfish integration](#idrac-ilo-and-redfish-integration) | `███████░░░` 75% | 6 / 8 | 0 | 0 | 0 | 1 | 1 | 0 |
-| [Hardware inventory and health monitoring](#hardware-inventory-and-health-monitoring) | `████████░░` 85% | 6 / 7 | 1 | 0 | 0 | 0 | 0 | 1 |
-| [Storage and networking](#storage-and-networking) | `██░░░░░░░░` 25% | 2 / 8 | 5 | 1 | 0 | 0 | 0 | 0 |
-| [Automation and orchestration](#automation-and-orchestration) | `█░░░░░░░░░` 12% | 1 / 8 | 6 | 0 | 0 | 1 | 0 | 0 |
-| [Security and access control](#security-and-access-control) | `█████░░░░░` 54% | 6 / 11 | 3 | 1 | 0 | 1 | 0 | 0 |
-| [MSP and product integrations](#msp-and-product-integrations) | `█░░░░░░░░░` 16% | 1 / 6 | 2 | 1 | 0 | 2 | 0 | 1 |
-| [User interface and experience](#user-interface-and-experience) | `████░░░░░░` 44% | 4 / 9 | 2 | 1 | 0 | 2 | 0 | 0 |
-| [Installation and upgrades](#installation-and-upgrades) | `█████░░░░░` 50% | 3 / 6 | 2 | 0 | 0 | 1 | 0 | 2 |
-| [Testing and production readiness](#testing-and-production-readiness) | `████░░░░░░` 42% | 3 / 7 | 0 | 2 | 1 | 1 | 0 | 0 |
-| **All categories** | `████░░░░░░` **44%** | **44 / 99** | 34 | 6 | 1 | 11 | 3 | 4 |
+| Category | Development | Testing & validation | Production readiness | Features | Future |
+|---|---|---|---|---|---|
+| [Proxmox cluster and host management](#proxmox-cluster-and-host-management) | `██████████` 100% | 52% | 37% | 12 | 1 |
+| [VM and container management](#vm-and-container-management) | `██████████` 100% | 47% | 44% | 9 | 0 |
+| [Provisioning and deployment](#provisioning-and-deployment) | `████████░░` 86% | 33% | 33% | 9 | 0 |
+| [iDRAC, iLO and Redfish integration](#idrac-ilo-and-redfish-integration) | `█████████░` 92% | 89% | 78% | 7 | 1 |
+| [Hardware inventory and health monitoring](#hardware-inventory-and-health-monitoring) | `█████████░` 96% | 85% | 85% | 7 | 1 |
+| [Storage and networking](#storage-and-networking) | `█████████░` 96% | 28% | 25% | 8 | 0 |
+| [Automation and orchestration](#automation-and-orchestration) | `█████████░` 94% | 27% | 11% | 9 | 1 |
+| [Security and access control](#security-and-access-control) | `█████████░` 90% | 75% | 50% | 10 | 1 |
+| [MSP and product integrations](#msp-and-product-integrations) | `███████░░░` 75% | 37% | 25% | 4 | 3 |
+| [User interface and experience](#user-interface-and-experience) | `██████████` 100% | 70% | 66% | 6 | 3 |
+| [Installation and upgrades](#installation-and-upgrades) | `█████████░` 95% | 60% | 60% | 5 | 3 |
+| [Testing and production readiness](#testing-and-production-readiness) | `████████░░` 87% | 58% | 33% | 6 | 1 |
+| **All categories** | `█████████░` **93%** | **54%** | **44%** | **92** | 15 |
 
 ## Proxmox cluster and host management
 
-45% — 5 of 11 verified.
+Development 100% · testing 52% · readiness 37% · 12 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | Register a Proxmox endpoint with an API token <br><sub>`proxmox.endpoint-registration`</sub> | production | The production install registers its cluster this way; connection test and poll recorded in the audit log. *Verified 2026-04-17.* |
-| 🟢 Complete | Node detail: RRD charts, guests, storage, tasks <br><sub>`proxmox.node-views`</sub> | production | In daily use on the production cluster; 51,840 node metric snapshots recorded. *Verified 2026-11-15.* |
-| 🟢 Complete | Join a node to a cluster (fingerprint fetched automatically) <br><sub>`proxmox.cluster-join`</sub> | production | Three successful joins recorded in the production audit log. *Verified 2026-04-17.* |
-| 🟢 Complete | Cluster status, quorum and HA service health <br><sub>`proxmox.cluster-status`</sub> | production, automated-tests | Used by the HA wizards on the production cluster; quorum logic covered by test_ha_failover.py. *Verified 2026-10-19.* |
-| 🟢 Complete | Node terminal over SSH <br><sub>`proxmox.node-terminal`</sub> | production | vncshell sessions to pve01 recorded in the production audit log. *Verified 2026-04-27.* |
-| 🔵 Awaiting verification | Several clusters and standalone hosts in one installation <br><sub>`proxmox.multi-endpoint`</sub> | demo | Shown against the mock three-site demo only. The production install has one endpoint. |
-| 🔵 Awaiting verification | OS-level node shutdown and reboot through pvesh <br><sub>`proxmox.os-power`</sub> | code | No production use recorded. |
-| 🔵 Awaiting verification | Node maintenance preview (where each guest would go and why) <br><sub>`proxmox.node-maintenance-preview`</sub> | automated-tests | Released in 2.2.115 with a simulated-cluster test suite; not yet used on a real node. [Docs](docs/NODE_MAINTENANCE.md) |
-| 🔵 Awaiting verification | Verified node evacuation <br><sub>`proxmox.node-evacuation`</sub> | automated-tests | No real migration run through it yet. Still to confirm whether reading migrate preconditions needs VM.Migrate and how HA treats disabled resources. [Docs](docs/NODE_MAINTENANCE.md) |
-| ⚪ Planned | Validated least-privilege Proxmox role for Depl0y's token <br><sub>`proxmox.least-privilege-role`</sub> | none | Known limitation: Depl0y is only exercised with privilege separation disabled. |
-| ⚪ Planned | Routine testing against Proxmox VE 9 <br><sub>`proxmox.pve9`</sub> | none | Developed against Proxmox VE 8.x. HA-rule code paths for 9 have unit tests only. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Register a Proxmox endpoint with an API token <br><sub>`proxmox.endpoint-registration`</sub> | 🟢 Implemented | Production | ✅ Ready | The production install registers its cluster this way; connection test and poll recorded in the audit log. *Verified 2026-04-17.* |
+| Several clusters and standalone hosts in one installation, with a federated dashboard and site map <br><sub>`proxmox.multi-endpoint`</sub> | 🟢 Implemented | Mock demo | — Not ready | Federation summary queries every registered host in parallel (api/proxmox.py) and FederatedDashboard.vue aggregates them. Shown only against the mock three-site demo; production has one endpoint. Map tiles come from openstreetmap.org. |
+| Node detail: RRD charts, guests, storage, tasks <br><sub>`proxmox.node-views`</sub> | 🟢 Implemented | Production | ✅ Ready | In daily use on the production cluster; 51,840 node metric snapshots recorded. *Verified 2026-11-15.* |
+| Cluster create, join and node removal <br><sub>`proxmox.cluster-join`</sub> | 🟢 Implemented | Production | ⚠️ Limited | api/cluster.py and ClusterJoinWizard.vue. Join verified (three successful joins in the production audit log); create and remove have not been run. *Verified 2026-04-17.* |
+| Cluster status, quorum and HA service health <br><sub>`proxmox.cluster-status`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Used by the HA wizards on the production cluster; quorum logic covered by test_ha_failover.py. *Verified 2026-10-19.* |
+| Node terminal over SSH <br><sub>`proxmox.node-terminal`</sub> | 🟢 Implemented | Production | ✅ Ready | vncshell sessions to pve01 recorded in the production audit log. *Verified 2026-04-27.* |
+| Node shutdown and reboot through the Proxmox API <br><sub>`proxmox.os-power`</sub> | 🟢 Implemented | Untested | — Not ready | node_power_command (api/node.py) posts nodes/{node}/status; ProxmoxHosts.vue power menu. No production use recorded. |
+| Node maintenance preview (where each guest would go and why) <br><sub>`proxmox.node-maintenance-preview`</sub> | 🟢 Implemented | Automated tests | — Not ready | services/node_evacuation.py build_preview, NodeMaintenancePanel.vue; simulated-cluster tests in test_node_evacuation.py. Not yet run on a real node. [Docs](docs/NODE_MAINTENANCE.md) |
+| Verified node evacuation <br><sub>`proxmox.node-evacuation`</sub> | 🟢 Implemented | Automated tests | — Not ready | run_evacuation follows each migration to its target (services/node_evacuation.py); tested against a simulator. Jobs are held in memory and lost on a backend restart. No real migration run through it yet; still to confirm whether reading migrate preconditions needs VM.Migrate. [Docs](docs/NODE_MAINTENANCE.md) |
+| Proxmox VE and PBS host package updates <br><sub>`proxmox.host-updates`</sub> | 🟢 Implemented | Untested | — Not ready | api/updates_mgmt.py refresh and apply with task tracking; Updates.vue. No production run recorded. |
+| Proxmox users, groups, roles and API tokens <br><sub>`proxmox.pve-access`</sub> | 🟢 Implemented | Untested | — Not ready | api/pve_access.py (18 routes); PveUsers.vue. PVEUsers.vue is a duplicate view. No production change recorded. |
+| Proxmox resource pools <br><sub>`proxmox.resource-pools`</sub> | 🟢 Implemented | Untested | — Not ready | Pool CRUD; ResourcePools.vue and PvePools.vue. No production change recorded. |
+| Validated least-privilege Proxmox role for Depl0y's token *(future)* <br><sub>`proxmox.least-privilege-role`</sub> | 🔴 Early implementation | Untested | — Not ready | Only the node-maintenance subset has documented roles (docs/NODE_MAINTENANCE.md); the main token is used with privilege separation disabled. |
 
 ## VM and container management
 
-44% — 4 of 9 verified.
+Development 100% · testing 47% · readiness 44% · 9 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | VM start, stop and restart <br><sub>`guests.lifecycle`</sub> | production | Start and stop actions recorded in the production audit log. *Verified 2026-04-27.* |
-| 🟢 Complete | noVNC console with per-host permissions <br><sub>`guests.console`</sub> | production, automated-tests | 200+ console tickets issued in production; WebSocket tickets since 2.2.114 (test_console_auth.py). *Verified 2026-11-10.* |
-| 🟢 Complete | Migrate a VM between nodes <br><sub>`guests.migrate`</sub> | production | 19 migrations recorded in the production audit log. *Verified 2026-04-27.* |
-| 🟢 Complete | Guest inventory and search across nodes <br><sub>`guests.inventory`</sub> | production | 127 guests tracked on the production install. *Verified 2026-11-15.* |
-| 🔵 Awaiting verification | Edit VM hardware (CPU, RAM, disks, NICs) <br><sub>`guests.config-edit`</sub> | code | No production change recorded. |
-| 🔵 Awaiting verification | Snapshots: create, roll back, delete <br><sub>`guests.snapshots`</sub> | code | No production use recorded. |
-| 🔵 Awaiting verification | Clone and convert to template <br><sub>`guests.clone-template`</sub> | code | Cloning from cloud-image templates is exercised by provisioning; manual clone/convert is not recorded. |
-| 🔵 Awaiting verification | LXC containers: create, lifecycle, terminal <br><sub>`guests.lxc`</sub> | demo | Listed in the demo gallery; no container created through Depl0y in production. |
-| 🔵 Awaiting verification | Bulk operations and VM groups <br><sub>`guests.bulk`</sub> | code | No production use recorded; no VM groups defined. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| VM start, stop and restart <br><sub>`guests.lifecycle`</sub> | 🟢 Implemented | Production | ✅ Ready | Start and stop actions recorded in the production audit log. *Verified 2026-04-27.* |
+| noVNC console with per-host permissions <br><sub>`guests.console`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | 200+ console tickets issued in production; WebSocket tickets since 2.2.114 (test_console_auth.py). noVNC loads from cdn.jsdelivr.net. *Verified 2026-11-10.* |
+| Migrate a VM between nodes <br><sub>`guests.migrate`</sub> | 🟢 Implemented | Production | ✅ Ready | 19 migrations recorded in the production audit log; MigrationWizard.vue. *Verified 2026-04-27.* |
+| Guest inventory, tags and search across nodes <br><sub>`guests.inventory`</sub> | 🟢 Implemented | Production | ✅ Ready | 127 guests tracked on the production install; tags and global search in VMSearch.vue. *Verified 2026-11-15.* |
+| Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init <br><sub>`guests.config-edit`</sub> | 🟢 Implemented | Untested | — Not ready | api/vm_config.py config, disk, NIC, PCI/USB/TPM/EFI routes; VMDetail.vue, PCIPassthrough.vue, CloudInitEditor.vue. No production change recorded. |
+| Snapshots: create, roll back, delete <br><sub>`guests.snapshots`</sub> | 🟢 Implemented | Untested | — Not ready | VM and LXC snapshot routes; SnapshotManager.vue. No production use recorded. |
+| Clone and convert to template <br><sub>`guests.clone-template`</sub> | 🟢 Implemented | Untested | — Not ready | vm_config.py clone and template routes, LXC clone. Manual clone/convert not recorded in production. |
+| LXC containers: create, lifecycle, terminal <br><sub>`guests.lxc`</sub> | 🟢 Implemented | Mock demo | — Not ready | api/node.py LXC routes, ws/lxc terminal; CreateLXC.vue, ContainerDetail.vue. Mock demo only; no container created through Depl0y in production. |
+| Bulk operations and VM groups <br><sub>`guests.bulk`</sub> | 🟢 Implemented | Untested | — Not ready | api/bulk_ops.py (power, rolling restart, snapshot, migrate, scripts) and api/vm_groups.py; no production use recorded. |
 
 ## Provisioning and deployment
 
-33% — 3 of 9 verified.
+Development 86% · testing 33% · readiness 33% · 9 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | Cloud-image VM with cloud-init (Ubuntu 24.04) <br><sub>`provisioning.cloud-image-ubuntu`</sub> | production, automated-tests | About 30 production VMs created from the Ubuntu 24.04 image since March 2026; user-data covered by test_cloudinit_user_data.py. *Verified 2026-11-15.* |
-| 🟢 Complete | VMID reservations for concurrent creates <br><sub>`provisioning.vmid-reservations`</sub> | production, automated-tests | Every production create since its release uses it; test_vmid_reservations.py. *Verified 2026-11-15.* |
-| 🟢 Complete | LLM VM deployment: Ollama, Stable Diffusion (ComfyUI) <br><sub>`provisioning.llm-ollama`</sub> | production | Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. *Verified 2026-03-14.* [Docs](docs/LLM_DEPLOY_GUIDE.md) |
-| 🔵 Awaiting verification | Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar) <br><sub>`provisioning.cloud-image-catalogue`</sub> | code | 15 images downloaded in production; only Ubuntu 24.04 has been deployed. |
-| 🔵 Awaiting verification | Create a VM from an ISO <br><sub>`provisioning.iso-vm`</sub> | code | ISO library in use (11 ISOs); no ISO-based create recorded recently. |
-| 🔵 Awaiting verification | LLM engines llama.cpp, vLLM and LocalAI <br><sub>`provisioning.llm-other-engines`</sub> | code | Never deployed. [Docs](docs/LLM_DEPLOY_GUIDE.md) |
-| 🔵 Awaiting verification | Import OVA, OVF, VMDK, VHD(X), QCOW2 and RAW <br><sub>`provisioning.import-files`</sub> | code | No production import recorded. |
-| 🔴 Blocked | NVIDIA and AMD GPU passthrough for LLM VMs <br><sub>`provisioning.llm-gpu`</sub> | code | Driver installation and passthrough have never run on real hardware. **Blocked by:** No GPU in the test or production cluster. |
-| 🔴 Blocked | Pull VMs from ESXi or vCenter <br><sub>`provisioning.import-vmware`</sub> | code | pyVmomi path has never connected to a real VMware host. **Blocked by:** No ESXi or vCenter host available to test against. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Cloud-image VM with cloud-init (Ubuntu 24.04) <br><sub>`provisioning.cloud-image-ubuntu`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | About 30 production VMs created from the Ubuntu 24.04 image since March 2026; user-data covered by test_cloudinit_user_data.py. *Verified 2026-11-15.* |
+| Create a VM from an ISO <br><sub>`provisioning.iso-vm`</sub> | 🟢 Implemented | Untested | — Not ready | api/isos.py upload/download; deployment.py attaches the ISO and VirtIO drivers for Windows. No ISO-based create recorded recently. |
+| VMID reservations for concurrent creates <br><sub>`provisioning.vmid-reservations`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Every production create since its release uses it; test_vmid_reservations.py. *Verified 2026-11-15.* |
+| LLM VM deployment: Ollama, Stable Diffusion (ComfyUI) <br><sub>`provisioning.llm-ollama`</sub> | 🟢 Implemented | Production | ✅ Ready | Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. *Verified 2026-03-14.* [Docs](docs/LLM_DEPLOY_GUIDE.md) |
+| Import OVA, OVF, VMDK, VHD(X), QCOW2 and RAW <br><sub>`provisioning.import-files`</sub> | 🟢 Implemented | Untested | — Not ready | services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. No production import recorded. |
+| Pull VMs from ESXi or vCenter <br><sub>`provisioning.import-vmware`</sub> | 🟢 Implemented | Untested | — Not ready | services/vmware_service.py: pyVmomi connect, list, cold copy of VMDK extents. No warm or live migration. **Blocked:** No ESXi or vCenter host available to test against. |
+| NVIDIA and AMD GPU passthrough for LLM VMs <br><sub>`provisioning.llm-gpu`</sub> | 🟡 Substantially implemented | Untested | — Not ready | PCI listing, q35/UEFI and hostpci attach, NVIDIA driver install. The AMD path installs rocm-hip-sdk without AMD's repository and ignores the failure, so AMD drivers do not install. **Blocked:** No GPU in the test or production cluster. |
+| Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar) <br><sub>`provisioning.cloud-image-catalogue`</sub> | 🟠 Partially implemented | Untested | — Not ready | One generic cloud-init for every image (services/cloudinit.py): Flatcar needs Ignition and gets cloud-init, runcmd assumes systemd (breaks Alpine's OpenRC), and package updates only cover apt/dnf/yum. Images downloaded in production; only Ubuntu 24.04 deployed. |
+| LLM engines llama.cpp, vLLM and LocalAI <br><sub>`provisioning.llm-other-engines`</sub> | 🟠 Partially implemented | Untested | — Not ready | vLLM is complete. llama.cpp is built but no GGUF model is downloaded and no service is started, so nothing serves; LocalAI ignores the selected model (services/llm_cloudinit.py). Never deployed. [Docs](docs/LLM_DEPLOY_GUIDE.md) |
 
 ## iDRAC, iLO and Redfish integration
 
-75% — 6 of 8 verified.
+Development 92% · testing 89% · readiness 78% · 7 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | Dell iDRAC over Redfish (iDRAC 7 and 9) <br><sub>`bmc.idrac-redfish`</sub> | production | BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter. iDRAC 8 has not been seen. *Verified 2026-11-18.* |
-| 🟢 Complete | BMC power actions (on, off, reset, cycle, PXE) <br><sub>`bmc.power`</sub> | production | Power On through the BMC recorded three times in production. Force Off, Reset, Cycle and PXE are not recorded. *Verified 2026-07-22.* |
-| 🟢 Complete | SSH hardware reporting alongside Redfish <br><sub>`bmc.ssh-fallback`</sub> | production, automated-tests | Runs in parallel with Redfish on every production node; host keys pinned (test_ssh_host_keys.py). *Verified 2026-11-15.* |
-| 🟢 Complete | Follow BMCs to new DHCP addresses by MAC <br><sub>`bmc.dhcp-follow`</sub> | production | Recovered all production BMCs after they were renumbered at once (2.2.108). *Verified 2026-11-05.* |
-| 🟢 Complete | System event log view and clear <br><sub>`bmc.sel`</sub> | production | SEL cleared on the PBS host's iDRAC in production. *Verified 2026-04-20.* |
-| 🟢 Complete | Standalone BMCs not attached to a Proxmox node <br><sub>`bmc.standalone`</sub> | production | One standalone iDRAC registered and polled in production. *Verified 2026-11-05.* |
-| ⚪ Planned | Virtual media and BMC console launch <br><sub>`bmc.virtual-media`</sub> | none | Not implemented. |
-| 🔴 Blocked | HPE iLO over Redfish <br><sub>`bmc.ilo`</sub> | demo | Exercised only against the mock Redfish server. **Blocked by:** No HPE hardware available to test against. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Dell iDRAC over Redfish (iDRAC 7 and 9) <br><sub>`bmc.idrac-redfish`</sub> | 🟢 Implemented | Production | ✅ Ready | BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter. iDRAC 8 has not been seen. *Verified 2026-11-18.* |
+| BMC power actions (on, off, reset, cycle, PXE) <br><sub>`bmc.power`</sub> | 🟢 Implemented | Production | ⚠️ Limited | Power On through the BMC recorded three times in production. Force Off, Reset, Power Cycle and PXE have not been run. *Verified 2026-07-22.* |
+| SSH hardware reporting alongside Redfish <br><sub>`bmc.ssh-fallback`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Runs in parallel with Redfish on every production node; host keys pinned (test_ssh_host_keys.py). *Verified 2026-11-15.* |
+| Follow BMCs to new DHCP addresses by MAC <br><sub>`bmc.dhcp-follow`</sub> | 🟢 Implemented | Production | ✅ Ready | Recovered all production BMCs after they were renumbered at once (2.2.108). *Verified 2026-11-05.* |
+| System event log view and clear <br><sub>`bmc.sel`</sub> | 🟢 Implemented | Production | ✅ Ready | SEL cleared on the PBS host's iDRAC in production. *Verified 2026-04-20.* |
+| Standalone BMCs not attached to a Proxmox node <br><sub>`bmc.standalone`</sub> | 🟢 Implemented | Production | ✅ Ready | One standalone iDRAC registered and polled in production. *Verified 2026-11-05.* |
+| HPE iLO over Redfish <br><sub>`bmc.ilo`</sub> | 🟠 Partially implemented | Mock demo | — Not ready | Standard Redfish paths only (services/idrac.py): no HPE Oem parsing, model detection is Dell-only, and SEL clear uses Dell paths that iLO does not have. Exercised only against the mock Redfish server. **Blocked:** No HPE hardware available to test against. |
+| Virtual media and BMC console launch *(future)* <br><sub>`bmc.virtual-media`</sub> | 🔴 Early implementation | Untested | — Not ready | Only a link that opens the BMC's own web interface (IDracManagement.vue); no Redfish VirtualMedia or console proxy. |
 
 ## Hardware inventory and health monitoring
 
-85% — 6 of 7 verified.
+Development 96% · testing 85% · readiness 85% · 7 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | CPU, DIMM, controller, drive and NIC inventory <br><sub>`hardware.inventory`</sub> | production | Populated for every production BMC. *Verified 2026-11-18.* |
-| 🟢 Complete | Server model detection with manual override <br><sub>`hardware.model-detection`</sub> | production | Manual override in use for one production node whose BMC exposes no model. *Verified 2026-09-18.* |
-| 🟢 Complete | Health rollup, power draw and temperature <br><sub>`hardware.health-power-temp`</sub> | production | Live on the iDRAC page for all production servers. One iDRAC reports a phantom Critical rollup with no SEL entry. *Verified 2026-11-18.* |
-| 🟢 Complete | 120-day BMC reading history <br><sub>`hardware.history`</sub> | production | More than 140,000 readings stored in production since 2.2.108. *Verified 2026-11-30.* |
-| 🟢 Complete | Daily Dell firmware catalog check <br><sub>`hardware.firmware-dell`</sub> | production | Results present in the production BMC status cache. *Verified 2026-11-30.* |
-| 🟢 Complete | Built-in health alerts and recommendations <br><sub>`hardware.alerts`</sub> | production | 2,500+ alert events and 73 recommendations raised in production. *Verified 2026-11-30.* |
-| 🔵 Awaiting verification | Node power profiles and energy cost <br><sub>`hardware.node-power-cost`</sub> | code | One profile exists in production; cost figures not checked against a meter. |
-| ⚫ Deferred | HPE firmware version check <br><sub>`hardware.firmware-hpe`</sub> | none | Deferred until iLO support itself can be verified (bmc.ilo). |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| CPU, DIMM, controller, drive and NIC inventory <br><sub>`hardware.inventory`</sub> | 🟢 Implemented | Production | ✅ Ready | Populated for every production BMC. *Verified 2026-11-18.* |
+| Server model detection with manual override <br><sub>`hardware.model-detection`</sub> | 🟢 Implemented | Production | ✅ Ready | Manual override in use for one production node whose BMC exposes no model. *Verified 2026-09-18.* |
+| Health rollup, power draw and temperature <br><sub>`hardware.health-power-temp`</sub> | 🟢 Implemented | Production | ✅ Ready | Live on the iDRAC page for all production servers. One iDRAC itself reports a phantom Critical rollup with no SEL entry. *Verified 2026-11-18.* |
+| 120-day BMC reading history <br><sub>`hardware.history`</sub> | 🟢 Implemented | Production | ✅ Ready | More than 140,000 readings stored in production since 2.2.108. *Verified 2026-11-30.* |
+| Daily Dell firmware catalog check <br><sub>`hardware.firmware-dell`</sub> | 🟢 Implemented | Production | ✅ Ready | Results present in the production BMC status cache. *Verified 2026-11-30.* |
+| Built-in health alerts and recommendations <br><sub>`hardware.alerts`</sub> | 🟢 Implemented | Production | ✅ Ready | alert_engine.py and analysis_engine.py; 2,500+ alert events and 73 recommendations raised in production. *Verified 2026-11-30.* |
+| Node power profiles and energy cost <br><sub>`hardware.node-power-cost`</sub> | 🟡 Substantially implemented | Untested | — Not ready | Power profiles and an estimator from BMC watts (services/ai_reports/power_cost.py); costs appear only inside AI reports, with no standalone view. Not checked against a meter. |
+| HPE firmware version check *(future)* <br><sub>`hardware.firmware-hpe`</sub> | ⚪ Not started | Untested | — Not ready | firmware_check.py compares against Dell's catalog only. Waits on bmc.ilo. |
 
 ## Storage and networking
 
-25% — 2 of 8 verified.
+Development 96% · testing 28% · readiness 25% · 8 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | Proxmox Backup Server: datastores and job runs <br><sub>`storage-network.pbs`</sub> | production | Two PBS servers registered; sync jobs run from Depl0y in production. *Verified 2026-09-18.* |
-| 🟢 Complete | HA-ZFS storage wizard (ZFS on LVM for replication) <br><sub>`storage-network.hazfs`</sub> | production, automated-tests | Applied on five production nodes (grow, quota and orphan-LV cleanup); test_hazfs.py. *Verified 2026-10-19.* |
-| 🔵 Awaiting verification | Storage pools and content browser <br><sub>`storage-network.storage-browser`</sub> | demo | No production action recorded. |
-| 🔵 Awaiting verification | Bridges, bonds and VLANs with apply-pending <br><sub>`storage-network.network-config`</sub> | code | Never applied in production. |
-| 🔵 Awaiting verification | SDN zones and VNets <br><sub>`storage-network.sdn`</sub> | code | No SDN configured on the production cluster. |
-| 🔵 Awaiting verification | Cluster, node and VM firewall rules, security groups, IPsets <br><sub>`storage-network.pve-firewall`</sub> | code | No production change recorded. |
-| 🔵 Awaiting verification | Proxmox backup schedules and manual backups <br><sub>`storage-network.backup-schedules`</sub> | code | No production change recorded. |
-| 🟡 Partial | Ceph management <br><sub>`storage-network.ceph`</sub> | code | A Ceph view exists; the production cluster has no Ceph, so it has never shown real data. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Storage pools and content browser <br><sub>`storage-network.storage-browser`</sub> | 🟢 Implemented | Mock demo | — Not ready | api/node.py storage, content, upload and download routes; StorageBrowser.vue. Mock demo only. |
+| Bridges, bonds and VLANs with apply and revert <br><sub>`storage-network.network-config`</sub> | 🟢 Implemented | Untested | — Not ready | Interface CRUD plus apply/revert; NetworkManagement.vue. Never applied in production. |
+| SDN zones, VNets and subnets <br><sub>`storage-network.sdn`</sub> | 🟢 Implemented | Untested | — Not ready | api/sdn.py CRUD and apply; SDNManagement.vue. Subnet editing is missing (create/delete only). No SDN on the production cluster. |
+| Cluster, node and guest firewall rules, security groups, IPsets <br><sub>`storage-network.pve-firewall`</sub> | 🟢 Implemented | Untested | — Not ready | api/pve_firewall.py plus VM and CT rule routes; PveFirewall.vue. No production change recorded. |
+| Proxmox Backup Server: datastores, snapshots and jobs <br><sub>`storage-network.pbs`</sub> | 🟢 Implemented | Production | ✅ Ready | api/pbs_mgmt.py; two PBS servers registered, sync jobs run from Depl0y in production. *Verified 2026-09-18.* |
+| Proxmox backup schedules and manual backups <br><sub>`storage-network.backup-schedules`</sub> | 🟢 Implemented | Untested | — Not ready | vzdump, backup job CRUD and history; Backup.vue, BackupManager.vue. No production change recorded. |
+| HA-ZFS storage wizard (ZFS on LVM for replication) <br><sub>`storage-network.hazfs`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Applied on five production nodes (grow, quota and orphan-LV cleanup); test_hazfs.py. *Verified 2026-10-19.* |
+| Ceph status, OSDs, monitors and pools <br><sub>`storage-network.ceph`</sub> | 🟡 Substantially implemented | Untested | — Not ready | Status, OSD/MON lists, pool CRUD, OSD actions (api/node.py); CephManager.vue. No Ceph install, OSD create/destroy, MON/MGR create or CephFS. **Blocked:** The production cluster has no Ceph. |
 
 ## Automation and orchestration
 
-12% — 1 of 8 verified.
+Development 94% · testing 27% · readiness 11% · 9 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | AI-generated infrastructure reports <br><sub>`automation.ai-reports`</sub> | production | Two reports generated in production. Scheduled reports have never run. *Verified 2026-04-20.* |
-| 🔵 Awaiting verification | Failover wizard (HA resource plus replication) <br><sub>`automation.failover-wizard`</sub> | automated-tests | 32 of 38 production guests are reported movable, but no guest has been protected and no failover has been observed. |
-| 🔵 Awaiting verification | HA rules (PVE 9) and HA groups (PVE 8) <br><sub>`automation.ha-rules`</sub> | automated-tests | test_ha_rules.py; no rule created in production. |
-| 🔵 Awaiting verification | Replication jobs: create, edit, force-sync, logs <br><sub>`automation.replication`</sub> | code | No production job created through Depl0y. |
-| 🔵 Awaiting verification | OS updates on managed Linux VMs over SSH <br><sub>`automation.vm-os-updates`</sub> | code | No production run recorded. |
-| 🔵 Awaiting verification | Linux VM agent with enrollment tokens <br><sub>`automation.vm-agent`</sub> | automated-tests | test_vm_agent_enrollment.py; no agent enrolled in production. |
-| 🔵 Awaiting verification | Clock drift audit and remediation across nodes <br><sub>`automation.time-sync`</sub> | code | Settings configured in production; remediation not recorded. |
-| ⚪ Planned | Scheduled guest actions (start, stop, snapshot on a timetable) <br><sub>`automation.scheduled-actions`</sub> | none | Not implemented. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Failover wizard (HA resource plus replication) <br><sub>`automation.failover-wizard`</sub> | 🟢 Implemented | Automated tests | — Not ready | services/ha_failover.py plan/apply/remove; HAFailoverWizard.vue; test_ha_failover.py. 32 of 38 production guests are reported movable, but no guest has been protected and no failover observed. |
+| HA rules (Proxmox VE 9) and HA groups (VE 8) <br><sub>`automation.ha-rules`</sub> | 🟢 Implemented | Automated tests | — Not ready | api/node.py detects the PVE major version; HAManagement.vue. test_ha_rules.py. No rule created in production, and VE 9 has not been run against. |
+| Replication jobs: create, edit, force-sync, logs <br><sub>`automation.replication`</sub> | 🟢 Implemented | Untested | — Not ready | api/cluster.py and per-VM routes; ReplicationManager.vue shows force-sync logs. The job log endpoint is not used by the UI. No production job created through Depl0y. |
+| OS updates on managed Linux VMs over SSH <br><sub>`automation.vm-os-updates`</sub> | 🟢 Implemented | Untested | — Not ready | services/updates.py (apt and dnf), output stored and polled live; VMManagement.vue. No production run recorded. |
+| Scheduled VM update checks and security scans <br><sub>`automation.vm-scans`</sub> | 🟢 Implemented | Untested | — Not ready | run_auto_update_checks and run_auto_security_scans in services/scheduler.py; no scan result stored in production. |
+| AI-generated infrastructure reports (on demand) <br><sub>`automation.ai-reports`</sub> | 🟢 Implemented | Production | ✅ Ready | Rules engine, data collector, hardware advisor, Markdown/HTML export (services/ai_reports/). OpenAI is the only provider. Two reports generated in production. *Verified 2026-04-20.* |
+| Clock drift audit and remediation across nodes and BMCs <br><sub>`automation.time-sync`</sub> | 🟢 Implemented | Untested | — Not ready | services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. Settings configured in production; no fix recorded. |
+| Linux VM agent with enrollment tokens <br><sub>`automation.vm-agent`</sub> | 🟡 Substantially implemented | Automated tests | — Not ready | Agent script, installer, systemd timer and enrollment (api/vm_agent.py); test_vm_agent_enrollment.py. Report-only: apt only, basic checks, no remediation channel. No agent enrolled in production. |
+| Scheduled AI reports <br><sub>`automation.ai-report-schedules`</sub> | 🟡 Substantially implemented | Untested | — Not ready | Scheduler job run_ai_report_schedules; Schedules tab. A cron cadence ignores its expression and runs hourly, monthly means 30 days, and scheduled reports are not delivered anywhere. Never run in production. |
+| Scheduled guest actions (start, stop, snapshot on a timetable) *(future)* <br><sub>`automation.scheduled-actions`</sub> | ⚪ Not started | Untested | — Not ready | No model or scheduler job; /scripts/nightly-snapshot is on demand only. |
 
 ## Security and access control
 
-54% — 6 of 11 verified.
+Development 90% · testing 75% · readiness 50% · 10 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | TOTP with backup codes <br><sub>`security.totp`</sub> | production | Enrolled and used on the production admin account. *Verified 2026-11-18.* |
-| 🟢 Complete | Fernet encryption of stored credentials <br><sub>`security.encryption-at-rest`</sub> | production | Every production Proxmox and BMC credential is stored and decrypted this way. *Verified 2026-11-30.* |
-| 🟢 Complete | TLS certificate and SSH host-key pinning <br><sub>`security.tls-ssh-pinning`</sub> | production, automated-tests | 17 first-use pins and one accepted certificate renewal in production; test_tls_trust.py, test_openssh_host_keys.py. *Verified 2026-11-18.* |
-| 🟢 Complete | Audit log of every user action <br><sub>`security.audit-log`</sub> | production | In use in production; it is the evidence source for most items on this page. *Verified 2026-11-30.* |
-| 🟢 Complete | Login lockout, IP blocking and GeoIP rules <br><sub>`security.brute-force-geoip`</sub> | production | Blocked logins and a GeoIP rule recorded in production. *Verified 2026-05-25.* |
-| 🟢 Complete | Security headers and CSP <br><sub>`security.headers`</sub> | production | CSP, frame-ancestors, nosniff and referrer policy checked on the production API response. *Verified 2026-11-30.* |
-| 🔵 Awaiting verification | Own accounts with Admin, Operator and Viewer roles <br><sub>`security.accounts-roles`</sub> | automated-tests | Route-level role checks are tested (test_role_requirements.py), but production has only an admin account. |
-| 🔵 Awaiting verification | Per-host permissions for operators and viewers <br><sub>`security.host-scoping`</sub> | automated-tests | test_host_scoping.py; not used in production. |
-| 🔵 Awaiting verification | Mandatory 2FA policy covering API keys and consoles <br><sub>`security.mandatory-2fa`</sub> | automated-tests | test_security_hardening.py; no API key exists in production. |
-| 🟡 Partial | OIDC single sign-on <br><sub>`security.oidc`</sub> | code | Settings can be stored, but there is no OIDC login flow. |
-| ⚪ Planned | CSP without 'unsafe-inline' and 'unsafe-eval' for scripts <br><sub>`security.csp-unsafe-eval`</sub> | none | The production policy still allows both. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Own accounts with Admin, Operator and Viewer roles <br><sub>`security.accounts-roles`</sub> | 🟢 Implemented | Automated tests | — Not ready | UserRole and require_admin/require_operator throughout (api/auth.py); test_role_requirements.py. Production has only an admin account, so Operator and Viewer have never been used for real. |
+| Per-host permissions for operators and viewers <br><sub>`security.host-scoping`</sub> | 🟢 Implemented | Automated tests | — Not ready | _enforce_path_host_scope, scope_to_hosts (api/auth.py); test_host_scoping.py. Not used in production. |
+| TOTP with backup codes <br><sub>`security.totp`</sub> | 🟢 Implemented | Production | ✅ Ready | Enrolled and used on the production admin account. *Verified 2026-11-18.* |
+| Mandatory 2FA policy covering API keys and consoles <br><sub>`security.mandatory-2fa`</sub> | 🟢 Implemented | Automated tests | — Not ready | Policy off/admins/all; enrolment-pending accounts refused for bearer, API key and console tickets; test_security_hardening.py. No API key exists in production. |
+| Fernet encryption of stored credentials <br><sub>`security.encryption-at-rest`</sub> | 🟢 Implemented | Production | ✅ Ready | Every production Proxmox and BMC credential is stored and decrypted this way. *Verified 2026-11-30.* |
+| TLS certificate and SSH host-key pinning <br><sub>`security.tls-ssh-pinning`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | 17 first-use pins and one accepted certificate renewal in production; test_tls_trust.py, test_openssh_host_keys.py. *Verified 2026-11-18.* |
+| Audit log of every user action <br><sub>`security.audit-log`</sub> | 🟢 Implemented | Production | ✅ Ready | In use in production; it is the evidence source for most items on this page. *Verified 2026-11-30.* |
+| Login lockout, IP blocking and GeoIP rules <br><sub>`security.brute-force-geoip`</sub> | 🟢 Implemented | Production | ⚠️ Limited | Blocked logins and a GeoIP rule recorded in production. GeoIP lookups go to ip-api.com over plain HTTP (middleware/ip_filter.py). *Verified 2026-05-25.* |
+| Security headers and CSP <br><sub>`security.headers`</sub> | 🟡 Substantially implemented | Production | ⚠️ Limited | CSP, frame-ancestors, nosniff and referrer policy checked on the production API response. They are set by the backend only; nginx serves the web app without a CSP. *Verified 2026-11-30.* |
+| OIDC single sign-on <br><sub>`security.oidc`</sub> | 🔴 Early implementation | Untested | — Not ready | Settings are stored (api/integrations.py, 'UI only — actual auth flow is not yet implemented'); no authorize/callback flow and no SSO button on the login page. |
+| Strict CSP without 'unsafe-inline' and 'unsafe-eval' for scripts *(future)* <br><sub>`security.csp-unsafe-eval`</sub> | ⚪ Not started | Untested | — Not ready | The API policy still allows both; the CDN-loaded console and terminal would need allowances. |
 
 ## MSP and product integrations
 
-16% — 1 of 6 verified.
+Development 75% · testing 37% · readiness 25% · 4 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | MSPReboot / MSPZero product family links <br><sub>`integrations.mspzero-links`</sub> | production | About and Help Us Grow pages; every URL checked to resolve publicly. *Verified 2026-10-03.* |
-| 🔵 Awaiting verification | Alert webhooks, Slack and PagerDuty <br><sub>`integrations.webhooks`</sub> | code | No webhook delivery recorded in production. |
-| 🔵 Awaiting verification | REST API with API keys and in-app explorer <br><sub>`integrations.rest-api`</sub> | automated-tests | Swagger, ReDoc and the explorer render; no API key has been used in production. |
-| 🟡 Partial | InfluxDB / Grafana metrics export <br><sub>`integrations.influxdb`</sub> | code | Settings can be stored; no exporter sends metrics. |
-| ⚪ Planned | Clientst0r: sync servers and VMs as assets <br><sub>`integrations.clientst0r`</sub> | none | Not implemented. |
-| ⚪ Planned | Rem0te: open a remote session from a guest <br><sub>`integrations.rem0te`</sub> | none | Not implemented. |
-| ⚫ Deferred | PSA ticketing from hardware alerts <br><sub>`integrations.psa`</sub> | none | Deferred: webhooks must be verified first (integrations.webhooks). |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| REST API with API keys and in-app explorer <br><sub>`integrations.rest-api`</sub> | 🟢 Implemented | Automated tests | — Not ready | dk_ API keys via X-API-Key; Swagger, ReDoc and ApiExplorer.vue. Auth paths covered by the security tests; no API key used in production. |
+| MSPReboot / MSPZero product family links <br><sub>`integrations.mspzero-links`</sub> | 🟢 Implemented | Production | ✅ Ready | About and Help Us Grow pages (frontend/src/config/projects.js); every URL checked to resolve publicly. *Verified 2026-10-03.* |
+| Alert webhooks, Slack and PagerDuty <br><sub>`integrations.webhooks`</sub> | 🟡 Substantially implemented | Untested | — Not ready | services/webhook_dispatcher.py: signed webhooks, Slack blocks, PagerDuty Events v2; CRUD, test and delivery history. Defect: an alert rule with only PagerDuty enabled never dispatches (alert_engine.py checks the webhook and Slack flags only). No delivery recorded in production. |
+| InfluxDB / Grafana metrics export <br><sub>`integrations.influxdb`</sub> | 🔴 Early implementation | Untested | — Not ready | Settings are stored (api/integrations.py); nothing reads them and no exporter sends metrics. |
+| Clientst0r: sync servers and VMs as assets *(future)* <br><sub>`integrations.clientst0r`</sub> | ⚪ Not started | Untested | — Not ready | Only a product link. |
+| Rem0te: open a remote session from a guest *(future)* <br><sub>`integrations.rem0te`</sub> | ⚪ Not started | Untested | — Not ready | Only a product link. |
+| PSA ticketing from hardware alerts *(future)* <br><sub>`integrations.psa`</sub> | ⚪ Not started | Untested | — Not ready | No PSA code. Waits on integrations.webhooks. |
 
 ## User interface and experience
 
-44% — 4 of 9 verified.
+Development 100% · testing 70% · readiness 66% · 6 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | Widget dashboard <br><sub>`ux.dashboard`</sub> | production | Landing page of the production install. *Verified 2026-11-18.* |
-| 🟢 Complete | Light and dark themes <br><sub>`ux.themes`</sub> | production | Both themes captured for the gallery and used in production. *Verified 2026-11-18.* |
-| 🟢 Complete | In-app notification centre <br><sub>`ux.notifications`</sub> | production | 108 notifications delivered and dismissed in production. *Verified 2026-11-05.* |
-| 🟢 Complete | Screenshot gallery and walkthrough video <br><sub>`ux.gallery-video`</sub> | production | 32 views and a 3½-minute walkthrough captured from the real app against isolated mocks. *Verified 2026-10-10.* [Docs](docs/SCREENSHOTS.md) |
-| 🔵 Awaiting verification | Topology graph and site map <br><sub>`ux.topology-map`</sub> | demo | Captured against the demo; map tiles need outbound browser access. |
-| 🔵 Awaiting verification | Federated multi-site dashboard <br><sub>`ux.federated`</sub> | demo | Needs more than one real endpoint (proxmox.multi-endpoint). |
-| 🟡 Partial | Translations <br><sub>`ux.i18n`</sub> | code | English, German and French message files exist, but only 1 of 81 views uses them. |
-| ⚪ Planned | Accessibility checks (axe) in CI <br><sub>`ux.accessibility`</sub> | none | No automated accessibility checks yet. |
-| ⚪ Planned | Bundle noVNC and map assets for air-gapped installs <br><sub>`ux.air-gap`</sub> | none | Known limitation: the console and map load from public CDNs. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Widget dashboard <br><sub>`ux.dashboard`</sub> | 🟢 Implemented | Production | ✅ Ready | Landing page of the production install. *Verified 2026-11-18.* |
+| Light and dark themes <br><sub>`ux.themes`</sub> | 🟢 Implemented | Production | ✅ Ready | Both themes in use in production and captured for the gallery. *Verified 2026-11-18.* |
+| Topology graph <br><sub>`ux.topology-map`</sub> | 🟢 Implemented | Mock demo | — Not ready | api/topology.py graph, vis-network rendering and draw.io export (Topology.vue). Captured against the demo only. |
+| In-app notification centre <br><sub>`ux.notifications`</sub> | 🟢 Implemented | Production | ✅ Ready | 108 notifications delivered and dismissed in production. *Verified 2026-11-05.* |
+| Global task bar for long-running Proxmox tasks <br><sub>`ux.task-tracker`</sub> | 🟢 Implemented | Untested | — Not ready | services/task_tracker.py, api/tasks.py, GlobalTaskBar.vue. No recorded evidence beyond normal use. |
+| Screenshot gallery and walkthrough video <br><sub>`ux.gallery-video`</sub> | 🟢 Implemented | Production | ✅ Ready | 32 views and a 3½-minute walkthrough captured from the real app against isolated mocks, published with v2.2.75. *Verified 2026-10-10.* [Docs](docs/SCREENSHOTS.md) |
+| Bundle console, terminal and map assets for air-gapped installs *(future)* <br><sub>`ux.air-gap`</sub> | 🟠 Partially implemented | Untested | — Not ready | Leaflet and vis-network are bundled; noVNC and xterm load from cdn.jsdelivr.net, map tiles from openstreetmap.org. |
+| Translations *(future)* <br><sub>`ux.i18n`</sub> | 🔴 Early implementation | Untested | — Not ready | vue-i18n with en/de/fr message files, used by the login page and sidebar only (1 of 81 views). |
+| Accessibility checks (axe) in CI *(future)* <br><sub>`ux.accessibility`</sub> | ⚪ Not started | Untested | — Not ready | No axe, pa11y or Lighthouse anywhere; 6 of 81 views use aria attributes. |
 
 ## Installation and upgrades
 
-50% — 3 of 6 verified.
+Development 95% · testing 60% · readiness 60% · 5 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | install.sh on Ubuntu <br><sub>`install.installer-ubuntu`</sub> | production | Production install runs on Ubuntu 24.04. *Verified 2026-10-10.* [Docs](docs/QUICKSTART.md) |
-| 🟢 Complete | Minisign-signed releases and checksum verification <br><sub>`install.signed-releases`</sub> | production | Every release since 2.2.96 signed; the production updater refuses unsigned assets. *Verified 2026-11-10.* |
-| 🟢 Complete | In-app updater (root-owned depl0y-update) <br><sub>`install.in-app-updater`</sub> | production | Production has been updated through it repeatedly (five apply requests in the audit log), each with a backup first. *Verified 2026-11-10.* |
-| 🔵 Awaiting verification | install.sh on Debian <br><sub>`install.installer-debian`</sub> | code | Debian 12 install failure fixed in 2025 (issue #3); not re-tested since. |
-| 🔵 Awaiting verification | Automatic rollback when the updated backend fails its health check <br><sub>`install.updater-rollback`</sub> | code | Never triggered. |
-| ⚪ Planned | Fresh-install and upgrade test in CI <br><sub>`install.install-upgrade-ci`</sub> | none | Installs and upgrades are only tested by hand. |
-| ⚫ Deferred | Docker Compose deployment <br><sub>`install.docker`</sub> | code | Unsupported and diverges from install.sh; kept in the tree, not maintained. [Docs](docs/INSTALLATION.md) |
-| ⚫ Deferred | High availability for the Depl0y panel itself <br><sub>`install.panel-ha`</sub> | none | State is SQLite on a single host. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| install.sh on Ubuntu <br><sub>`install.installer-ubuntu`</sub> | 🟢 Implemented | Production | ✅ Ready | Production install runs on Ubuntu 24.04. *Verified 2026-10-10.* [Docs](docs/QUICKSTART.md) |
+| install.sh on Debian <br><sub>`install.installer-debian`</sub> | 🟢 Implemented | Untested | — Not ready | install.sh accepts ubuntu and debian and uses only generic apt steps. Not tested on Debian since the 2025 fix for issue #3. |
+| Minisign-signed releases and checksum verification <br><sub>`install.signed-releases`</sub> | 🟢 Implemented | Production | ✅ Ready | Every release since 2.2.96 signed; the production updater refuses unsigned assets. *Verified 2026-11-10.* |
+| In-app updater (root-owned depl0y-update) <br><sub>`install.in-app-updater`</sub> | 🟢 Implemented | Production | ✅ Ready | Production has been updated through it repeatedly (five apply requests in the audit log), each with a backup first. *Verified 2026-11-10.* |
+| Automatic rollback when the updated backend fails its health check <br><sub>`install.updater-rollback`</sub> | 🟡 Substantially implemented | Untested | — Not ready | scripts/depl0y-update restores code, unit, environment and dependencies, but not the SQLite database, so schema changes from the failed version stay applied. Never triggered. |
+| Docker Compose deployment *(future)* <br><sub>`install.docker`</sub> | 🔴 Early implementation | Untested | — Not ready | docker-compose.yml uses MariaDB while the app and updater assume SQLite, runs the backend with --reload and default secrets, and lacks tools the installer adds. Unsupported. [Docs](docs/INSTALLATION.md) |
+| Fresh-install and upgrade test in CI *(future)* <br><sub>`install.install-upgrade-ci`</sub> | ⚪ Not started | Untested | — Not ready | Installs and upgrades are only tested by hand. |
+| High availability for the Depl0y panel itself *(future)* <br><sub>`install.panel-ha`</sub> | ⚪ Not started | Untested | — Not ready | State is SQLite on a single host. |
 
 ## Testing and production readiness
 
-42% — 3 of 7 verified.
+Development 87% · testing 58% · readiness 33% · 6 current-release features.
 
-| Status | Item | Evidence | Notes |
-|---|---|---|---|
-| 🟢 Complete | Daily pip and npm dependency audit <br><sub>`readiness.dependency-audit`</sub> | production, automated-tests | Scheduled audit passing daily on main. *Verified 2026-11-30.* |
-| 🟢 Complete | Evidence-based roadmap with automatic status <br><sub>`readiness.dev-status`</sub> | production, automated-tests | This page. Verified on GitHub Actions: a trailer-less product commit and stale files both fail on a branch, and main published a regenerated status (f09d741) through the ruleset without starting another run. *Verified 2026-11-30.* [Docs](ROADMAP.md) |
-| 🟢 Complete | Private vulnerability reporting and published advisories <br><sub>`readiness.security-advisories`</sub> | production | Two GitHub security advisories published for 2.2.111 and 2.2.114. *Verified 2026-11-10.* [Docs](SECURITY.md) |
-| 🟡 Partial | Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | automated-tests | pytest runs on every push and pull request (.github/workflows/security.yml). 586 of 587 pass; test_host_scoping's /cloud-images/setup-templates case has failed on CI since 2026-11-10 because app/services/cloud_images.py creates /var/lib/depl0y at import, before the host check (500 instead of 403 on the runner). Scheduled runs skip tests, which hid it. |
-| 🟡 Partial | Frontend unit tests <br><sub>`readiness.frontend-tests`</sub> | automated-tests | One test file (report HTML sanitising); views and stores are untested. |
-| 🟣 In progress | SHA-pin every GitHub Action <br><sub>`readiness.action-pinning`</sub> | code | dev-status.yml is pinned; security.yml still uses version tags. |
-| ⚪ Planned | Browser end-to-end tests against the mock demo <br><sub>`readiness.e2e`</sub> | none | The demo harness exists for screenshots; no assertions run in CI. |
+| Feature | Implementation | Validation | Readiness | Notes |
+|---|---|---|---|---|
+| Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | 🟢 Implemented | Automated tests | — Not ready | pytest on every push and pull request (.github/workflows/security.yml). The one failure on GitHub runners since 2026-11-10 (test_host_scoping, cloud-images service creating /var/lib/depl0y at import) is fixed in 2.2.117; passes locally with an unwritable upload directory, awaiting its first green run on main. |
+| Daily pip and npm dependency audit <br><sub>`readiness.dependency-audit`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Scheduled audit passing daily on main. *Verified 2026-11-30.* |
+| Feature inventory with separate development, testing and readiness figures <br><sub>`readiness.dev-status`</sub> | 🟢 Implemented | Automated tests | — Not ready | scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The single-figure version was verified on GitHub on 2026-11-30; this three-figure version awaits its first run on main. [Docs](docs/STATUS_METHODOLOGY.md) |
+| Private vulnerability reporting and published advisories <br><sub>`readiness.security-advisories`</sub> | 🟢 Implemented | Production | ✅ Ready | Two GitHub security advisories published for 2.2.111 and 2.2.114. *Verified 2026-11-10.* [Docs](SECURITY.md) |
+| Every GitHub Action pinned to a commit SHA <br><sub>`readiness.action-pinning`</sub> | 🟢 Implemented | Untested | — Not ready | dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs (2.2.117); awaiting their first run on main. |
+| Frontend unit tests <br><sub>`readiness.frontend-tests`</sub> | 🔴 Early implementation | Automated tests | — Not ready | One test file (report HTML sanitising), run by npm test in CI; views, stores, router and API client untested. |
+| Browser end-to-end tests against the mock demo *(future)* <br><sub>`readiness.e2e`</sub> | 🔴 Early implementation | Untested | — Not ready | The screenshot harness drives a browser against mock servers but asserts only themes and off-box requests; no CI job. |
 
-## What comes next
+## Implemented, awaiting testing
 
-### In progress (1)
+Fully built; counted as complete for development, not yet for testing or readiness.
 
-- **SHA-pin every GitHub Action** (`readiness.action-pinning`)
+### No test evidence, or mock demo only (26)
 
-### Verify what is already built (34)
-
-- **Several clusters and standalone hosts in one installation** (`proxmox.multi-endpoint`)
-- **OS-level node shutdown and reboot through pvesh** (`proxmox.os-power`)
-- **Node maintenance preview (where each guest would go and why)** (`proxmox.node-maintenance-preview`)
-- **Verified node evacuation** (`proxmox.node-evacuation`)
-- **Edit VM hardware (CPU, RAM, disks, NICs)** (`guests.config-edit`)
+- **Several clusters and standalone hosts in one installation, with a federated dashboard and site map** (`proxmox.multi-endpoint`)
+- **Node shutdown and reboot through the Proxmox API** (`proxmox.os-power`)
+- **Proxmox VE and PBS host package updates** (`proxmox.host-updates`)
+- **Proxmox users, groups, roles and API tokens** (`proxmox.pve-access`)
+- **Proxmox resource pools** (`proxmox.resource-pools`)
+- **Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init** (`guests.config-edit`)
 - **Snapshots: create, roll back, delete** (`guests.snapshots`)
 - **Clone and convert to template** (`guests.clone-template`)
 - **LXC containers: create, lifecycle, terminal** (`guests.lxc`)
 - **Bulk operations and VM groups** (`guests.bulk`)
-- **Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar)** (`provisioning.cloud-image-catalogue`)
 - **Create a VM from an ISO** (`provisioning.iso-vm`)
-- **LLM engines llama.cpp, vLLM and LocalAI** (`provisioning.llm-other-engines`)
 - **Import OVA, OVF, VMDK, VHD(X), QCOW2 and RAW** (`provisioning.import-files`)
-- **Node power profiles and energy cost** (`hardware.node-power-cost`)
+- **Pull VMs from ESXi or vCenter** (`provisioning.import-vmware`) — blocked: No ESXi or vCenter host available to test against.
 - **Storage pools and content browser** (`storage-network.storage-browser`)
-- **Bridges, bonds and VLANs with apply-pending** (`storage-network.network-config`)
-- **SDN zones and VNets** (`storage-network.sdn`)
-- **Cluster, node and VM firewall rules, security groups, IPsets** (`storage-network.pve-firewall`)
+- **Bridges, bonds and VLANs with apply and revert** (`storage-network.network-config`)
+- **SDN zones, VNets and subnets** (`storage-network.sdn`)
+- **Cluster, node and guest firewall rules, security groups, IPsets** (`storage-network.pve-firewall`)
 - **Proxmox backup schedules and manual backups** (`storage-network.backup-schedules`)
-- **Failover wizard (HA resource plus replication)** (`automation.failover-wizard`)
-- **HA rules (PVE 9) and HA groups (PVE 8)** (`automation.ha-rules`)
 - **Replication jobs: create, edit, force-sync, logs** (`automation.replication`)
 - **OS updates on managed Linux VMs over SSH** (`automation.vm-os-updates`)
-- **Linux VM agent with enrollment tokens** (`automation.vm-agent`)
-- **Clock drift audit and remediation across nodes** (`automation.time-sync`)
+- **Scheduled VM update checks and security scans** (`automation.vm-scans`)
+- **Clock drift audit and remediation across nodes and BMCs** (`automation.time-sync`)
+- **Topology graph** (`ux.topology-map`)
+- **Global task bar for long-running Proxmox tasks** (`ux.task-tracker`)
+- **install.sh on Debian** (`install.installer-debian`)
+- **Every GitHub Action pinned to a commit SHA** (`readiness.action-pinning`)
+
+### Automated tests only, awaiting real infrastructure (10)
+
+- **Node maintenance preview (where each guest would go and why)** (`proxmox.node-maintenance-preview`)
+- **Verified node evacuation** (`proxmox.node-evacuation`)
+- **Failover wizard (HA resource plus replication)** (`automation.failover-wizard`)
+- **HA rules (Proxmox VE 9) and HA groups (VE 8)** (`automation.ha-rules`)
 - **Own accounts with Admin, Operator and Viewer roles** (`security.accounts-roles`)
 - **Per-host permissions for operators and viewers** (`security.host-scoping`)
 - **Mandatory 2FA policy covering API keys and consoles** (`security.mandatory-2fa`)
-- **Alert webhooks, Slack and PagerDuty** (`integrations.webhooks`)
 - **REST API with API keys and in-app explorer** (`integrations.rest-api`)
-- **Topology graph and site map** (`ux.topology-map`)
-- **Federated multi-site dashboard** (`ux.federated`)
-- **install.sh on Debian** (`install.installer-debian`)
+- **Backend test suite in CI** (`readiness.backend-tests`)
+- **Feature inventory with separate development, testing and readiness figures** (`readiness.dev-status`)
+
+## Still being built
+
+Current-release features that are not fully implemented.
+
+### Substantially implemented (8)
+
+- **NVIDIA and AMD GPU passthrough for LLM VMs** (`provisioning.llm-gpu`) — blocked: No GPU in the test or production cluster.
+- **Node power profiles and energy cost** (`hardware.node-power-cost`)
+- **Ceph status, OSDs, monitors and pools** (`storage-network.ceph`) — blocked: The production cluster has no Ceph.
+- **Linux VM agent with enrollment tokens** (`automation.vm-agent`)
+- **Scheduled AI reports** (`automation.ai-report-schedules`)
+- **Security headers and CSP** (`security.headers`)
+- **Alert webhooks, Slack and PagerDuty** (`integrations.webhooks`)
 - **Automatic rollback when the updated backend fails its health check** (`install.updater-rollback`)
 
-### Finish what is partial (6)
+### Partially implemented (3)
 
-- **Ceph management** (`storage-network.ceph`)
+- **Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar)** (`provisioning.cloud-image-catalogue`)
+- **LLM engines llama.cpp, vLLM and LocalAI** (`provisioning.llm-other-engines`)
+- **HPE iLO over Redfish** (`bmc.ilo`) — blocked: No HPE hardware available to test against.
+
+### Early implementation (3)
+
 - **OIDC single sign-on** (`security.oidc`)
 - **InfluxDB / Grafana metrics export** (`integrations.influxdb`)
-- **Translations** (`ux.i18n`)
-- **Backend test suite in CI** (`readiness.backend-tests`)
 - **Frontend unit tests** (`readiness.frontend-tests`)
 
-### Blocked (3)
+### Blocked from testing or release (4)
 
-- **NVIDIA and AMD GPU passthrough for LLM VMs** (`provisioning.llm-gpu`) — blocked by: No GPU in the test or production cluster.
-- **Pull VMs from ESXi or vCenter** (`provisioning.import-vmware`) — blocked by: No ESXi or vCenter host available to test against.
-- **HPE iLO over Redfish** (`bmc.ilo`) — blocked by: No HPE hardware available to test against.
+- **NVIDIA and AMD GPU passthrough for LLM VMs** (`provisioning.llm-gpu`) — blocked: No GPU in the test or production cluster.
+- **Pull VMs from ESXi or vCenter** (`provisioning.import-vmware`) — blocked: No ESXi or vCenter host available to test against.
+- **HPE iLO over Redfish** (`bmc.ilo`) — blocked: No HPE hardware available to test against.
+- **Ceph status, OSDs, monitors and pools** (`storage-network.ceph`) — blocked: The production cluster has no Ceph.
 
-### Planned (11)
+## Future
+
+Optional enhancements and later releases. Listed for visibility; excluded from every percentage.
 
 - **Validated least-privilege Proxmox role for Depl0y's token** (`proxmox.least-privilege-role`)
-- **Routine testing against Proxmox VE 9** (`proxmox.pve9`)
 - **Virtual media and BMC console launch** (`bmc.virtual-media`)
+- **HPE firmware version check** (`hardware.firmware-hpe`)
 - **Scheduled guest actions (start, stop, snapshot on a timetable)** (`automation.scheduled-actions`)
-- **CSP without 'unsafe-inline' and 'unsafe-eval' for scripts** (`security.csp-unsafe-eval`)
+- **Strict CSP without 'unsafe-inline' and 'unsafe-eval' for scripts** (`security.csp-unsafe-eval`)
 - **Clientst0r: sync servers and VMs as assets** (`integrations.clientst0r`)
 - **Rem0te: open a remote session from a guest** (`integrations.rem0te`)
-- **Accessibility checks (axe) in CI** (`ux.accessibility`)
-- **Bundle noVNC and map assets for air-gapped installs** (`ux.air-gap`)
-- **Fresh-install and upgrade test in CI** (`install.install-upgrade-ci`)
-- **Browser end-to-end tests against the mock demo** (`readiness.e2e`)
-
-### Deferred (4)
-
-- **HPE firmware version check** (`hardware.firmware-hpe`)
 - **PSA ticketing from hardware alerts** (`integrations.psa`)
+- **Accessibility checks (axe) in CI** (`ux.accessibility`)
+- **Bundle console, terminal and map assets for air-gapped installs** (`ux.air-gap`)
+- **Translations** (`ux.i18n`)
+- **Fresh-install and upgrade test in CI** (`install.install-upgrade-ci`)
 - **Docker Compose deployment** (`install.docker`)
 - **High availability for the Depl0y panel itself** (`install.panel-ha`)
+- **Browser end-to-end tests against the mock demo** (`readiness.e2e`)
 
 ## Keeping this page honest
 
-1. Change an item's `status` and `evidence` in `docs/roadmap.json` **in the same commit** as the work that changes it. Moving an item to `complete` needs `production` evidence and a `verified` date.
-2. Run `python3 scripts/dev_status.py` and commit the regenerated files with it (`python3 scripts/dev_status.py --check` tells you whether they are current).
-3. A commit that changes product code (`backend/app/`, `frontend/src/`, `install.sh`, `uninstall.sh`, `scripts/depl0y-update`, `nginx/`) without touching `docs/roadmap.json` must say why in a trailer: `Roadmap: <item-id>` for work on an existing item whose status does not change, or `Roadmap: none` for work that is not on the roadmap (refactors, small fixes). The [dev-status workflow](.github/workflows/dev-status.yml) checks every pushed commit.
-4. On `main` the workflow regenerates the files and commits them if they drifted, with a plain push that goes through the branch ruleset. Commits made with the workflow token do not start workflows, so this cannot loop. On any other branch stale files fail the check instead.
+1. Change a feature's `implementation`, `validation` and `readiness` in `docs/roadmap.json` **in the same commit** as the work that changes them, then run `python3 scripts/dev_status.py` and commit the result (`--check` tells you whether the generated files are current).
+2. A commit that changes product code (`backend/app/`, `frontend/src/`, `install.sh`, `uninstall.sh`, `scripts/depl0y-update`, `nginx/`) without touching `docs/roadmap.json` must say why in a trailer: `Roadmap: <item-id>` for work on an existing feature whose fields do not change, or `Roadmap: none` for work that is not on the roadmap (refactors, small fixes). The [dev-status workflow](.github/workflows/dev-status.yml) checks every pushed commit.
+3. On `main` the workflow regenerates the files and commits them if they drifted, with a plain push that goes through the branch ruleset. Commits made with the workflow token do not start workflows, so this cannot loop. On any other branch stale files fail the check instead. Automation never changes a field in `docs/roadmap.json`; test results are recorded there by a person, with evidence.

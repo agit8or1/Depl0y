@@ -1,63 +1,120 @@
 {
-  "$comment": "The one authoritative Depl0y roadmap. scripts/dev_status.py validates it and generates ROADMAP.md, docs/dev-status.json, docs/dev-status.svg, docs/dev-status-dark.svg and the status block in README.md. Change an item's status in the same commit as the work that changes it, then run `python3 scripts/dev_status.py`. Grading rules: ROADMAP.md, 'How an item is graded'.",
-  "schema": 1,
+  "$comment": "The Depl0y feature inventory: the single source of truth for the roadmap and every progress figure. Each feature has separate implementation, validation and readiness fields; see docs/STATUS_METHODOLOGY.md. Change a feature's fields in the same commit as the work, then run `python3 scripts/dev_status.py`.",
+  "schema": 2,
   "asOf": "2026-11-30",
   "categories": [
-    {"id": "proxmox", "title": "Proxmox cluster and host management"},
-    {"id": "guests", "title": "VM and container management"},
-    {"id": "provisioning", "title": "Provisioning and deployment"},
-    {"id": "bmc", "title": "iDRAC, iLO and Redfish integration"},
-    {"id": "hardware", "title": "Hardware inventory and health monitoring"},
-    {"id": "storage-network", "title": "Storage and networking"},
-    {"id": "automation", "title": "Automation and orchestration"},
-    {"id": "security", "title": "Security and access control"},
-    {"id": "integrations", "title": "MSP and product integrations"},
-    {"id": "ux", "title": "User interface and experience"},
-    {"id": "install", "title": "Installation and upgrades"},
-    {"id": "readiness", "title": "Testing and production readiness"}
+    {
+      "id": "proxmox",
+      "title": "Proxmox cluster and host management"
+    },
+    {
+      "id": "guests",
+      "title": "VM and container management"
+    },
+    {
+      "id": "provisioning",
+      "title": "Provisioning and deployment"
+    },
+    {
+      "id": "bmc",
+      "title": "iDRAC, iLO and Redfish integration"
+    },
+    {
+      "id": "hardware",
+      "title": "Hardware inventory and health monitoring"
+    },
+    {
+      "id": "storage-network",
+      "title": "Storage and networking"
+    },
+    {
+      "id": "automation",
+      "title": "Automation and orchestration"
+    },
+    {
+      "id": "security",
+      "title": "Security and access control"
+    },
+    {
+      "id": "integrations",
+      "title": "MSP and product integrations"
+    },
+    {
+      "id": "ux",
+      "title": "User interface and experience"
+    },
+    {
+      "id": "install",
+      "title": "Installation and upgrades"
+    },
+    {
+      "id": "readiness",
+      "title": "Testing and production readiness"
+    }
   ],
   "items": [
     {
       "id": "proxmox.endpoint-registration",
       "category": "proxmox",
       "title": "Register a Proxmox endpoint with an API token",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-04-17",
       "note": "The production install registers its cluster this way; connection test and poll recorded in the audit log."
     },
     {
       "id": "proxmox.multi-endpoint",
       "category": "proxmox",
-      "title": "Several clusters and standalone hosts in one installation",
-      "status": "awaiting_verification",
-      "evidence": ["demo"],
-      "note": "Shown against the mock three-site demo only. The production install has one endpoint."
+      "title": "Several clusters and standalone hosts in one installation, with a federated dashboard and site map",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "demo"
+      ],
+      "readiness": "not_ready",
+      "note": "Federation summary queries every registered host in parallel (api/proxmox.py) and FederatedDashboard.vue aggregates them. Shown only against the mock three-site demo; production has one endpoint. Map tiles come from openstreetmap.org."
     },
     {
       "id": "proxmox.node-views",
       "category": "proxmox",
       "title": "Node detail: RRD charts, guests, storage, tasks",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-15",
       "note": "In daily use on the production cluster; 51,840 node metric snapshots recorded."
     },
     {
       "id": "proxmox.cluster-join",
       "category": "proxmox",
-      "title": "Join a node to a cluster (fingerprint fetched automatically)",
-      "status": "complete",
-      "evidence": ["production"],
+      "title": "Cluster create, join and node removal",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "limited",
       "verified": "2026-04-17",
-      "note": "Three successful joins recorded in the production audit log."
+      "note": "api/cluster.py and ClusterJoinWizard.vue. Join verified (three successful joins in the production audit log); create and remove have not been run."
     },
     {
       "id": "proxmox.cluster-status",
       "category": "proxmox",
       "title": "Cluster status, quorum and HA service health",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-10-19",
       "note": "Used by the HA wizards on the production cluster; quorum logic covered by test_ha_failover.py."
     },
@@ -65,60 +122,101 @@
       "id": "proxmox.node-terminal",
       "category": "proxmox",
       "title": "Node terminal over SSH",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-04-27",
       "note": "vncshell sessions to pve01 recorded in the production audit log."
     },
     {
       "id": "proxmox.os-power",
       "category": "proxmox",
-      "title": "OS-level node shutdown and reboot through pvesh",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production use recorded."
+      "title": "Node shutdown and reboot through the Proxmox API",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "node_power_command (api/node.py) posts nodes/{node}/status; ProxmoxHosts.vue power menu. No production use recorded."
     },
     {
       "id": "proxmox.node-maintenance-preview",
       "category": "proxmox",
       "title": "Node maintenance preview (where each guest would go and why)",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
       "docs": "docs/NODE_MAINTENANCE.md",
-      "note": "Released in 2.2.115 with a simulated-cluster test suite; not yet used on a real node."
+      "note": "services/node_evacuation.py build_preview, NodeMaintenancePanel.vue; simulated-cluster tests in test_node_evacuation.py. Not yet run on a real node."
     },
     {
       "id": "proxmox.node-evacuation",
       "category": "proxmox",
       "title": "Verified node evacuation",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
       "docs": "docs/NODE_MAINTENANCE.md",
-      "note": "No real migration run through it yet. Still to confirm whether reading migrate preconditions needs VM.Migrate and how HA treats disabled resources."
+      "note": "run_evacuation follows each migration to its target (services/node_evacuation.py); tested against a simulator. Jobs are held in memory and lost on a backend restart. No real migration run through it yet; still to confirm whether reading migrate preconditions needs VM.Migrate."
+    },
+    {
+      "id": "proxmox.host-updates",
+      "category": "proxmox",
+      "title": "Proxmox VE and PBS host package updates",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/updates_mgmt.py refresh and apply with task tracking; Updates.vue. No production run recorded."
+    },
+    {
+      "id": "proxmox.pve-access",
+      "category": "proxmox",
+      "title": "Proxmox users, groups, roles and API tokens",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/pve_access.py (18 routes); PveUsers.vue. PVEUsers.vue is a duplicate view. No production change recorded."
+    },
+    {
+      "id": "proxmox.resource-pools",
+      "category": "proxmox",
+      "title": "Proxmox resource pools",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Pool CRUD; ResourcePools.vue and PvePools.vue. No production change recorded."
     },
     {
       "id": "proxmox.least-privilege-role",
       "category": "proxmox",
       "title": "Validated least-privilege Proxmox role for Depl0y's token",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Known limitation: Depl0y is only exercised with privilege separation disabled."
+      "scope": "future",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Only the node-maintenance subset has documented roles (docs/NODE_MAINTENANCE.md); the main token is used with privilege separation disabled."
     },
-    {
-      "id": "proxmox.pve9",
-      "category": "proxmox",
-      "title": "Routine testing against Proxmox VE 9",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Developed against Proxmox VE 8.x. HA-rule code paths for 9 have unit tests only."
-    },
-
     {
       "id": "guests.lifecycle",
       "category": "guests",
       "title": "VM start, stop and restart",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-04-27",
       "note": "Start and stop actions recorded in the production audit log."
     },
@@ -126,76 +224,105 @@
       "id": "guests.console",
       "category": "guests",
       "title": "noVNC console with per-host permissions",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-10",
-      "note": "200+ console tickets issued in production; WebSocket tickets since 2.2.114 (test_console_auth.py)."
+      "note": "200+ console tickets issued in production; WebSocket tickets since 2.2.114 (test_console_auth.py). noVNC loads from cdn.jsdelivr.net."
     },
     {
       "id": "guests.migrate",
       "category": "guests",
       "title": "Migrate a VM between nodes",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-04-27",
-      "note": "19 migrations recorded in the production audit log."
+      "note": "19 migrations recorded in the production audit log; MigrationWizard.vue."
     },
     {
       "id": "guests.inventory",
       "category": "guests",
-      "title": "Guest inventory and search across nodes",
-      "status": "complete",
-      "evidence": ["production"],
+      "title": "Guest inventory, tags and search across nodes",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-15",
-      "note": "127 guests tracked on the production install."
+      "note": "127 guests tracked on the production install; tags and global search in VMSearch.vue."
     },
     {
       "id": "guests.config-edit",
       "category": "guests",
-      "title": "Edit VM hardware (CPU, RAM, disks, NICs)",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production change recorded."
+      "title": "Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/vm_config.py config, disk, NIC, PCI/USB/TPM/EFI routes; VMDetail.vue, PCIPassthrough.vue, CloudInitEditor.vue. No production change recorded."
     },
     {
       "id": "guests.snapshots",
       "category": "guests",
       "title": "Snapshots: create, roll back, delete",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production use recorded."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "VM and LXC snapshot routes; SnapshotManager.vue. No production use recorded."
     },
     {
       "id": "guests.clone-template",
       "category": "guests",
       "title": "Clone and convert to template",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "Cloning from cloud-image templates is exercised by provisioning; manual clone/convert is not recorded."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "vm_config.py clone and template routes, LXC clone. Manual clone/convert not recorded in production."
     },
     {
       "id": "guests.lxc",
       "category": "guests",
       "title": "LXC containers: create, lifecycle, terminal",
-      "status": "awaiting_verification",
-      "evidence": ["demo"],
-      "note": "Listed in the demo gallery; no container created through Depl0y in production."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "demo"
+      ],
+      "readiness": "not_ready",
+      "note": "api/node.py LXC routes, ws/lxc terminal; CreateLXC.vue, ContainerDetail.vue. Mock demo only; no container created through Depl0y in production."
     },
     {
       "id": "guests.bulk",
       "category": "guests",
       "title": "Bulk operations and VM groups",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production use recorded; no VM groups defined."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/bulk_ops.py (power, rolling restart, snapshot, migrate, scripts) and api/vm_groups.py; no production use recorded."
     },
-
     {
       "id": "provisioning.cloud-image-ubuntu",
       "category": "provisioning",
       "title": "Cloud-image VM with cloud-init (Ubuntu 24.04)",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-15",
       "note": "About 30 production VMs created from the Ubuntu 24.04 image since March 2026; user-data covered by test_cloudinit_user_data.py."
     },
@@ -203,24 +330,33 @@
       "id": "provisioning.cloud-image-catalogue",
       "category": "provisioning",
       "title": "Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar)",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "15 images downloaded in production; only Ubuntu 24.04 has been deployed."
+      "scope": "current",
+      "implementation": "partial",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "One generic cloud-init for every image (services/cloudinit.py): Flatcar needs Ignition and gets cloud-init, runcmd assumes systemd (breaks Alpine's OpenRC), and package updates only cover apt/dnf/yum. Images downloaded in production; only Ubuntu 24.04 deployed."
     },
     {
       "id": "provisioning.iso-vm",
       "category": "provisioning",
       "title": "Create a VM from an ISO",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "ISO library in use (11 ISOs); no ISO-based create recorded recently."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/isos.py upload/download; deployment.py attaches the ISO and VirtIO drivers for Windows. No ISO-based create recorded recently."
     },
     {
       "id": "provisioning.vmid-reservations",
       "category": "provisioning",
       "title": "VMID reservations for concurrent creates",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-15",
       "note": "Every production create since its release uses it; test_vmid_reservations.py."
     },
@@ -228,8 +364,12 @@
       "id": "provisioning.llm-ollama",
       "category": "provisioning",
       "title": "LLM VM deployment: Ollama, Stable Diffusion (ComfyUI)",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-03-14",
       "docs": "docs/LLM_DEPLOY_GUIDE.md",
       "note": "Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB."
@@ -238,44 +378,55 @@
       "id": "provisioning.llm-other-engines",
       "category": "provisioning",
       "title": "LLM engines llama.cpp, vLLM and LocalAI",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
+      "scope": "current",
+      "implementation": "partial",
+      "validation": [],
+      "readiness": "not_ready",
       "docs": "docs/LLM_DEPLOY_GUIDE.md",
-      "note": "Never deployed."
+      "note": "vLLM is complete. llama.cpp is built but no GGUF model is downloaded and no service is started, so nothing serves; LocalAI ignores the selected model (services/llm_cloudinit.py). Never deployed."
     },
     {
       "id": "provisioning.llm-gpu",
       "category": "provisioning",
       "title": "NVIDIA and AMD GPU passthrough for LLM VMs",
-      "status": "blocked",
-      "evidence": ["code"],
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [],
+      "readiness": "not_ready",
       "blockedBy": "No GPU in the test or production cluster.",
-      "note": "Driver installation and passthrough have never run on real hardware."
+      "note": "PCI listing, q35/UEFI and hostpci attach, NVIDIA driver install. The AMD path installs rocm-hip-sdk without AMD's repository and ignores the failure, so AMD drivers do not install."
     },
     {
       "id": "provisioning.import-files",
       "category": "provisioning",
       "title": "Import OVA, OVF, VMDK, VHD(X), QCOW2 and RAW",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production import recorded."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. No production import recorded."
     },
     {
       "id": "provisioning.import-vmware",
       "category": "provisioning",
       "title": "Pull VMs from ESXi or vCenter",
-      "status": "blocked",
-      "evidence": ["code"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
       "blockedBy": "No ESXi or vCenter host available to test against.",
-      "note": "pyVmomi path has never connected to a real VMware host."
+      "note": "services/vmware_service.py: pyVmomi connect, list, cold copy of VMDK extents. No warm or live migration."
     },
-
     {
       "id": "bmc.idrac-redfish",
       "category": "bmc",
       "title": "Dell iDRAC over Redfish (iDRAC 7 and 9)",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
       "note": "BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter. iDRAC 8 has not been seen."
     },
@@ -283,17 +434,26 @@
       "id": "bmc.power",
       "category": "bmc",
       "title": "BMC power actions (on, off, reset, cycle, PXE)",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "limited",
       "verified": "2026-07-22",
-      "note": "Power On through the BMC recorded three times in production. Force Off, Reset, Cycle and PXE are not recorded."
+      "note": "Power On through the BMC recorded three times in production. Force Off, Reset, Power Cycle and PXE have not been run."
     },
     {
       "id": "bmc.ssh-fallback",
       "category": "bmc",
       "title": "SSH hardware reporting alongside Redfish",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-15",
       "note": "Runs in parallel with Redfish on every production node; host keys pinned (test_ssh_host_keys.py)."
     },
@@ -301,8 +461,12 @@
       "id": "bmc.dhcp-follow",
       "category": "bmc",
       "title": "Follow BMCs to new DHCP addresses by MAC",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-05",
       "note": "Recovered all production BMCs after they were renumbered at once (2.2.108)."
     },
@@ -310,8 +474,12 @@
       "id": "bmc.sel",
       "category": "bmc",
       "title": "System event log view and clear",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-04-20",
       "note": "SEL cleared on the PBS host's iDRAC in production."
     },
@@ -319,8 +487,12 @@
       "id": "bmc.standalone",
       "category": "bmc",
       "title": "Standalone BMCs not attached to a Proxmox node",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-05",
       "note": "One standalone iDRAC registered and polled in production."
     },
@@ -328,26 +500,35 @@
       "id": "bmc.ilo",
       "category": "bmc",
       "title": "HPE iLO over Redfish",
-      "status": "blocked",
-      "evidence": ["demo"],
+      "scope": "current",
+      "implementation": "partial",
+      "validation": [
+        "demo"
+      ],
+      "readiness": "not_ready",
       "blockedBy": "No HPE hardware available to test against.",
-      "note": "Exercised only against the mock Redfish server."
+      "note": "Standard Redfish paths only (services/idrac.py): no HPE Oem parsing, model detection is Dell-only, and SEL clear uses Dell paths that iLO does not have. Exercised only against the mock Redfish server."
     },
     {
       "id": "bmc.virtual-media",
       "category": "bmc",
       "title": "Virtual media and BMC console launch",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Not implemented."
+      "scope": "future",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Only a link that opens the BMC's own web interface (IDracManagement.vue); no Redfish VirtualMedia or console proxy."
     },
-
     {
       "id": "hardware.inventory",
       "category": "hardware",
       "title": "CPU, DIMM, controller, drive and NIC inventory",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
       "note": "Populated for every production BMC."
     },
@@ -355,8 +536,12 @@
       "id": "hardware.model-detection",
       "category": "hardware",
       "title": "Server model detection with manual override",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-09-18",
       "note": "Manual override in use for one production node whose BMC exposes no model."
     },
@@ -364,17 +549,25 @@
       "id": "hardware.health-power-temp",
       "category": "hardware",
       "title": "Health rollup, power draw and temperature",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
-      "note": "Live on the iDRAC page for all production servers. One iDRAC reports a phantom Critical rollup with no SEL entry."
+      "note": "Live on the iDRAC page for all production servers. One iDRAC itself reports a phantom Critical rollup with no SEL entry."
     },
     {
       "id": "hardware.history",
       "category": "hardware",
       "title": "120-day BMC reading history",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-30",
       "note": "More than 140,000 readings stored in production since 2.2.108."
     },
@@ -382,192 +575,281 @@
       "id": "hardware.firmware-dell",
       "category": "hardware",
       "title": "Daily Dell firmware catalog check",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-30",
       "note": "Results present in the production BMC status cache."
-    },
-    {
-      "id": "hardware.firmware-hpe",
-      "category": "hardware",
-      "title": "HPE firmware version check",
-      "status": "deferred",
-      "evidence": ["none"],
-      "note": "Deferred until iLO support itself can be verified (bmc.ilo)."
     },
     {
       "id": "hardware.alerts",
       "category": "hardware",
       "title": "Built-in health alerts and recommendations",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-30",
-      "note": "2,500+ alert events and 73 recommendations raised in production."
+      "note": "alert_engine.py and analysis_engine.py; 2,500+ alert events and 73 recommendations raised in production."
     },
     {
       "id": "hardware.node-power-cost",
       "category": "hardware",
       "title": "Node power profiles and energy cost",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "One profile exists in production; cost figures not checked against a meter."
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Power profiles and an estimator from BMC watts (services/ai_reports/power_cost.py); costs appear only inside AI reports, with no standalone view. Not checked against a meter."
     },
-
+    {
+      "id": "hardware.firmware-hpe",
+      "category": "hardware",
+      "title": "HPE firmware version check",
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "firmware_check.py compares against Dell's catalog only. Waits on bmc.ilo."
+    },
     {
       "id": "storage-network.storage-browser",
       "category": "storage-network",
       "title": "Storage pools and content browser",
-      "status": "awaiting_verification",
-      "evidence": ["demo"],
-      "note": "No production action recorded."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "demo"
+      ],
+      "readiness": "not_ready",
+      "note": "api/node.py storage, content, upload and download routes; StorageBrowser.vue. Mock demo only."
     },
     {
       "id": "storage-network.network-config",
       "category": "storage-network",
-      "title": "Bridges, bonds and VLANs with apply-pending",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "Never applied in production."
+      "title": "Bridges, bonds and VLANs with apply and revert",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Interface CRUD plus apply/revert; NetworkManagement.vue. Never applied in production."
     },
     {
       "id": "storage-network.sdn",
       "category": "storage-network",
-      "title": "SDN zones and VNets",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No SDN configured on the production cluster."
+      "title": "SDN zones, VNets and subnets",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/sdn.py CRUD and apply; SDNManagement.vue. Subnet editing is missing (create/delete only). No SDN on the production cluster."
     },
     {
       "id": "storage-network.pve-firewall",
       "category": "storage-network",
-      "title": "Cluster, node and VM firewall rules, security groups, IPsets",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production change recorded."
+      "title": "Cluster, node and guest firewall rules, security groups, IPsets",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/pve_firewall.py plus VM and CT rule routes; PveFirewall.vue. No production change recorded."
     },
     {
       "id": "storage-network.pbs",
       "category": "storage-network",
-      "title": "Proxmox Backup Server: datastores and job runs",
-      "status": "complete",
-      "evidence": ["production"],
+      "title": "Proxmox Backup Server: datastores, snapshots and jobs",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-09-18",
-      "note": "Two PBS servers registered; sync jobs run from Depl0y in production."
+      "note": "api/pbs_mgmt.py; two PBS servers registered, sync jobs run from Depl0y in production."
     },
     {
       "id": "storage-network.backup-schedules",
       "category": "storage-network",
       "title": "Proxmox backup schedules and manual backups",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production change recorded."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "vzdump, backup job CRUD and history; Backup.vue, BackupManager.vue. No production change recorded."
     },
     {
       "id": "storage-network.ceph",
       "category": "storage-network",
-      "title": "Ceph management",
-      "status": "partial",
-      "evidence": ["code"],
-      "note": "A Ceph view exists; the production cluster has no Ceph, so it has never shown real data."
+      "title": "Ceph status, OSDs, monitors and pools",
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [],
+      "readiness": "not_ready",
+      "blockedBy": "The production cluster has no Ceph.",
+      "note": "Status, OSD/MON lists, pool CRUD, OSD actions (api/node.py); CephManager.vue. No Ceph install, OSD create/destroy, MON/MGR create or CephFS."
     },
     {
       "id": "storage-network.hazfs",
       "category": "storage-network",
       "title": "HA-ZFS storage wizard (ZFS on LVM for replication)",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-10-19",
       "note": "Applied on five production nodes (grow, quota and orphan-LV cleanup); test_hazfs.py."
     },
-
     {
       "id": "automation.failover-wizard",
       "category": "automation",
       "title": "Failover wizard (HA resource plus replication)",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "32 of 38 production guests are reported movable, but no guest has been protected and no failover has been observed."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "services/ha_failover.py plan/apply/remove; HAFailoverWizard.vue; test_ha_failover.py. 32 of 38 production guests are reported movable, but no guest has been protected and no failover observed."
     },
     {
       "id": "automation.ha-rules",
       "category": "automation",
-      "title": "HA rules (PVE 9) and HA groups (PVE 8)",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "test_ha_rules.py; no rule created in production."
+      "title": "HA rules (Proxmox VE 9) and HA groups (VE 8)",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "api/node.py detects the PVE major version; HAManagement.vue. test_ha_rules.py. No rule created in production, and VE 9 has not been run against."
     },
     {
       "id": "automation.replication",
       "category": "automation",
       "title": "Replication jobs: create, edit, force-sync, logs",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production job created through Depl0y."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "api/cluster.py and per-VM routes; ReplicationManager.vue shows force-sync logs. The job log endpoint is not used by the UI. No production job created through Depl0y."
     },
     {
       "id": "automation.vm-os-updates",
       "category": "automation",
       "title": "OS updates on managed Linux VMs over SSH",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No production run recorded."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "services/updates.py (apt and dnf), output stored and polled live; VMManagement.vue. No production run recorded."
+    },
+    {
+      "id": "automation.vm-scans",
+      "category": "automation",
+      "title": "Scheduled VM update checks and security scans",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "run_auto_update_checks and run_auto_security_scans in services/scheduler.py; no scan result stored in production."
     },
     {
       "id": "automation.vm-agent",
       "category": "automation",
       "title": "Linux VM agent with enrollment tokens",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "test_vm_agent_enrollment.py; no agent enrolled in production."
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "Agent script, installer, systemd timer and enrollment (api/vm_agent.py); test_vm_agent_enrollment.py. Report-only: apt only, basic checks, no remediation channel. No agent enrolled in production."
     },
     {
       "id": "automation.ai-reports",
       "category": "automation",
-      "title": "AI-generated infrastructure reports",
-      "status": "complete",
-      "evidence": ["production"],
+      "title": "AI-generated infrastructure reports (on demand)",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-04-20",
-      "note": "Two reports generated in production. Scheduled reports have never run."
+      "note": "Rules engine, data collector, hardware advisor, Markdown/HTML export (services/ai_reports/). OpenAI is the only provider. Two reports generated in production."
+    },
+    {
+      "id": "automation.ai-report-schedules",
+      "category": "automation",
+      "title": "Scheduled AI reports",
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Scheduler job run_ai_report_schedules; Schedules tab. A cron cadence ignores its expression and runs hourly, monthly means 30 days, and scheduled reports are not delivered anywhere. Never run in production."
     },
     {
       "id": "automation.time-sync",
       "category": "automation",
-      "title": "Clock drift audit and remediation across nodes",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "Settings configured in production; remediation not recorded."
+      "title": "Clock drift audit and remediation across nodes and BMCs",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. Settings configured in production; no fix recorded."
     },
     {
       "id": "automation.scheduled-actions",
       "category": "automation",
       "title": "Scheduled guest actions (start, stop, snapshot on a timetable)",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Not implemented."
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "No model or scheduler job; /scripts/nightly-snapshot is on demand only."
     },
-
     {
       "id": "security.accounts-roles",
       "category": "security",
       "title": "Own accounts with Admin, Operator and Viewer roles",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "Route-level role checks are tested (test_role_requirements.py), but production has only an admin account."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "UserRole and require_admin/require_operator throughout (api/auth.py); test_role_requirements.py. Production has only an admin account, so Operator and Viewer have never been used for real."
     },
     {
       "id": "security.host-scoping",
       "category": "security",
       "title": "Per-host permissions for operators and viewers",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "test_host_scoping.py; not used in production."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "_enforce_path_host_scope, scope_to_hosts (api/auth.py); test_host_scoping.py. Not used in production."
     },
     {
       "id": "security.totp",
       "category": "security",
       "title": "TOTP with backup codes",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
       "note": "Enrolled and used on the production admin account."
     },
@@ -575,16 +857,24 @@
       "id": "security.mandatory-2fa",
       "category": "security",
       "title": "Mandatory 2FA policy covering API keys and consoles",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "test_security_hardening.py; no API key exists in production."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "Policy off/admins/all; enrolment-pending accounts refused for bearer, API key and console tickets; test_security_hardening.py. No API key exists in production."
     },
     {
       "id": "security.encryption-at-rest",
       "category": "security",
       "title": "Fernet encryption of stored credentials",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-30",
       "note": "Every production Proxmox and BMC credential is stored and decrypted this way."
     },
@@ -592,8 +882,13 @@
       "id": "security.tls-ssh-pinning",
       "category": "security",
       "title": "TLS certificate and SSH host-key pinning",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
       "note": "17 first-use pins and one accepted certificate renewal in production; test_tls_trust.py, test_openssh_host_keys.py."
     },
@@ -601,8 +896,12 @@
       "id": "security.audit-log",
       "category": "security",
       "title": "Audit log of every user action",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-30",
       "note": "In use in production; it is the evidence source for most items on this page."
     },
@@ -610,101 +909,133 @@
       "id": "security.brute-force-geoip",
       "category": "security",
       "title": "Login lockout, IP blocking and GeoIP rules",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "limited",
       "verified": "2026-05-25",
-      "note": "Blocked logins and a GeoIP rule recorded in production."
+      "note": "Blocked logins and a GeoIP rule recorded in production. GeoIP lookups go to ip-api.com over plain HTTP (middleware/ip_filter.py)."
     },
     {
       "id": "security.headers",
       "category": "security",
       "title": "Security headers and CSP",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [
+        "production"
+      ],
+      "readiness": "limited",
       "verified": "2026-11-30",
-      "note": "CSP, frame-ancestors, nosniff and referrer policy checked on the production API response."
+      "note": "CSP, frame-ancestors, nosniff and referrer policy checked on the production API response. They are set by the backend only; nginx serves the web app without a CSP."
     },
     {
       "id": "security.oidc",
       "category": "security",
       "title": "OIDC single sign-on",
-      "status": "partial",
-      "evidence": ["code"],
-      "note": "Settings can be stored, but there is no OIDC login flow."
+      "scope": "current",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Settings are stored (api/integrations.py, 'UI only — actual auth flow is not yet implemented'); no authorize/callback flow and no SSO button on the login page."
     },
     {
       "id": "security.csp-unsafe-eval",
       "category": "security",
-      "title": "CSP without 'unsafe-inline' and 'unsafe-eval' for scripts",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "The production policy still allows both."
+      "title": "Strict CSP without 'unsafe-inline' and 'unsafe-eval' for scripts",
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "The API policy still allows both; the CDN-loaded console and terminal would need allowances."
     },
-
     {
       "id": "integrations.webhooks",
       "category": "integrations",
       "title": "Alert webhooks, Slack and PagerDuty",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "No webhook delivery recorded in production."
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "services/webhook_dispatcher.py: signed webhooks, Slack blocks, PagerDuty Events v2; CRUD, test and delivery history. Defect: an alert rule with only PagerDuty enabled never dispatches (alert_engine.py checks the webhook and Slack flags only). No delivery recorded in production."
     },
     {
       "id": "integrations.influxdb",
       "category": "integrations",
       "title": "InfluxDB / Grafana metrics export",
-      "status": "partial",
-      "evidence": ["code"],
-      "note": "Settings can be stored; no exporter sends metrics."
+      "scope": "current",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Settings are stored (api/integrations.py); nothing reads them and no exporter sends metrics."
     },
     {
       "id": "integrations.rest-api",
       "category": "integrations",
       "title": "REST API with API keys and in-app explorer",
-      "status": "awaiting_verification",
-      "evidence": ["automated-tests"],
-      "note": "Swagger, ReDoc and the explorer render; no API key has been used in production."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "dk_ API keys via X-API-Key; Swagger, ReDoc and ApiExplorer.vue. Auth paths covered by the security tests; no API key used in production."
     },
     {
       "id": "integrations.mspzero-links",
       "category": "integrations",
       "title": "MSPReboot / MSPZero product family links",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-10-03",
-      "note": "About and Help Us Grow pages; every URL checked to resolve publicly."
+      "note": "About and Help Us Grow pages (frontend/src/config/projects.js); every URL checked to resolve publicly."
     },
     {
       "id": "integrations.clientst0r",
       "category": "integrations",
       "title": "Clientst0r: sync servers and VMs as assets",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Not implemented."
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Only a product link."
     },
     {
       "id": "integrations.rem0te",
       "category": "integrations",
       "title": "Rem0te: open a remote session from a guest",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Not implemented."
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Only a product link."
     },
     {
       "id": "integrations.psa",
       "category": "integrations",
       "title": "PSA ticketing from hardware alerts",
-      "status": "deferred",
-      "evidence": ["none"],
-      "note": "Deferred: webhooks must be verified first (integrations.webhooks)."
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "No PSA code. Waits on integrations.webhooks."
     },
-
     {
       "id": "ux.dashboard",
       "category": "ux",
       "title": "Widget dashboard",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
       "note": "Landing page of the production install."
     },
@@ -712,77 +1043,104 @@
       "id": "ux.themes",
       "category": "ux",
       "title": "Light and dark themes",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-18",
-      "note": "Both themes captured for the gallery and used in production."
+      "note": "Both themes in use in production and captured for the gallery."
     },
     {
       "id": "ux.topology-map",
       "category": "ux",
-      "title": "Topology graph and site map",
-      "status": "awaiting_verification",
-      "evidence": ["demo"],
-      "note": "Captured against the demo; map tiles need outbound browser access."
-    },
-    {
-      "id": "ux.federated",
-      "category": "ux",
-      "title": "Federated multi-site dashboard",
-      "status": "awaiting_verification",
-      "evidence": ["demo"],
-      "note": "Needs more than one real endpoint (proxmox.multi-endpoint)."
+      "title": "Topology graph",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "demo"
+      ],
+      "readiness": "not_ready",
+      "note": "api/topology.py graph, vis-network rendering and draw.io export (Topology.vue). Captured against the demo only."
     },
     {
       "id": "ux.notifications",
       "category": "ux",
       "title": "In-app notification centre",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-05",
       "note": "108 notifications delivered and dismissed in production."
+    },
+    {
+      "id": "ux.task-tracker",
+      "category": "ux",
+      "title": "Global task bar for long-running Proxmox tasks",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "services/task_tracker.py, api/tasks.py, GlobalTaskBar.vue. No recorded evidence beyond normal use."
     },
     {
       "id": "ux.gallery-video",
       "category": "ux",
       "title": "Screenshot gallery and walkthrough video",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-10-10",
       "docs": "docs/SCREENSHOTS.md",
-      "note": "32 views and a 3½-minute walkthrough captured from the real app against isolated mocks."
+      "note": "32 views and a 3½-minute walkthrough captured from the real app against isolated mocks, published with v2.2.75."
     },
     {
       "id": "ux.accessibility",
       "category": "ux",
       "title": "Accessibility checks (axe) in CI",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "No automated accessibility checks yet."
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "No axe, pa11y or Lighthouse anywhere; 6 of 81 views use aria attributes."
     },
     {
       "id": "ux.air-gap",
       "category": "ux",
-      "title": "Bundle noVNC and map assets for air-gapped installs",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "Known limitation: the console and map load from public CDNs."
+      "title": "Bundle console, terminal and map assets for air-gapped installs",
+      "scope": "future",
+      "implementation": "partial",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Leaflet and vis-network are bundled; noVNC and xterm load from cdn.jsdelivr.net, map tiles from openstreetmap.org."
     },
     {
       "id": "ux.i18n",
       "category": "ux",
       "title": "Translations",
-      "status": "partial",
-      "evidence": ["code"],
-      "note": "English, German and French message files exist, but only 1 of 81 views uses them."
+      "scope": "future",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "vue-i18n with en/de/fr message files, used by the login page and sidebar only (1 of 81 views)."
     },
-
     {
       "id": "install.installer-ubuntu",
       "category": "install",
       "title": "install.sh on Ubuntu",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-10-10",
       "docs": "docs/QUICKSTART.md",
       "note": "Production install runs on Ubuntu 24.04."
@@ -791,16 +1149,22 @@
       "id": "install.installer-debian",
       "category": "install",
       "title": "install.sh on Debian",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "Debian 12 install failure fixed in 2025 (issue #3); not re-tested since."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "install.sh accepts ubuntu and debian and uses only generic apt steps. Not tested on Debian since the 2025 fix for issue #3."
     },
     {
       "id": "install.signed-releases",
       "category": "install",
       "title": "Minisign-signed releases and checksum verification",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-10",
       "note": "Every release since 2.2.96 signed; the production updater refuses unsigned assets."
     },
@@ -808,8 +1172,12 @@
       "id": "install.in-app-updater",
       "category": "install",
       "title": "In-app updater (root-owned depl0y-update)",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-10",
       "note": "Production has been updated through it repeatedly (five apply requests in the audit log), each with a backup first."
     },
@@ -817,50 +1185,66 @@
       "id": "install.updater-rollback",
       "category": "install",
       "title": "Automatic rollback when the updated backend fails its health check",
-      "status": "awaiting_verification",
-      "evidence": ["code"],
-      "note": "Never triggered."
+      "scope": "current",
+      "implementation": "substantial",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "scripts/depl0y-update restores code, unit, environment and dependencies, but not the SQLite database, so schema changes from the failed version stay applied. Never triggered."
     },
     {
       "id": "install.install-upgrade-ci",
       "category": "install",
       "title": "Fresh-install and upgrade test in CI",
-      "status": "planned",
-      "evidence": ["none"],
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
       "note": "Installs and upgrades are only tested by hand."
     },
     {
       "id": "install.docker",
       "category": "install",
       "title": "Docker Compose deployment",
-      "status": "deferred",
-      "evidence": ["code"],
+      "scope": "future",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
       "docs": "docs/INSTALLATION.md",
-      "note": "Unsupported and diverges from install.sh; kept in the tree, not maintained."
+      "note": "docker-compose.yml uses MariaDB while the app and updater assume SQLite, runs the backend with --reload and default secrets, and lacks tools the installer adds. Unsupported."
     },
     {
       "id": "install.panel-ha",
       "category": "install",
       "title": "High availability for the Depl0y panel itself",
-      "status": "deferred",
-      "evidence": ["none"],
+      "scope": "future",
+      "implementation": "not_started",
+      "validation": [],
+      "readiness": "not_ready",
       "note": "State is SQLite on a single host."
     },
-
     {
       "id": "readiness.backend-tests",
       "category": "readiness",
       "title": "Backend test suite in CI",
-      "status": "partial",
-      "evidence": ["automated-tests"],
-      "note": "pytest runs on every push and pull request (.github/workflows/security.yml). 586 of 587 pass; test_host_scoping's /cloud-images/setup-templates case has failed on CI since 2026-11-10 because app/services/cloud_images.py creates /var/lib/depl0y at import, before the host check (500 instead of 403 on the runner). Scheduled runs skip tests, which hid it."
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "pytest on every push and pull request (.github/workflows/security.yml). The one failure on GitHub runners since 2026-11-10 (test_host_scoping, cloud-images service creating /var/lib/depl0y at import) is fixed in 2.2.117; passes locally with an unwritable upload directory, awaiting its first green run on main."
     },
     {
       "id": "readiness.dependency-audit",
       "category": "readiness",
       "title": "Daily pip and npm dependency audit",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production",
+        "automated"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-30",
       "note": "Scheduled audit passing daily on main."
     },
@@ -868,34 +1252,37 @@
       "id": "readiness.frontend-tests",
       "category": "readiness",
       "title": "Frontend unit tests",
-      "status": "partial",
-      "evidence": ["automated-tests"],
-      "note": "One test file (report HTML sanitising); views and stores are untested."
-    },
-    {
-      "id": "readiness.e2e",
-      "category": "readiness",
-      "title": "Browser end-to-end tests against the mock demo",
-      "status": "planned",
-      "evidence": ["none"],
-      "note": "The demo harness exists for screenshots; no assertions run in CI."
+      "scope": "current",
+      "implementation": "early",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "One test file (report HTML sanitising), run by npm test in CI; views, stores, router and API client untested."
     },
     {
       "id": "readiness.dev-status",
       "category": "readiness",
-      "title": "Evidence-based roadmap with automatic status",
-      "status": "complete",
-      "evidence": ["production", "automated-tests"],
-      "verified": "2026-11-30",
-      "docs": "ROADMAP.md",
-      "note": "This page. Verified on GitHub Actions: a trailer-less product commit and stale files both fail on a branch, and main published a regenerated status (f09d741) through the ruleset without starting another run."
+      "title": "Feature inventory with separate development, testing and readiness figures",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "docs": "docs/STATUS_METHODOLOGY.md",
+      "note": "scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The single-figure version was verified on GitHub on 2026-11-30; this three-figure version awaits its first run on main."
     },
     {
       "id": "readiness.security-advisories",
       "category": "readiness",
       "title": "Private vulnerability reporting and published advisories",
-      "status": "complete",
-      "evidence": ["production"],
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "production"
+      ],
+      "readiness": "ready",
       "verified": "2026-11-10",
       "docs": "SECURITY.md",
       "note": "Two GitHub security advisories published for 2.2.111 and 2.2.114."
@@ -903,10 +1290,22 @@
     {
       "id": "readiness.action-pinning",
       "category": "readiness",
-      "title": "SHA-pin every GitHub Action",
-      "status": "in_progress",
-      "evidence": ["code"],
-      "note": "dev-status.yml is pinned; security.yml still uses version tags."
+      "title": "Every GitHub Action pinned to a commit SHA",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs (2.2.117); awaiting their first run on main."
+    },
+    {
+      "id": "readiness.e2e",
+      "category": "readiness",
+      "title": "Browser end-to-end tests against the mock demo",
+      "scope": "future",
+      "implementation": "early",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "The screenshot harness drives a browser against mock servers but asserts only themes and off-box requests; no CI job."
     }
   ]
 }

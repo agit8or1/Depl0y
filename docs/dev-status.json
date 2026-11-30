@@ -1,264 +1,603 @@
 {
-  "schema": 1,
+  "schema": 2,
   "generatedFrom": "docs/roadmap.json",
+  "methodology": "docs/STATUS_METHODOLOGY.md",
   "asOf": "2026-11-30",
-  "rule": "percent = complete / (all items - deferred), rounded down. Only items verified on a production install are complete.",
-  "statuses": [
-    {
-      "id": "complete",
-      "label": "Complete",
-      "count": 44
+  "credits": {
+    "development": {
+      "complete": 100,
+      "substantial": 75,
+      "partial": 50,
+      "early": 25,
+      "not_started": 0
     },
-    {
-      "id": "awaiting_verification",
-      "label": "Awaiting verification",
-      "count": 34
+    "testing": {
+      "production": 100,
+      "automated": 50,
+      "demo": 25,
+      "none": 0
     },
-    {
-      "id": "partial",
-      "label": "Partial",
-      "count": 6
-    },
-    {
-      "id": "in_progress",
-      "label": "In progress",
-      "count": 1
-    },
-    {
-      "id": "planned",
-      "label": "Planned",
-      "count": 11
-    },
-    {
-      "id": "blocked",
-      "label": "Blocked",
-      "count": 3
-    },
-    {
-      "id": "deferred",
-      "label": "Deferred",
-      "count": 4
-    }
-  ],
-  "overall": {
-    "complete": 44,
-    "counted": 99,
-    "total": 103,
-    "percent": 44,
-    "counts": {
-      "complete": 44,
-      "awaiting_verification": 34,
-      "partial": 6,
-      "in_progress": 1,
-      "planned": 11,
-      "blocked": 3,
-      "deferred": 4
+    "readiness": {
+      "ready": 100,
+      "limited": 50,
+      "not_ready": 0
     }
   },
+  "rule": "Each indicator = sum of item credits / (100 x current-release items), rounded down. Future-scope items are excluded from all three.",
+  "overall": {
+    "items": 92,
+    "development": {
+      "percent": 93,
+      "points": 8625,
+      "max": 9200,
+      "counts": {
+        "complete": 78,
+        "substantial": 8,
+        "partial": 3,
+        "early": 3,
+        "not_started": 0
+      }
+    },
+    "testing": {
+      "percent": 54,
+      "points": 5025,
+      "max": 9200,
+      "counts": {
+        "production": 43,
+        "automated": 12,
+        "demo": 5,
+        "none": 32
+      }
+    },
+    "readiness": {
+      "percent": 44,
+      "points": 4100,
+      "max": 9200,
+      "counts": {
+        "ready": 39,
+        "limited": 4,
+        "not_ready": 49
+      }
+    }
+  },
+  "futureItems": 15,
   "categories": [
     {
       "id": "proxmox",
       "title": "Proxmox cluster and host management",
-      "complete": 5,
-      "counted": 11,
-      "total": 11,
-      "percent": 45,
-      "counts": {
-        "complete": 5,
-        "awaiting_verification": 4,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 2,
-        "blocked": 0,
-        "deferred": 0
+      "items": 12,
+      "development": {
+        "percent": 100,
+        "points": 1200,
+        "max": 1200,
+        "counts": {
+          "complete": 12,
+          "substantial": 0,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 52,
+        "points": 625,
+        "max": 1200,
+        "counts": {
+          "production": 5,
+          "automated": 2,
+          "demo": 1,
+          "none": 4
+        }
+      },
+      "readiness": {
+        "percent": 37,
+        "points": 450,
+        "max": 1200,
+        "counts": {
+          "ready": 4,
+          "limited": 1,
+          "not_ready": 7
+        }
       }
     },
     {
       "id": "guests",
       "title": "VM and container management",
-      "complete": 4,
-      "counted": 9,
-      "total": 9,
-      "percent": 44,
-      "counts": {
-        "complete": 4,
-        "awaiting_verification": 5,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 0,
-        "blocked": 0,
-        "deferred": 0
+      "items": 9,
+      "development": {
+        "percent": 100,
+        "points": 900,
+        "max": 900,
+        "counts": {
+          "complete": 9,
+          "substantial": 0,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 47,
+        "points": 425,
+        "max": 900,
+        "counts": {
+          "production": 4,
+          "automated": 0,
+          "demo": 1,
+          "none": 4
+        }
+      },
+      "readiness": {
+        "percent": 44,
+        "points": 400,
+        "max": 900,
+        "counts": {
+          "ready": 4,
+          "limited": 0,
+          "not_ready": 5
+        }
       }
     },
     {
       "id": "provisioning",
       "title": "Provisioning and deployment",
-      "complete": 3,
-      "counted": 9,
-      "total": 9,
-      "percent": 33,
-      "counts": {
-        "complete": 3,
-        "awaiting_verification": 4,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 0,
-        "blocked": 2,
-        "deferred": 0
+      "items": 9,
+      "development": {
+        "percent": 86,
+        "points": 775,
+        "max": 900,
+        "counts": {
+          "complete": 6,
+          "substantial": 1,
+          "partial": 2,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 33,
+        "points": 300,
+        "max": 900,
+        "counts": {
+          "production": 3,
+          "automated": 0,
+          "demo": 0,
+          "none": 6
+        }
+      },
+      "readiness": {
+        "percent": 33,
+        "points": 300,
+        "max": 900,
+        "counts": {
+          "ready": 3,
+          "limited": 0,
+          "not_ready": 6
+        }
       }
     },
     {
       "id": "bmc",
       "title": "iDRAC, iLO and Redfish integration",
-      "complete": 6,
-      "counted": 8,
-      "total": 8,
-      "percent": 75,
-      "counts": {
-        "complete": 6,
-        "awaiting_verification": 0,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 1,
-        "blocked": 1,
-        "deferred": 0
+      "items": 7,
+      "development": {
+        "percent": 92,
+        "points": 650,
+        "max": 700,
+        "counts": {
+          "complete": 6,
+          "substantial": 0,
+          "partial": 1,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 89,
+        "points": 625,
+        "max": 700,
+        "counts": {
+          "production": 6,
+          "automated": 0,
+          "demo": 1,
+          "none": 0
+        }
+      },
+      "readiness": {
+        "percent": 78,
+        "points": 550,
+        "max": 700,
+        "counts": {
+          "ready": 5,
+          "limited": 1,
+          "not_ready": 1
+        }
       }
     },
     {
       "id": "hardware",
       "title": "Hardware inventory and health monitoring",
-      "complete": 6,
-      "counted": 7,
-      "total": 8,
-      "percent": 85,
-      "counts": {
-        "complete": 6,
-        "awaiting_verification": 1,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 0,
-        "blocked": 0,
-        "deferred": 1
+      "items": 7,
+      "development": {
+        "percent": 96,
+        "points": 675,
+        "max": 700,
+        "counts": {
+          "complete": 6,
+          "substantial": 1,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 85,
+        "points": 600,
+        "max": 700,
+        "counts": {
+          "production": 6,
+          "automated": 0,
+          "demo": 0,
+          "none": 1
+        }
+      },
+      "readiness": {
+        "percent": 85,
+        "points": 600,
+        "max": 700,
+        "counts": {
+          "ready": 6,
+          "limited": 0,
+          "not_ready": 1
+        }
       }
     },
     {
       "id": "storage-network",
       "title": "Storage and networking",
-      "complete": 2,
-      "counted": 8,
-      "total": 8,
-      "percent": 25,
-      "counts": {
-        "complete": 2,
-        "awaiting_verification": 5,
-        "partial": 1,
-        "in_progress": 0,
-        "planned": 0,
-        "blocked": 0,
-        "deferred": 0
+      "items": 8,
+      "development": {
+        "percent": 96,
+        "points": 775,
+        "max": 800,
+        "counts": {
+          "complete": 7,
+          "substantial": 1,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 28,
+        "points": 225,
+        "max": 800,
+        "counts": {
+          "production": 2,
+          "automated": 0,
+          "demo": 1,
+          "none": 5
+        }
+      },
+      "readiness": {
+        "percent": 25,
+        "points": 200,
+        "max": 800,
+        "counts": {
+          "ready": 2,
+          "limited": 0,
+          "not_ready": 6
+        }
       }
     },
     {
       "id": "automation",
       "title": "Automation and orchestration",
-      "complete": 1,
-      "counted": 8,
-      "total": 8,
-      "percent": 12,
-      "counts": {
-        "complete": 1,
-        "awaiting_verification": 6,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 1,
-        "blocked": 0,
-        "deferred": 0
+      "items": 9,
+      "development": {
+        "percent": 94,
+        "points": 850,
+        "max": 900,
+        "counts": {
+          "complete": 7,
+          "substantial": 2,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 27,
+        "points": 250,
+        "max": 900,
+        "counts": {
+          "production": 1,
+          "automated": 3,
+          "demo": 0,
+          "none": 5
+        }
+      },
+      "readiness": {
+        "percent": 11,
+        "points": 100,
+        "max": 900,
+        "counts": {
+          "ready": 1,
+          "limited": 0,
+          "not_ready": 8
+        }
       }
     },
     {
       "id": "security",
       "title": "Security and access control",
-      "complete": 6,
-      "counted": 11,
-      "total": 11,
-      "percent": 54,
-      "counts": {
-        "complete": 6,
-        "awaiting_verification": 3,
-        "partial": 1,
-        "in_progress": 0,
-        "planned": 1,
-        "blocked": 0,
-        "deferred": 0
+      "items": 10,
+      "development": {
+        "percent": 90,
+        "points": 900,
+        "max": 1000,
+        "counts": {
+          "complete": 8,
+          "substantial": 1,
+          "partial": 0,
+          "early": 1,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 75,
+        "points": 750,
+        "max": 1000,
+        "counts": {
+          "production": 6,
+          "automated": 3,
+          "demo": 0,
+          "none": 1
+        }
+      },
+      "readiness": {
+        "percent": 50,
+        "points": 500,
+        "max": 1000,
+        "counts": {
+          "ready": 4,
+          "limited": 2,
+          "not_ready": 4
+        }
       }
     },
     {
       "id": "integrations",
       "title": "MSP and product integrations",
-      "complete": 1,
-      "counted": 6,
-      "total": 7,
-      "percent": 16,
-      "counts": {
-        "complete": 1,
-        "awaiting_verification": 2,
-        "partial": 1,
-        "in_progress": 0,
-        "planned": 2,
-        "blocked": 0,
-        "deferred": 1
+      "items": 4,
+      "development": {
+        "percent": 75,
+        "points": 300,
+        "max": 400,
+        "counts": {
+          "complete": 2,
+          "substantial": 1,
+          "partial": 0,
+          "early": 1,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 37,
+        "points": 150,
+        "max": 400,
+        "counts": {
+          "production": 1,
+          "automated": 1,
+          "demo": 0,
+          "none": 2
+        }
+      },
+      "readiness": {
+        "percent": 25,
+        "points": 100,
+        "max": 400,
+        "counts": {
+          "ready": 1,
+          "limited": 0,
+          "not_ready": 3
+        }
       }
     },
     {
       "id": "ux",
       "title": "User interface and experience",
-      "complete": 4,
-      "counted": 9,
-      "total": 9,
-      "percent": 44,
-      "counts": {
-        "complete": 4,
-        "awaiting_verification": 2,
-        "partial": 1,
-        "in_progress": 0,
-        "planned": 2,
-        "blocked": 0,
-        "deferred": 0
+      "items": 6,
+      "development": {
+        "percent": 100,
+        "points": 600,
+        "max": 600,
+        "counts": {
+          "complete": 6,
+          "substantial": 0,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 70,
+        "points": 425,
+        "max": 600,
+        "counts": {
+          "production": 4,
+          "automated": 0,
+          "demo": 1,
+          "none": 1
+        }
+      },
+      "readiness": {
+        "percent": 66,
+        "points": 400,
+        "max": 600,
+        "counts": {
+          "ready": 4,
+          "limited": 0,
+          "not_ready": 2
+        }
       }
     },
     {
       "id": "install",
       "title": "Installation and upgrades",
-      "complete": 3,
-      "counted": 6,
-      "total": 8,
-      "percent": 50,
-      "counts": {
-        "complete": 3,
-        "awaiting_verification": 2,
-        "partial": 0,
-        "in_progress": 0,
-        "planned": 1,
-        "blocked": 0,
-        "deferred": 2
+      "items": 5,
+      "development": {
+        "percent": 95,
+        "points": 475,
+        "max": 500,
+        "counts": {
+          "complete": 4,
+          "substantial": 1,
+          "partial": 0,
+          "early": 0,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 60,
+        "points": 300,
+        "max": 500,
+        "counts": {
+          "production": 3,
+          "automated": 0,
+          "demo": 0,
+          "none": 2
+        }
+      },
+      "readiness": {
+        "percent": 60,
+        "points": 300,
+        "max": 500,
+        "counts": {
+          "ready": 3,
+          "limited": 0,
+          "not_ready": 2
+        }
       }
     },
     {
       "id": "readiness",
       "title": "Testing and production readiness",
-      "complete": 3,
-      "counted": 7,
-      "total": 7,
-      "percent": 42,
-      "counts": {
-        "complete": 3,
-        "awaiting_verification": 0,
-        "partial": 2,
-        "in_progress": 1,
-        "planned": 1,
-        "blocked": 0,
-        "deferred": 0
+      "items": 6,
+      "development": {
+        "percent": 87,
+        "points": 525,
+        "max": 600,
+        "counts": {
+          "complete": 5,
+          "substantial": 0,
+          "partial": 0,
+          "early": 1,
+          "not_started": 0
+        }
+      },
+      "testing": {
+        "percent": 58,
+        "points": 350,
+        "max": 600,
+        "counts": {
+          "production": 2,
+          "automated": 3,
+          "demo": 0,
+          "none": 1
+        }
+      },
+      "readiness": {
+        "percent": 33,
+        "points": 200,
+        "max": 600,
+        "counts": {
+          "ready": 2,
+          "limited": 0,
+          "not_ready": 4
+        }
       }
     }
-  ]
+  ],
+  "lists": {
+    "implementedAwaitingTesting": [
+      "proxmox.multi-endpoint",
+      "proxmox.os-power",
+      "proxmox.host-updates",
+      "proxmox.pve-access",
+      "proxmox.resource-pools",
+      "guests.config-edit",
+      "guests.snapshots",
+      "guests.clone-template",
+      "guests.lxc",
+      "guests.bulk",
+      "provisioning.iso-vm",
+      "provisioning.import-files",
+      "provisioning.import-vmware",
+      "storage-network.storage-browser",
+      "storage-network.network-config",
+      "storage-network.sdn",
+      "storage-network.pve-firewall",
+      "storage-network.backup-schedules",
+      "automation.replication",
+      "automation.vm-os-updates",
+      "automation.vm-scans",
+      "automation.time-sync",
+      "ux.topology-map",
+      "ux.task-tracker",
+      "install.installer-debian",
+      "readiness.action-pinning"
+    ],
+    "implementedAwaitingProductionVerification": [
+      "proxmox.node-maintenance-preview",
+      "proxmox.node-evacuation",
+      "automation.failover-wizard",
+      "automation.ha-rules",
+      "security.accounts-roles",
+      "security.host-scoping",
+      "security.mandatory-2fa",
+      "integrations.rest-api",
+      "readiness.backend-tests",
+      "readiness.dev-status"
+    ],
+    "incomplete": [
+      "provisioning.cloud-image-catalogue",
+      "provisioning.llm-other-engines",
+      "provisioning.llm-gpu",
+      "bmc.ilo",
+      "hardware.node-power-cost",
+      "storage-network.ceph",
+      "automation.vm-agent",
+      "automation.ai-report-schedules",
+      "security.headers",
+      "security.oidc",
+      "integrations.webhooks",
+      "integrations.influxdb",
+      "install.updater-rollback",
+      "readiness.frontend-tests"
+    ],
+    "blocked": [
+      "provisioning.llm-gpu",
+      "provisioning.import-vmware",
+      "bmc.ilo",
+      "storage-network.ceph"
+    ],
+    "future": [
+      "proxmox.least-privilege-role",
+      "bmc.virtual-media",
+      "hardware.firmware-hpe",
+      "automation.scheduled-actions",
+      "security.csp-unsafe-eval",
+      "integrations.clientst0r",
+      "integrations.rem0te",
+      "integrations.psa",
+      "ux.accessibility",
+      "ux.air-gap",
+      "ux.i18n",
+      "install.install-upgrade-ci",
+      "install.docker",
+      "install.panel-ha",
+      "readiness.e2e"
+    ]
+  }
 }

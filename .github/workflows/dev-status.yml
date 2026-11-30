@@ -1,10 +1,11 @@
 name: Development status
 
-# Recalculates the development status from docs/roadmap.json (scripts/dev_status.py, standard
+# Recalculates the three status indicators (development, testing & validation, production readiness;
+# docs/STATUS_METHODOLOGY.md) from docs/roadmap.json (scripts/dev_status.py, standard
 # library only) on every push, and checks that every pushed commit reconciles the roadmap.
 #
-# The generated files (ROADMAP.md, docs/dev-status.json, docs/dev-status*.svg and README.md's
-# status block) are committed together with the work that changes a status. On a branch or a pull
+# The generated files (ROADMAP.md, docs/dev-status.json, docs/dev-status*.svg, docs/badges/*.svg and
+# README.md's status block) are committed together with the work that changes a status. On a branch or a pull
 # request this workflow only checks them: out of date fails. On main it regenerates them and, if
 # they drifted, commits them with a plain push. That push goes through the "Protect main" ruleset
 # like any other (no force push, no bypass); if main moved or a rule refuses it, the job fails and
@@ -71,13 +72,13 @@ jobs:
           subprocess.run(["python3", "scripts/dev_status.py"], check=True, capture_output=True)
           s = json.load(open("docs/dev-status.json"))
           o = s["overall"]
-          print(f"## Development status: {o['percent']}% ({o['complete']} of {o['counted']} items verified complete)\n")
-          print("| Status | Items |\n|---|---|")
-          for st in s["statuses"]:
-              print(f"| {st['label']} | {st['count']} |")
-          print("\n| Category | Complete | Counted | % |\n|---|---|---|---|")
+          print(f"## Development status ({o['items']} current-release features, {s['futureItems']} future excluded)\n")
+          print("| Indicator | % |\n|---|---|")
+          for k, label in (("development", "Development completion"), ("testing", "Testing & validation"), ("readiness", "Production readiness")):
+              print(f"| {label} | {o[k]['percent']}% |")
+          print("\n| Category | Development | Testing | Readiness |\n|---|---|---|---|")
           for c in s["categories"]:
-              print(f"| {c['title']} | {c['complete']} | {c['counted']} | {c['percent']}% |")
+              print(f"| {c['title']} | {c['development']['percent']}% | {c['testing']['percent']}% | {c['readiness']['percent']}% |")
           EOF
 
       - name: Generated files must be committed outside main
@@ -104,7 +105,7 @@ jobs:
       - name: Regenerate and commit only what changed
         run: |
           python3 scripts/dev_status.py
-          FILES="ROADMAP.md README.md docs/dev-status.json docs/dev-status.svg docs/dev-status-dark.svg"
+          FILES="ROADMAP.md README.md docs/dev-status.json docs/dev-status.svg docs/dev-status-dark.svg docs/badges"
           if git diff --quiet -- $FILES; then
             echo "Development status already current on main; nothing to commit."
             exit 0

@@ -9,8 +9,8 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 # Directory to store downloaded cloud images
+# Created when a download needs it, not at import: importing this module must not touch the disk.
 CLOUD_IMAGES_DIR = os.path.join(settings.UPLOAD_DIR, "cloud-images")
-os.makedirs(CLOUD_IMAGES_DIR, exist_ok=True)
 
 
 def download_cloud_image_task(image_id: int, db: Session):
@@ -42,6 +42,7 @@ def download_cloud_image_task(image_id: int, db: Session):
         db.commit()
 
         # Determine file path
+        os.makedirs(CLOUD_IMAGES_DIR, exist_ok=True)
         storage_path = os.path.join(CLOUD_IMAGES_DIR, image.filename)
         image.storage_path = storage_path
 

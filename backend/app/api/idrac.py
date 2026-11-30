@@ -11,7 +11,7 @@ from app.api.auth import (
     accessible_host_ids, ensure_host_access, get_current_user, require_admin, require_operator,
 )
 from app.models.database import ProxmoxHost, StandaloneBMC, User, ProxmoxNode, SystemSettings
-from app.services.idrac import RedfishClient
+from app.services.idrac import BmcNotSupported, RedfishClient
 import logging
 
 logger = logging.getLogger(__name__)
@@ -315,6 +315,8 @@ def power_action(
         result = client.power_action(action)
         logger.info(f"Power action '{action}' on host {host_id} by {current_user.username}")
         return {"status": "success", "action": action, "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -667,6 +669,8 @@ def node_clear_sel(node_id: int, current_user: User = Depends(require_admin), db
         _bust_node_sel_cache(node_id)
         logger.info(f"SEL cleared on node {node_id} by {current_user.username}")
         return {"status": "success", "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -678,6 +682,8 @@ def host_clear_sel(host_id: int, current_user: User = Depends(require_admin), db
         result = _build_client_from_obj(host).clear_sel()
         logger.info(f"SEL cleared on host {host_id} by {current_user.username}")
         return {"status": "success", "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -691,6 +697,8 @@ def standalone_clear_sel(bmc_id: int, current_user: User = Depends(require_admin
         result = _build_client_from_obj(bmc).clear_sel()
         logger.info(f"SEL cleared on standalone BMC {bmc_id} by {current_user.username}")
         return {"status": "success", "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -706,6 +714,8 @@ def node_power_action(node_id: int, action: str = Path(...), current_user: User 
         result = client.power_action(action)
         logger.info(f"Power action '{action}' on node {node_id} by {current_user.username}")
         return {"status": "success", "action": action, "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -990,6 +1000,8 @@ def standalone_power_action(
     try:
         result = client.power_action(action)
         return {"status": "success", "action": action, "result": result}
+    except BmcNotSupported as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 

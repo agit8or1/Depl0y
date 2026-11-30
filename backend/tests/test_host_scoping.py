@@ -171,6 +171,7 @@ def test_api_key_follows_host_scope(client, db):
     f"/pve-vm/search?host_id={OTHER}",
     f"/pve-vm/tags?host_id={OTHER}",
     f"/llm/gpu-devices?host_id={OTHER}&node_id={NODE_OTHER}",
+    f"/power-cost/summary?host_id={OTHER}",
 ])
 def test_query_host_id_refused(client, path):
     r = client.get(API + path, headers=_h("oper"))
@@ -227,6 +228,8 @@ def test_host_and_vm_lists_are_scoped(client, db):
     assert [v["id"] for v in recent] == [VM_MINE]
     nodes = client.get(f"{API}/idrac/node/list", headers=_h("oper")).json()
     assert [n["id"] for n in nodes] == [NODE_MINE]
+    power = client.get(f"{API}/power-cost/summary", headers=_h("oper")).json()
+    assert [n["node_id"] for n in power["nodes"] if n["kind"] == "pve_node"] == [NODE_MINE]
 
 
 def test_scan_cache_update_logs_and_llm_deployments_are_scoped(client, db):

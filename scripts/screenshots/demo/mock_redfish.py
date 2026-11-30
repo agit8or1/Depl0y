@@ -93,6 +93,30 @@ def system(name, n):
                 "GracefulRestart", "PowerCycle", "Pxe"],
         }},
     }
+    if n["bmc"] == "ilo":
+        # iLO 5 shape: no PowerCycle/Pxe reset types, PXE via Boot override,
+        # Oem.Hpe carries POST state and the per-subsystem health summary.
+        body["Actions"]["#ComputerSystem.Reset"]["ResetType@Redfish.AllowableValues"] = [
+            "On", "ForceOff", "GracefulShutdown", "ForceRestart", "Nmi", "PushPowerButton"]
+        body["Boot"]["BootSourceOverrideTarget@Redfish.AllowableValues"] = [
+            "None", "Cd", "Hdd", "Usb", "Utilities", "BiosSetup", "Pxe", "UefiShell"]
+        mem = "Warning" if n.get("warn_dimm") else "OK"
+        body["Oem"] = {"Hpe": {
+            "PostState": "FinishedPost",
+            "AggregateHealthStatus": {
+                "AgentlessManagementService": "Ready",
+                "BiosOrHardwareHealth": {"Status": {"Health": "OK"}},
+                "FanRedundancy": "Redundant",
+                "Fans": {"Status": {"Health": "OK"}},
+                "Memory": {"Status": {"Health": mem}},
+                "Network": {"Status": {"Health": "OK"}},
+                "PowerSupplies": {"PowerSuppliesMismatch": False, "Status": {"Health": "OK"}},
+                "PowerSupplyRedundancy": "Redundant",
+                "Processors": {"Status": {"Health": "OK"}},
+                "Storage": {"Status": {"Health": "OK"}},
+                "Temperatures": {"Status": {"Health": "OK"}},
+            },
+        }}
     if n["bmc"] == "idrac":
         body["Oem"] = {"Dell": {"DellSystem": {
             "SystemPID": n["model"].replace("Dell ", ""),
@@ -106,7 +130,7 @@ def system(name, n):
 
 def manager(name, n):
     sid, mid, cid = ids(n)
-    return {
+    body = {
         "@odata.id": f"/redfish/v1/Managers/{mid}",
         "@odata.type": "#Manager.v1_5_0.Manager",
         "Id": mid, "Name": "Manager",
@@ -119,6 +143,11 @@ def manager(name, n):
         "EthernetInterfaces": {"@odata.id": f"/redfish/v1/Managers/{mid}/EthernetInterfaces"},
         "LogServices": {"@odata.id": f"/redfish/v1/Managers/{mid}/LogServices"},
     }
+    if n["bmc"] == "ilo":
+        body["FirmwareVersion"] = f"{n['gen']} v{n['bmc_fw'].split()[0]}"
+        body["Oem"] = {"Hpe": {"Firmware": {"Current": {
+            "VersionString": body["FirmwareVersion"], "Date": " ".join(n["bmc_fw"].split()[1:])}}}}
+    return body
 
 
 def thermal(name, n):
@@ -139,6 +168,11 @@ def thermal(name, n):
     ]
     fans = []
     for i in range(1, 7):
+        if n["bmc"] == "ilo":   # iLO reports fan duty in percent
+            pct = int(F.wobble(30, 6, name, "fan", i))
+            fans.append({"Name": f"Fan {i}", "Reading": pct, "ReadingUnits": "Percent",
+                         "Status": status("OK")})
+            continue
         rpm = int(F.wobble(8400, 900, name, "fan", i))
         fans.append({"Name": f"System Board Fan{i}A", "ReadingRPM": rpm,
                      "Reading": rpm, "MinReadingRange": 720, "MaxReadingRange": 18000,
@@ -200,6 +234,35 @@ def sel(name, n):
         })
     return {"Members": members, "Members@odata.count": len(members),
             "Name": "System Event Log Entries", "Id": "Entries"}
+
+
+_IML = [
+    ("Critical", "Power", "Power Supply Failure (Power Supply 2)", True),
+    ("OK", "Power", "Power Supply Redundancy Restored", False),
+    ("OK", "POST Message", "Server Power Restored.", False),
+    ("OK", "Maintenance", "Firmware flashed (iLO 5)", False),
+]
+
+
+def iml(name, n):
+    now = int(time.time())
+    entries = list(_IML)
+    if n.get("warn_dimm"):
+        entries.append(("Warning", "Memory", f"Corrected Memory Error threshold exceeded ({n['warn_dimm']})", False))
+    members = []
+    for i, (sev, cls, msg, repaired) in enumerate(entries):
+        ts = now - 3600 * (len(entries) - i) * 7
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+        members.append({
+            "@odata.id": f"/redfish/v1/Systems/1/LogServices/IML/Entries/{i+1}",
+            "Id": str(i + 1), "Name": "Integrated Management Log", "Created": stamp,
+            "EntryType": "Oem", "OemRecordFormat": "Hpe-IML", "Message": msg, "Severity": sev,
+            "Oem": {"Hpe": {"ClassDescription": cls, "Repaired": repaired, "Updated": stamp,
+                            "Severity": "Repaired" if repaired else ("Caution" if sev == "Warning" else
+                                                                   "Critical" if sev == "Critical" else "Informational")}},
+        })
+    return {"Members": members, "Members@odata.count": len(members),
+            "Name": "Integrated Management Log Entries", "Id": "Entries"}
 
 
 def processors_collection(name, n):
@@ -372,7 +435,7 @@ def redfish(rest: str, request: Request):
         f"/redfish/v1/Chassis/{cid}/Thermal": lambda: thermal(name, n),
         f"/redfish/v1/Chassis/{cid}/Power": lambda: power(name, n),
         f"/redfish/v1/Managers/{mid}/LogServices/Sel/Entries": lambda: sel(name, n),
-        f"/redfish/v1/Systems/{sid}/LogServices/IML/Entries": lambda: sel(name, n),
+        f"/redfish/v1/Systems/{sid}/LogServices/IML/Entries": lambda: iml(name, n) if n["bmc"] == "ilo" else sel(name, n),
         f"/redfish/v1/Systems/{sid}/Processors": lambda: processors_collection(name, n),
         f"/redfish/v1/Systems/{sid}/Memory": lambda: memory_collection(name, n),
         f"/redfish/v1/Systems/{sid}/Storage": lambda: storage_collection(name, n),

@@ -28,6 +28,7 @@ export default {
   'nav.ha_management': 'Gestion HA',
   'nav.replication': 'Réplication',
   'nav.idrac': 'iDRAC / iLO',
+  'nav.power_cost': 'Énergie et coûts',
   'nav.network': 'Gestion réseau',
   'nav.sdn': 'SDN / VNets',
   'nav.firewall': 'Pare-feu',

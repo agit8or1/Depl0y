@@ -418,6 +418,17 @@ def _collect_bmc(kind: str, sid: int, label: str, address: str, username: str,
             except Exception as e:
                 # Keep the read error as a sub-note but don't overwrite a full error
                 logger.debug("BMC NTP attribute read failed for %s: %s", address, e)
+        elif bmc_type == "ilo":
+            # HPE iLO 4/5/6: Managers/1/DateTime lists the NTP servers in use
+            # (NTPServers) and the configured static ones (StaticNTPServers).
+            try:
+                dt = client._get(client.paths["manager"] + "/DateTime")
+                servers = [str(s).strip() for s in (dt.get("NTPServers") or []) if s and str(s).strip()]
+                tgt.ntp_enabled = bool(servers)
+                if servers:
+                    tgt.ntp_servers = servers
+            except Exception as e:
+                logger.debug("iLO DateTime read failed for %s: %s", address, e)
     except Exception as e:
         tgt.error = f"Redfish connect failed: {e}"
     return tgt
@@ -624,6 +635,19 @@ def _bmc_enable_ntp(kind: str, obj: Any, ntp_server: str) -> List[str]:
         bmc_type=obj.idrac_type or "idrac",
         timeout=20,
     )
+    if (obj.idrac_type or "idrac") == "ilo":
+        # iLO keeps NTP in Managers/1/DateTime. iLO only uses the static
+        # servers when DHCP-supplied NTP is off on its network interface,
+        # and applies the change after an iLO reset.
+        try:
+            client._patch(client.paths["manager"] + "/DateTime", {"StaticNTPServers": [ntp_server, ""]})
+            actions.append(f"PATCH iLO DateTime StaticNTPServers=[{ntp_server}]")
+            actions.append("Note: iLO uses static NTP servers only when DHCP-supplied NTP is disabled "
+                           "on its network interface, and applies them after an iLO reset")
+        except Exception as e:
+            actions.append(f"PATCH iLO DateTime failed: {e}")
+            raise
+        return actions
     body = {
         "Attributes": {
             "NTPConfigGroup.1.NTPEnable": "Enabled",

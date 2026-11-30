@@ -1247,6 +1247,11 @@ export default {
     updateSettings: (data) => api.put('/time-sync/settings', data),
   },
 
+  // Power & energy cost — per-node draw, kWh and cost (measured vs estimated)
+  powerCost: {
+    getSummary: (params) => api.get('/power-cost/summary', { params }),
+  },
+
   // SDN — Software-Defined Networking
   sdn: {
     listVnets: (hostId) => api.get(`/sdn/${hostId}/vnets`),

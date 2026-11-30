@@ -69,6 +69,7 @@
         <NavItem v-if="isAdmin" :to="'/ha-wizard'" :icon="'🛟'" :label="'Failover Wizard'" @click="handleNavClick" />
         <NavItem v-if="isOperator" :to="'/replication'" :icon="'🔁'" :label="t('nav.replication')" @click="handleNavClick" />
         <NavItem v-if="isOperator" :to="'/idrac'" :icon="'🖧'" :label="t('nav.idrac')" @click="handleNavClick" />
+        <NavItem :to="'/power-cost'" :icon="'⚡'" :label="t('nav.power_cost')" @click="handleNavClick" />
       </div>
 
       <!-- ── Storage ── -->
@@ -172,7 +173,7 @@ const SECTION_ROUTES = {
   infrastructure: ['/proxmox', '/node-monitor', '/topology',
                    '/network', '/sdn', '/firewall-manager',
                    '/ha-management', '/replication',
-                   '/idrac'],
+                   '/idrac', '/power-cost'],
   storage: ['/backup', '/snapshots', '/pbs-management',
             '/images', '/iso-images', '/cloud-images', '/templates',
             '/storage-management', '/ceph', '/pools'],

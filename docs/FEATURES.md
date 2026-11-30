@@ -144,11 +144,16 @@ down with it.
   top section acts through the Proxmox OS (graceful shutdown / reboot via
   `pvesh`); the bottom section acts through the BMC (Power On, Force Off,
   Graceful Off, Reset, Power Cycle, PXE). The BMC path is the only one that can
-  power on a machine that is fully off.
+  power on a machine that is fully off. PXE sets a one-time network boot
+  (`Boot.BootSourceOverrideTarget = Pxe`, `Once`) and then restarts the server,
+  or powers it on if it is off. It is refused with a clear message, before
+  anything is changed, when the BMC does not list `Pxe` as a boot override
+  target, and the server is not reset if setting the override fails.
 - **Server model detection** — Redfish `Model`, then Dell `SystemPID`, then Dell
   `SystemID`, then a PCI subsystem lookup, then the manager generation tag. This
   resolves PowerEdge model names even on 13G boxes where the standard `Model`
-  field is blank.
+  field is blank. On iLO the standard `Model` is used, falling back to the iLO
+  generation (for example "HPE ProLiant (Gen10/Gen10 Plus)").
 - **Manual model override** — editable model chip on the host/node card,
   persisted in `system_settings`. Needed for older iDRAC 7 BMCs that expose no
   model metadata at all.
@@ -165,6 +170,40 @@ down with it.
 - **Vendors** — Dell iDRAC (7 / 8 / 9) and HPE iLO over Redfish v1, plus
   SSH-based hardware reporting for hosts whose BMC does not answer Redfish.
   A legacy TLS adapter is mounted so iDRAC 7 boxes negotiate successfully.
+- **HPE iLO 4 / 5 / 6** — model from the standard `Model` field (ProLiant name),
+  iLO generation and server generation from the manager, POST state and the
+  iLO 5/6 per-subsystem health summary (`Oem.Hpe`, or `Oem.Hp` on iLO 4).
+  The event log is the Integrated Management Log (read with `$expand`, repaired
+  entries marked); "clear event log" clears the IML through its
+  `LogService.ClearLog` action and leaves the iLO Event Log alone. Fans are shown
+  in percent, as iLO reports them. Storage combines DMTF Storage with HPE
+  SmartStorage (Smart Array) controllers; iLO 4 DIMM and firmware inventory use
+  its older resources. Power actions use the reset types the iLO advertises:
+  PXE sets a one-time boot override and restarts (or powers on), Graceful Off
+  falls back to a momentary power-button press on iLO 4, and Graceful Restart /
+  Power Cycle return a clear "not supported on this iLO" error instead of a
+  failing call. Time Sync reads and sets iLO NTP servers in `Managers/1/DateTime`
+  (iLO uses them only with DHCP-supplied NTP off, after an iLO reset).
+  Verified against HPE-documented response shapes in tests only — no HPE
+  hardware has been tested.
+
+---
+
+## Power and energy cost
+
+- **Power & Energy Cost page** (`/power-cost`) — current draw, kWh and
+  electricity cost per day and per 30-day month for every node, with totals.
+- **Measured vs estimated** — energy is the time-weighted average of the BMC
+  readings history (`bmc_readings`, up to 120 days, gaps over 15 minutes
+  skipped) when a node has at least an hour of readings; otherwise it is
+  estimated from the node's idle/load power profile and its CPU history (or
+  current CPU). Each figure is labelled with its source.
+- **Window and host filter** — 1 to 120 days of history; per-host access
+  applies. PBS and standalone BMCs with power readings are listed too (without
+  a host filter). A host-level BMC counts for a node only when the host has a
+  single node.
+- The electricity rate, currency and power profiles are edited in AI report
+  settings.
 
 ---
 

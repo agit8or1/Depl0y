@@ -1,0 +1,354 @@
+{
+  "_comment": "HPE iLO 5 (ProLiant DL380 Gen10) Redfish responses, keyed by URI. Shapes follow HPE's iLO 5 Redfish reference (servermanagementportal.ext.hpe.com); serials and addresses are made up.",
+  "/redfish/v1": {
+    "@odata.context": "/redfish/v1/$metadata#ServiceRoot.ServiceRoot",
+    "@odata.id": "/redfish/v1/",
+    "@odata.type": "#ServiceRoot.v1_5_1.ServiceRoot",
+    "Id": "RootService",
+    "Name": "HPE RESTful Root Service",
+    "Product": "ProLiant DL380 Gen10",
+    "RedfishVersion": "1.6.0",
+    "Vendor": "HPE",
+    "Oem": {"Hpe": {"Manager": [{"ManagerType": "iLO 5", "ManagerFirmwareVersion": "2.72"}]}},
+    "Systems": {"@odata.id": "/redfish/v1/Systems/"},
+    "Managers": {"@odata.id": "/redfish/v1/Managers/"},
+    "Chassis": {"@odata.id": "/redfish/v1/Chassis/"},
+    "UpdateService": {"@odata.id": "/redfish/v1/UpdateService/"}
+  },
+  "/redfish/v1/Systems/1": {
+    "@odata.context": "/redfish/v1/$metadata#ComputerSystem.ComputerSystem",
+    "@odata.id": "/redfish/v1/Systems/1/",
+    "@odata.type": "#ComputerSystem.v1_10_0.ComputerSystem",
+    "Id": "1",
+    "Name": "Computer System",
+    "Manufacturer": "HPE",
+    "Model": "ProLiant DL380 Gen10",
+    "SKU": "868703-B21",
+    "SerialNumber": "CZJ0000TEST",
+    "HostName": "pve-hpe01",
+    "BiosVersion": "U30 v2.76 (02/09/2023)",
+    "PowerState": "On",
+    "IndicatorLED": "Off",
+    "SystemType": "Physical",
+    "UUID": "37383638-3330-5A43-4A30-303030544553",
+    "Status": {"Health": "Warning", "HealthRollup": "Warning", "State": "Enabled"},
+    "Boot": {
+      "BootSourceOverrideEnabled": "Disabled",
+      "BootSourceOverrideMode": "UEFI",
+      "BootSourceOverrideTarget": "None",
+      "BootSourceOverrideTarget@Redfish.AllowableValues": [
+        "None", "Cd", "Hdd", "Usb", "SDCard", "Utilities", "Diags", "BiosSetup", "Pxe", "UefiShell", "UefiHttp", "UefiTarget"
+      ]
+    },
+    "ProcessorSummary": {"Count": 2, "Model": "Intel(R) Xeon(R) Silver 4214 CPU @ 2.20GHz", "Status": {"HealthRollup": "OK"}},
+    "MemorySummary": {"Status": {"HealthRollup": "OK"}, "TotalSystemMemoryGiB": 64, "TotalSystemPersistentMemoryGiB": 0},
+    "Processors": {"@odata.id": "/redfish/v1/Systems/1/Processors/"},
+    "Memory": {"@odata.id": "/redfish/v1/Systems/1/Memory/"},
+    "Storage": {"@odata.id": "/redfish/v1/Systems/1/Storage/"},
+    "LogServices": {"@odata.id": "/redfish/v1/Systems/1/LogServices/"},
+    "EthernetInterfaces": {"@odata.id": "/redfish/v1/Systems/1/EthernetInterfaces/"},
+    "Actions": {
+      "#ComputerSystem.Reset": {
+        "ResetType@Redfish.AllowableValues": ["On", "ForceOff", "GracefulShutdown", "ForceRestart", "Nmi", "PushPowerButton"],
+        "target": "/redfish/v1/Systems/1/Actions/ComputerSystem.Reset/"
+      }
+    },
+    "Oem": {
+      "Hpe": {
+        "@odata.context": "/redfish/v1/$metadata#HpeComputerSystemExt.HpeComputerSystemExt",
+        "@odata.type": "#HpeComputerSystemExt.v2_10_0.HpeComputerSystemExt",
+        "AggregateHealthStatus": {
+          "AgentlessManagementService": "Ready",
+          "BiosOrHardwareHealth": {"Status": {"Health": "OK"}},
+          "FanRedundancy": "Redundant",
+          "Fans": {"Status": {"Health": "OK"}},
+          "Memory": {"Status": {"Health": "OK"}},
+          "Network": {"Status": {"Health": "OK"}},
+          "PowerSupplies": {"PowerSuppliesMismatch": false, "Status": {"Health": "OK"}},
+          "PowerSupplyRedundancy": "Redundant",
+          "Processors": {"Status": {"Health": "OK"}},
+          "SmartStorageBattery": {"Status": {"Health": "OK"}},
+          "Storage": {"Status": {"Health": "Warning"}},
+          "Temperatures": {"Status": {"Health": "OK"}}
+        },
+        "PostState": "FinishedPost",
+        "PowerAllocationLimit": 1600,
+        "PowerOnMinutes": 1512367,
+        "PowerRegulatorMode": "Dynamic",
+        "ServerSignature": 1171453762,
+        "VirtualProfile": "Inactive",
+        "Links": {
+          "SmartStorage": {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/"},
+          "PCIDevices": {"@odata.id": "/redfish/v1/Systems/1/PCIDevices/"}
+        }
+      }
+    }
+  },
+  "/redfish/v1/Managers/1": {
+    "@odata.context": "/redfish/v1/$metadata#Manager.Manager",
+    "@odata.id": "/redfish/v1/Managers/1/",
+    "@odata.type": "#Manager.v1_5_1.Manager",
+    "Id": "1",
+    "Name": "Manager",
+    "ManagerType": "BMC",
+    "Model": "iLO 5",
+    "FirmwareVersion": "iLO 5 v2.72",
+    "DateTime": "2026-11-30T10:12:00Z",
+    "DateTimeLocalOffset": "+00:00",
+    "Status": {"Health": "OK", "State": "Enabled"},
+    "EthernetInterfaces": {"@odata.id": "/redfish/v1/Managers/1/EthernetInterfaces/"},
+    "LogServices": {"@odata.id": "/redfish/v1/Managers/1/LogServices/"},
+    "Oem": {
+      "Hpe": {
+        "Firmware": {"Current": {"Date": "Sep 04 2022", "DebugBuild": false, "MajorVersion": 2, "MinorVersion": 72, "VersionString": "iLO 5 v2.72"}},
+        "License": {"LicenseKey": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", "LicenseString": "iLO Advanced", "LicenseType": "Perpetual"}
+      }
+    }
+  },
+  "/redfish/v1/Managers/1/DateTime": {
+    "@odata.id": "/redfish/v1/Managers/1/DateTime/",
+    "@odata.type": "#HpeiLODateTime.v2_0_0.HpeiLODateTime",
+    "Id": "DateTime",
+    "NTPServers": ["192.0.2.123", ""],
+    "StaticNTPServers": ["192.0.2.123", ""],
+    "TimeZone": {"Index": 0, "Name": "Coordinated Universal Time", "UtcOffset": "+00:00"}
+  },
+  "/redfish/v1/Chassis/1/Thermal": {
+    "@odata.context": "/redfish/v1/$metadata#Thermal.Thermal",
+    "@odata.id": "/redfish/v1/Chassis/1/Thermal/",
+    "@odata.type": "#Thermal.v1_1_0.Thermal",
+    "Id": "Thermal",
+    "Name": "Thermal",
+    "Fans": [
+      {"@odata.id": "/redfish/v1/Chassis/1/Thermal/#Fans/0", "MemberId": "0", "Name": "Fan 1", "Reading": 27, "ReadingUnits": "Percent",
+       "Status": {"Health": "OK", "State": "Enabled"}, "Oem": {"Hpe": {"Location": "System", "Redundant": true, "HotPluggable": true}}},
+      {"@odata.id": "/redfish/v1/Chassis/1/Thermal/#Fans/1", "MemberId": "1", "Name": "Fan 2", "Reading": 31, "ReadingUnits": "Percent",
+       "Status": {"Health": "OK", "State": "Enabled"}, "Oem": {"Hpe": {"Location": "System", "Redundant": true, "HotPluggable": true}}},
+      {"@odata.id": "/redfish/v1/Chassis/1/Thermal/#Fans/2", "MemberId": "2", "Name": "Fan 3", "Reading": 0, "ReadingUnits": "Percent",
+       "Status": {"State": "Absent"}, "Oem": {"Hpe": {"Location": "System", "Redundant": true, "HotPluggable": true}}}
+    ],
+    "Temperatures": [
+      {"@odata.id": "/redfish/v1/Chassis/1/Thermal/#Temperatures/0", "MemberId": "0", "Name": "01-Inlet Ambient", "PhysicalContext": "Intake",
+       "ReadingCelsius": 21, "SensorNumber": 1, "Status": {"Health": "OK", "State": "Enabled"},
+       "UpperThresholdCritical": 42, "UpperThresholdFatal": 47,
+       "Oem": {"Hpe": {"LocationXmm": 15, "LocationYmm": 0}}},
+      {"@odata.id": "/redfish/v1/Chassis/1/Thermal/#Temperatures/1", "MemberId": "1", "Name": "02-CPU 1", "PhysicalContext": "CPU",
+       "ReadingCelsius": 40, "SensorNumber": 2, "Status": {"Health": "OK", "State": "Enabled"},
+       "UpperThresholdCritical": 70, "UpperThresholdFatal": null},
+      {"@odata.id": "/redfish/v1/Chassis/1/Thermal/#Temperatures/2", "MemberId": "2", "Name": "13-P/S 1 Inlet", "PhysicalContext": "PowerSupply",
+       "ReadingCelsius": 0, "SensorNumber": 13, "Status": {"State": "Absent"},
+       "UpperThresholdCritical": null, "UpperThresholdFatal": null}
+    ]
+  },
+  "/redfish/v1/Chassis/1/Power": {
+    "@odata.context": "/redfish/v1/$metadata#Power.Power",
+    "@odata.id": "/redfish/v1/Chassis/1/Power/",
+    "@odata.type": "#Power.v1_3_0.Power",
+    "Id": "Power",
+    "Name": "PowerMetrics",
+    "PowerControl": [
+      {"@odata.id": "/redfish/v1/Chassis/1/Power/#PowerControl/0", "MemberId": "0",
+       "PowerCapacityWatts": 1000, "PowerConsumedWatts": 182,
+       "PowerMetrics": {"AverageConsumedWatts": 180, "IntervalInMin": 20, "MaxConsumedWatts": 236, "MinConsumedWatts": 171}}
+    ],
+    "PowerSupplies": [
+      {"@odata.id": "/redfish/v1/Chassis/1/Power/#PowerSupplies/0", "MemberId": "0", "Name": "HpeServerPowerSupply",
+       "FirmwareVersion": "1.00", "LastPowerOutputWatts": 95, "LineInputVoltage": 230, "LineInputVoltageType": "ACHighLine",
+       "Model": "865414-B21", "PowerCapacityWatts": 800, "PowerSupplyType": "AC", "SerialNumber": "5WBXT0ABC12345",
+       "SparePartNumber": "866730-001", "Status": {"Health": "OK", "State": "Enabled"},
+       "Oem": {"Hpe": {"AveragePowerOutputWatts": 95, "BayNumber": 1, "HotplugCapable": true, "MaxPowerOutputWatts": 112, "Mismatched": false,
+                       "PowerSupplyStatus": {"State": "Ok"}, "iPDUCapable": false}}},
+      {"@odata.id": "/redfish/v1/Chassis/1/Power/#PowerSupplies/1", "MemberId": "1", "Name": "HpeServerPowerSupply",
+       "FirmwareVersion": "1.00", "LastPowerOutputWatts": 87, "LineInputVoltage": 231, "LineInputVoltageType": "ACHighLine",
+       "Model": "865414-B21", "PowerCapacityWatts": 800, "PowerSupplyType": "AC", "SerialNumber": "5WBXT0ABC12346",
+       "SparePartNumber": "866730-001", "Status": {"Health": "OK", "State": "Enabled"},
+       "Oem": {"Hpe": {"AveragePowerOutputWatts": 87, "BayNumber": 2, "HotplugCapable": true, "MaxPowerOutputWatts": 104, "Mismatched": false,
+                       "PowerSupplyStatus": {"State": "Ok"}, "iPDUCapable": false}}}
+    ],
+    "Redundancy": [
+      {"@odata.id": "/redfish/v1/Chassis/1/Power/#Redundancy/0", "MemberId": "0", "MaxNumSupported": 2, "MinNumNeeded": 2,
+       "Mode": "Failover", "Name": "PowerSupply Redundancy Group 1", "Status": {"Health": "OK", "State": "Enabled"}}
+    ]
+  },
+  "/redfish/v1/Systems/1/Processors": {
+    "@odata.id": "/redfish/v1/Systems/1/Processors/",
+    "Name": "Processors Collection",
+    "Members@odata.count": 2,
+    "Members": [{"@odata.id": "/redfish/v1/Systems/1/Processors/1/"}, {"@odata.id": "/redfish/v1/Systems/1/Processors/2/"}]
+  },
+  "/redfish/v1/Systems/1/Processors/1": {
+    "@odata.id": "/redfish/v1/Systems/1/Processors/1/", "Id": "1", "Name": "Processors",
+    "InstructionSet": "x86-64", "Manufacturer": "Intel(R) Corporation", "MaxSpeedMHz": 4000,
+    "Model": "Intel(R) Xeon(R) Silver 4214 CPU @ 2.20GHz", "ProcessorArchitecture": "x86", "ProcessorType": "CPU",
+    "Socket": "Proc 1", "Status": {"Health": "OK", "State": "Enabled"}, "TotalCores": 12, "TotalThreads": 24
+  },
+  "/redfish/v1/Systems/1/Processors/2": {
+    "@odata.id": "/redfish/v1/Systems/1/Processors/2/", "Id": "2", "Name": "Processors",
+    "InstructionSet": "x86-64", "Manufacturer": "Intel(R) Corporation", "MaxSpeedMHz": 4000,
+    "Model": "Intel(R) Xeon(R) Silver 4214 CPU @ 2.20GHz", "ProcessorArchitecture": "x86", "ProcessorType": "CPU",
+    "Socket": "Proc 2", "Status": {"Health": "OK", "State": "Enabled"}, "TotalCores": 12, "TotalThreads": 24
+  },
+  "/redfish/v1/Systems/1/Memory": {
+    "@odata.id": "/redfish/v1/Systems/1/Memory/",
+    "Name": "Memory DIMM Collection",
+    "Members@odata.count": 3,
+    "Members": [
+      {"@odata.id": "/redfish/v1/Systems/1/Memory/proc1dimm1/"},
+      {"@odata.id": "/redfish/v1/Systems/1/Memory/proc1dimm2/"},
+      {"@odata.id": "/redfish/v1/Systems/1/Memory/proc2dimm1/"}
+    ]
+  },
+  "/redfish/v1/Systems/1/Memory/proc1dimm1": {
+    "@odata.id": "/redfish/v1/Systems/1/Memory/proc1dimm1/", "Id": "proc1dimm1", "Name": "proc1dimm1",
+    "BaseModuleType": "RDIMM", "BusWidthBits": 72, "CapacityMiB": 32768, "DataWidthBits": 64,
+    "DeviceLocator": "PROC 1 DIMM 1", "ErrorCorrection": "MultiBitECC", "Manufacturer": "HPE",
+    "MemoryDeviceType": "DDR4", "MemoryType": "DRAM", "OperatingSpeedMhz": 2400, "PartNumber": "840758-091",
+    "RankCount": 2, "Status": {"Health": "OK", "State": "Enabled"},
+    "Oem": {"Hpe": {"DIMMStatus": "GoodInUse", "MaxOperatingSpeedMTs": 2933}}
+  },
+  "/redfish/v1/Systems/1/Memory/proc1dimm2": {
+    "@odata.id": "/redfish/v1/Systems/1/Memory/proc1dimm2/", "Id": "proc1dimm2", "Name": "proc1dimm2",
+    "CapacityMiB": 0, "DeviceLocator": "PROC 1 DIMM 2", "Status": {"State": "Absent"},
+    "Oem": {"Hpe": {"DIMMStatus": "NotPresent"}}
+  },
+  "/redfish/v1/Systems/1/Memory/proc2dimm1": {
+    "@odata.id": "/redfish/v1/Systems/1/Memory/proc2dimm1/", "Id": "proc2dimm1", "Name": "proc2dimm1",
+    "BaseModuleType": "RDIMM", "BusWidthBits": 72, "CapacityMiB": 32768, "DataWidthBits": 64,
+    "DeviceLocator": "PROC 2 DIMM 1", "ErrorCorrection": "MultiBitECC", "Manufacturer": "HPE",
+    "MemoryDeviceType": "DDR4", "MemoryType": "DRAM", "OperatingSpeedMhz": 2400, "PartNumber": "840758-091",
+    "RankCount": 2, "Status": {"Health": "OK", "State": "Enabled"},
+    "Oem": {"Hpe": {"DIMMStatus": "GoodInUse", "MaxOperatingSpeedMTs": 2933}}
+  },
+  "/redfish/v1/Systems/1/Storage": {
+    "@odata.id": "/redfish/v1/Systems/1/Storage/",
+    "Name": "Storage",
+    "Members@odata.count": 0,
+    "Members": []
+  },
+  "/redfish/v1/Systems/1/SmartStorage/ArrayControllers": {
+    "@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/",
+    "@odata.type": "#HpeSmartStorageArrayControllerCollection.HpeSmartStorageArrayControllerCollection",
+    "Name": "HpeSmartStorageArrayControllers",
+    "Members@odata.count": 1,
+    "Members": [{"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/"}]
+  },
+  "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0": {
+    "@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/",
+    "@odata.type": "#HpeSmartStorageArrayController.v2_3_0.HpeSmartStorageArrayController",
+    "Id": "0",
+    "Name": "HpeSmartStorageArrayController",
+    "AdapterType": "SmartArray",
+    "ControllerBoard": {"Status": {"Health": "OK", "State": "Enabled"}},
+    "FirmwareVersion": {"Current": {"VersionString": "5.32"}},
+    "Location": "Slot 0",
+    "LocationFormat": "PCISlot",
+    "Model": "HPE Smart Array P408i-a SR Gen10",
+    "SerialNumber": "PEYHB0ARHA1234",
+    "Status": {"Health": "Warning", "State": "Enabled"},
+    "Links": {
+      "LogicalDrives": {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/LogicalDrives/"},
+      "PhysicalDrives": {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/"},
+      "StorageEnclosures": {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/StorageEnclosures/"}
+    }
+  },
+  "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives": {
+    "@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/",
+    "Name": "HpeSmartStorageDiskDrives",
+    "Members@odata.count": 2,
+    "Members": [
+      {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/0/"},
+      {"@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/1/"}
+    ]
+  },
+  "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/0": {
+    "@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/0/",
+    "@odata.type": "#HpeSmartStorageDiskDrive.v2_1_0.HpeSmartStorageDiskDrive",
+    "Id": "0", "Name": "HpeSmartStorageDiskDrive",
+    "BlockSizeBytes": 512, "CapacityGB": 960, "CapacityLogicalBlocks": 1875385008, "CapacityMiB": 915715,
+    "InterfaceType": "SATA", "Location": "1I:1:1", "LocationFormat": "ControllerPort:Box:Bay",
+    "MediaType": "SSD", "Model": "VK000960GWJPE", "SerialNumber": "PHYG0000000A960CGN",
+    "Status": {"Health": "OK", "State": "Enabled"}
+  },
+  "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/1": {
+    "@odata.id": "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/0/DiskDrives/1/",
+    "@odata.type": "#HpeSmartStorageDiskDrive.v2_1_0.HpeSmartStorageDiskDrive",
+    "Id": "1", "Name": "HpeSmartStorageDiskDrive",
+    "BlockSizeBytes": 512, "CapacityGB": 1200, "CapacityMiB": 1144641,
+    "InterfaceType": "SAS", "Location": "1I:1:2", "LocationFormat": "ControllerPort:Box:Bay",
+    "MediaType": "HDD", "Model": "EG001200JWJNQ", "RotationalSpeedRpm": 10000, "SerialNumber": "WFK0TEST",
+    "Status": {"Health": "Warning", "State": "Enabled"}
+  },
+  "/redfish/v1/Systems/1/LogServices/IML": {
+    "@odata.id": "/redfish/v1/Systems/1/LogServices/IML/",
+    "@odata.type": "#LogService.v1_0_0.LogService",
+    "Id": "IML",
+    "Name": "Integrated Management Log",
+    "Entries": {"@odata.id": "/redfish/v1/Systems/1/LogServices/IML/Entries/"},
+    "Actions": {"#LogService.ClearLog": {"target": "/redfish/v1/Systems/1/LogServices/IML/Actions/LogService.ClearLog/"}}
+  },
+  "/redfish/v1/Systems/1/LogServices/IML/Entries": {
+    "@odata.id": "/redfish/v1/Systems/1/LogServices/IML/Entries/",
+    "@odata.type": "#LogEntryCollection.LogEntryCollection",
+    "Name": "Integrated Management Log Entries",
+    "Members@odata.count": 3,
+    "Members": [
+      {"@odata.id": "/redfish/v1/Systems/1/LogServices/IML/Entries/1/", "@odata.type": "#LogEntry.v1_0_0.LogEntry",
+       "Id": "1", "Name": "Integrated Management Log", "Created": "2026-10-01T08:00:12Z", "EntryType": "Oem", "OemRecordFormat": "Hpe-IML",
+       "Message": "Power Supply Failure (Power Supply 2, Serial Number 5WBXT0ABC12346)", "Severity": "Critical",
+       "Oem": {"Hpe": {"Class": 32, "ClassDescription": "Power", "Code": 4, "Count": 1, "Repaired": true, "Severity": "Repaired",
+                       "Updated": "2026-10-01T09:14:00Z"}}},
+      {"@odata.id": "/redfish/v1/Systems/1/LogServices/IML/Entries/2/", "@odata.type": "#LogEntry.v1_0_0.LogEntry",
+       "Id": "2", "Name": "Integrated Management Log", "Created": "2026-11-20T03:41:55Z", "EntryType": "Oem", "OemRecordFormat": "Hpe-IML",
+       "Message": "Smart Storage Drive - Predictive failure (Port 1I, Box 1, Bay 2)", "Severity": "Warning",
+       "Oem": {"Hpe": {"Class": 12, "ClassDescription": "Drive Array", "Code": 1003, "Count": 1, "Repaired": false, "Severity": "Caution",
+                       "Updated": "2026-11-20T03:41:55Z"}}},
+      {"@odata.id": "/redfish/v1/Systems/1/LogServices/IML/Entries/3/", "@odata.type": "#LogEntry.v1_0_0.LogEntry",
+       "Id": "3", "Name": "Integrated Management Log", "Created": "2026-11-29T22:10:03Z", "EntryType": "Oem", "OemRecordFormat": "Hpe-IML",
+       "Message": "Server Power Restored.", "Severity": "OK",
+       "Oem": {"Hpe": {"Class": 1, "ClassDescription": "POST Message", "Code": 1, "Count": 1, "Repaired": false, "Severity": "Informational",
+                       "Updated": "2026-11-29T22:10:03Z"}}}
+    ]
+  },
+  "/redfish/v1/Managers/1/EthernetInterfaces": {
+    "@odata.id": "/redfish/v1/Managers/1/EthernetInterfaces/",
+    "Name": "Manager Network Interfaces",
+    "Members@odata.count": 1,
+    "Members": [{"@odata.id": "/redfish/v1/Managers/1/EthernetInterfaces/1/"}]
+  },
+  "/redfish/v1/Managers/1/EthernetInterfaces/1": {
+    "@odata.id": "/redfish/v1/Managers/1/EthernetInterfaces/1/",
+    "Id": "1", "Name": "Manager Dedicated Network Interface",
+    "MACAddress": "94:40:c9:00:00:01", "SpeedMbps": 1000, "FullDuplex": true, "InterfaceEnabled": true, "LinkStatus": "LinkUp",
+    "HostName": "ilo-pve-hpe01", "FQDN": "ilo-pve-hpe01.example.net",
+    "DHCPv4": {"DHCPEnabled": false, "UseDNSServers": false, "UseNTPServers": false},
+    "IPv4Addresses": [{"Address": "192.0.2.21", "AddressOrigin": "Static", "Gateway": "192.0.2.1", "SubnetMask": "255.255.255.0"}],
+    "IPv4StaticAddresses": [{"Address": "192.0.2.21", "Gateway": "192.0.2.1", "SubnetMask": "255.255.255.0"}],
+    "IPv6Addresses": [], "NameServers": ["192.0.2.53"],
+    "Status": {"Health": "OK", "State": "Enabled"}
+  },
+  "/redfish/v1/UpdateService/FirmwareInventory": {
+    "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/",
+    "Name": "Firmware Inventory Collection",
+    "Members@odata.count": 3,
+    "Members": [
+      {"@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/1/"},
+      {"@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/2/"},
+      {"@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/3/"}
+    ]
+  },
+  "/redfish/v1/UpdateService/FirmwareInventory/1": {
+    "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/1/", "Id": "1", "Name": "iLO 5",
+    "Description": "SystemBMC", "Version": "2.72 Sep 04 2022", "Updateable": true,
+    "Status": {"Health": "OK", "State": "Enabled"}, "Oem": {"Hpe": {"DeviceContext": "System Board", "Targets": ["4764a662-b342-4fc7-9ce9-258c5d99e815"]}}
+  },
+  "/redfish/v1/UpdateService/FirmwareInventory/2": {
+    "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/2/", "Id": "2", "Name": "System ROM",
+    "Description": "SystemRomActive", "Version": "U30 v2.76 (02/09/2023)", "Updateable": true,
+    "Status": {"Health": "OK", "State": "Enabled"}
+  },
+  "/redfish/v1/UpdateService/FirmwareInventory/3": {
+    "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/3/", "Id": "3", "Name": "HPE Smart Array P408i-a SR Gen10",
+    "Description": "HPE Smart Array P408i-a SR Gen10", "Version": "5.32", "Updateable": true,
+    "Status": {"Health": "OK", "State": "Enabled"}
+  }
+}

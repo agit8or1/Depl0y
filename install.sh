@@ -524,46 +524,17 @@ echo "✓ Backend service started"
 # Configure nginx
 echo ""
 echo "🌐 Configuring nginx..."
-cat > /etc/nginx/sites-available/depl0y << 'NGEOF'
-server {
-    listen 80;
-    server_name _;
-
-    client_max_body_size 10G;
-
-    # Frontend
-    location / {
-        root /opt/depl0y/frontend/dist;
-        try_files $uri $uri/ /index.html;
-        
-        location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
-            expires 1y;
-            add_header Cache-Control "public, immutable";
-        }
-    }
-
-    # Backend API
-    location /api {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 300s;
-        proxy_send_timeout 300s;
-        proxy_read_timeout 300s;
-    }
-
-    access_log /var/log/nginx/depl0y_access.log;
-    error_log /var/log/nginx/depl0y_error.log;
-}
-NGEOF
-
-ln -sf /etc/nginx/sites-available/depl0y /etc/nginx/sites-enabled/depl0y
+# The site config ships in the release as nginx-depl0y.conf (security headers, console
+# WebSocket proxy). /usr/local/sbin/depl0y-update keeps /etc/nginx/sites-available/depl0y.conf
+# current on later updates, so install it under that name.
+install -m 0644 -o root -g root /tmp/depl0y-install/nginx-depl0y.conf /etc/nginx/sites-available/depl0y.conf
+ln -sfn /etc/nginx/sites-available/depl0y.conf /etc/nginx/sites-enabled/depl0y.conf
+# Earlier installs enabled a generated sites-available/depl0y instead; two enabled
+# default_server sites would not load. The old file stays in sites-available.
+if [ -L /etc/nginx/sites-enabled/depl0y ] \
+    && [ "$(readlink -f /etc/nginx/sites-enabled/depl0y)" = /etc/nginx/sites-available/depl0y ]; then
+    rm -f /etc/nginx/sites-enabled/depl0y
+fi
 rm -f /etc/nginx/sites-enabled/default
 
 nginx -t

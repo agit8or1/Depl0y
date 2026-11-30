@@ -235,7 +235,13 @@ Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
   passwords are stored Fernet-encrypted using the key in
   `/etc/depl0y/config.env`.
 - **Audit log** — every user action and system change, with filtering.
-- **Rate limiting** and standard security headers on the API.
+- **Single sign-on** — OpenID Connect (authorization code + PKCE) for existing
+  accounts, linked by provider identity or, if allowed, by verified e-mail on
+  the first sign-in. TOTP and the 2FA policy still apply. Admins see and
+  remove links under Integrations → OIDC / SSO.
+- **Rate limiting** and standard security headers, including a
+  Content-Security-Policy without inline script or `eval`, on the API and the
+  web app.
 - **Per-host permissions** — operators and viewers can be scoped to specific
   Proxmox endpoints; every host, node and VM route, console and list honours
   that scope.

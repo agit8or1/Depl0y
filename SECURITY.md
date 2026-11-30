@@ -56,6 +56,12 @@ When deploying Depl0y in production:
   until it enrols
 - Use strong, unique passwords (minimum 12 characters)
 - Regularly rotate passwords and API tokens
+- Single sign-on (OpenID Connect, **Integrations → OIDC / SSO**) only signs in
+  existing Depl0y accounts that are linked to the provider identity; it never
+  creates accounts. Leave *link by e-mail* off unless every user of the
+  provider is trusted to own the address it reports, and unlink identities
+  (same page) when people leave. TOTP and the 2FA policy apply after single
+  sign-on exactly as after a password
 
 ### Network Security
 - Use HTTPS in production (configure SSL/TLS certificates)
@@ -104,7 +110,11 @@ When deploying Depl0y in production:
 - Keep SQLite updated
 
 ### Updates
-- Use the built-in update mechanism from Settings
+- Use the built-in update mechanism from Settings. It backs up the code, the
+  built frontend and the database (`/var/backups/depl0y/<version>-<time>/`) and,
+  if the new version fails to install or start, restores all three, so schema
+  changes made by the failed version are undone. Changes made between the
+  backup and the rollback are lost
 - Test updates in a non-production environment first
 - Review release notes before applying updates
 - Subscribe to release notifications on GitHub
@@ -149,6 +159,31 @@ the changelog as having no published upstream fix.
   random ticket that works once, for about 30 seconds, for that one user and
   that one VM, container or node. Only the ticket appears in the socket URL, so
   proxy and server access logs hold nothing reusable
+
+### Single sign-on (OpenID Connect)
+- Authorization-code flow with PKCE (S256), `state` and `nonce`. The state,
+  nonce and code verifier are bound to the browser in a 10-minute, encrypted,
+  HttpOnly, SameSite=Lax cookie, used once
+- The ID token is verified against the provider's JWKS (cached, refetched on
+  an unknown key id for key rotation). Only RS/PS/ES 256/384/512 signatures are
+  accepted; `none` and HMAC algorithms are refused. `iss` must equal the
+  discovered issuer, `aud` must contain the client ID (with `azp` checked),
+  `exp`/`iat` are checked with 60 seconds of leeway, and the nonce must match
+- The redirect URI comes from the settings, never from the request's Host
+  header; the page to return to after sign-in must be a relative path on
+  Depl0y itself
+- The client secret is stored Fernet-encrypted and never returned by the API
+- Single sign-on passes the same checks as a password login: IP allow-list,
+  IP and account lockouts, disabled accounts, TOTP, the 2FA policy; successes
+  and failures go to the audit log and the login history
+
+### Content-Security-Policy
+- nginx (`nginx-depl0y.conf`) and the backend send the same policy: scripts
+  only from Depl0y itself and the pinned noVNC / xterm.js releases on
+  cdn.jsdelivr.net, no inline script and no `eval`, no framing
+  (`frame-ancestors 'none'`), no plugins, connections only to Depl0y (including
+  its WebSockets) and the OpenStreetMap geocoder. Styles allow `'unsafe-inline'`
+  because xterm.js and Leaflet inject style elements
 
 ### Trust of managed hosts (TLS certificates and SSH host keys)
 - Connections to Proxmox, PBS, BMCs and VMware without "Verify SSL" are pinned

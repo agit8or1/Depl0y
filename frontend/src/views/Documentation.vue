@@ -101,7 +101,7 @@
           </h2>
           <a :href="'#' + section.id" class="anchor-link" title="Link to section">&#182;</a>
         </div>
-        <div class="section-body" v-html="section.html"></div>
+        <div class="section-body" v-html="section.html" @click="onSectionClick"></div>
       </section>
 
       <!-- Quick Links -->
@@ -198,7 +198,7 @@ import { useToast } from 'vue-toastification'
 // ── Helper functions ─────────────────────────────────────────────────────────
 function codeBlock(code, lang = '') {
   const id = 'cb-' + Math.random().toString(36).slice(2, 8)
-  return `<div class="code-block-wrap"><pre class="code-block" id="${id}">${code}</pre><button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('${id}').innerText).then(()=>{this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',1500)})">Copy</button></div>`
+  return `<div class="code-block-wrap"><pre class="code-block" id="${id}">${code}</pre><button class="copy-btn" data-copy-target="${id}">Copy</button></div>`
 }
 
 function infoBox(text) { return `<div class="info-box">${text}</div>` }
@@ -886,6 +886,19 @@ export default {
       })
     }
 
+    // Copy buttons inside the v-html sections. A delegated listener, because the
+    // Content-Security-Policy does not allow inline onclick handlers.
+    const onSectionClick = (event) => {
+      const btn = event.target.closest('button[data-copy-target]')
+      if (!btn) return
+      const pre = document.getElementById(btn.dataset.copyTarget)
+      if (!pre) return
+      navigator.clipboard.writeText(pre.innerText).then(() => {
+        btn.textContent = 'Copied!'
+        setTimeout(() => { btn.textContent = 'Copy' }, 1500)
+      })
+    }
+
     const downloadPDF = async () => {
       downloadingPDF.value = true
       try {
@@ -948,6 +961,7 @@ export default {
       onSearch,
       navigateToResult,
       copyCode,
+      onSectionClick,
       downloadPDF,
     }
   }

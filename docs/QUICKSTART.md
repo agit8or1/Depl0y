@@ -155,6 +155,40 @@ cache.
   migrations and imports across a multi-node cluster.
 - **Proxmox Backup Server** — add PBS endpoints under PBS Management to browse
   datastores and trigger backups.
+- **Single sign-on (OIDC)** — see below.
+
+### Single sign-on with OpenID Connect
+
+Works with any OpenID Connect provider that supports the authorization-code
+flow with PKCE (Keycloak, Authentik, Entra ID, Google, Okta, ...). Only existing
+Depl0y accounts can sign in; create the users in Depl0y first.
+
+1. At the provider, create a confidential (or public, PKCE-only) client:
+   - **Redirect URI:** `https://<your Depl0y address>/api/v1/auth/oidc/callback`,
+     using the address your users open Depl0y at (behind a reverse proxy, the
+     proxy's public address).
+   - Grant type *authorization code*; scopes `openid email profile`.
+   - Make sure the ID token carries `email` and `email_verified` if you want
+     accounts linked by e-mail.
+2. In Depl0y, **Integrations → OIDC / SSO**:
+   - **Issuer URL** — the provider's issuer (`https://sso.example.com/realms/main`;
+     for Google `https://accounts.google.com`). It must be https; Depl0y reads
+     `<issuer>/.well-known/openid-configuration`.
+   - **Client ID / Client Secret** from step 1 (the secret is stored encrypted).
+   - **Redirect (callback) URL** — exactly the redirect URI from step 1.
+   - **Button label** — shown as "Sign in with ...".
+   - **Link by e-mail** — on the first sign-in of a provider identity, link it to
+     the Depl0y account with the same e-mail address, only if the provider says
+     the address is verified. Without it no identity can be linked, so turn it on
+     at least while your users sign in for the first time.
+   - Tick **Enable single sign-on** and save.
+3. The login page now shows the button. Users with TOTP enabled are asked for
+   their code after the provider; the 2FA policy applies as usual. Linked
+   identities are listed (and can be unlinked) under the same tab.
+
+The provider's certificate must be trusted by the system CA store. For a
+private CA, add it to the OS store, or point `REQUESTS_CA_BUNDLE` and
+`SSL_CERT_FILE` in `/etc/depl0y/config.env` at a bundle that includes it.
 
 ---
 

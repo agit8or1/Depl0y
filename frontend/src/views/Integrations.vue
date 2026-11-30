@@ -689,27 +689,46 @@
       <div class="section-card">
         <div class="section-header">
           <h2>OIDC / SSO</h2>
-          <span class="badge badge-yellow">Configuration preview</span>
+          <span class="badge" :class="oidc.enabled ? 'badge-green' : 'badge-gray'">
+            {{ oidc.enabled ? 'Enabled' : 'Disabled' }}
+          </span>
         </div>
 
         <div class="coming-soon-banner">
           <span class="cs-icon">🔐</span>
           <div>
-            <strong>Full OIDC authentication flow is coming soon.</strong>
-            <p>You can save your provider configuration here. The actual redirect-based login flow requires additional backend changes and is not yet active.</p>
+            <strong>Single sign-on for existing Depl0y accounts</strong>
+            <p>
+              Users sign in at your OpenID Connect provider (authorization code flow with PKCE). Only existing
+              Depl0y accounts can sign in; nothing is created automatically. A user's provider identity is linked to
+              their account on first sign-in when e-mail linking is allowed below, and the account's TOTP 2FA and
+              the mandatory-2FA policy still apply. Register this redirect URI with the provider:
+              <code>{{ suggestedCallback }}</code>
+            </p>
           </div>
         </div>
 
         <div class="form-grid">
           <div class="form-group">
-            <label>Provider / Issuer URL</label>
+            <label>Button label</label>
+            <input
+              v-model="oidc.display_name"
+              type="text"
+              maxlength="64"
+              placeholder="Keycloak"
+              class="form-input"
+            />
+            <p class="form-hint">Shown on the login page as "Sign in with …".</p>
+          </div>
+          <div class="form-group">
+            <label>Issuer URL</label>
             <input
               v-model="oidc.provider_url"
               type="text"
-              placeholder="https://accounts.google.com"
+              placeholder="https://sso.example.com/realms/main"
               class="form-input"
             />
-            <p class="form-hint">The OpenID Connect discovery endpoint base URL.</p>
+            <p class="form-hint">https only. Depl0y reads &lt;issuer&gt;/.well-known/openid-configuration.</p>
           </div>
           <div class="form-group">
             <label>Client ID</label>
@@ -724,8 +743,11 @@
             <input
               v-model="oidc.client_secret"
               type="password"
+              autocomplete="new-password"
+              placeholder="Leave empty for a public client (PKCE only)"
               class="form-input"
             />
+            <p class="form-hint">Stored encrypted; never shown again.</p>
           </div>
           <div class="form-group">
             <label>Scopes</label>
@@ -737,20 +759,31 @@
             />
           </div>
           <div class="form-group">
-            <label>Callback URL</label>
+            <label>Redirect (callback) URL</label>
             <input
               v-model="oidc.callback_url"
               type="text"
-              :placeholder="`${apiBase}/auth/callback`"
+              :placeholder="suggestedCallback"
               class="form-input"
             />
+            <p class="form-hint">
+              The public address users reach Depl0y at, ending in {{ callbackPath }}.
+              <button v-if="!oidc.callback_url" type="button" class="btn-link-inline" @click="oidc.callback_url = suggestedCallback">Use this address</button>
+            </p>
           </div>
         </div>
 
         <div class="form-group">
           <label class="checkbox-item">
+            <input type="checkbox" v-model="oidc.allow_email_linking" />
+            <span>Link an identity to the account with the same e-mail address on its first sign-in (only when the provider marks the address as verified)</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-item">
             <input type="checkbox" v-model="oidc.enabled" />
-            <span>Enable OIDC login button on login page (UI only for now)</span>
+            <span>Enable single sign-on (shows the button on the login page)</span>
           </label>
         </div>
 
@@ -760,6 +793,28 @@
             <span v-else>Save configuration</span>
           </button>
         </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-header">
+          <h2>Linked accounts</h2>
+          <button class="btn btn-secondary btn-sm" @click="loadOIDCLinks">Refresh</button>
+        </div>
+        <p v-if="!oidcLinks.length" class="form-hint">No account is linked to a single sign-on identity yet.</p>
+        <table v-else class="wh-table">
+          <thead>
+            <tr><th>User</th><th>Identity</th><th>Linked</th><th>Last sign-in</th><th></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="l in oidcLinks" :key="l.id">
+              <td>{{ l.username }}</td>
+              <td>{{ l.email || l.subject }}<br /><span class="form-hint">{{ l.issuer }}</span></td>
+              <td>{{ formatDate(l.created_at) }}</td>
+              <td>{{ formatDate(l.last_login) || '—' }}</td>
+              <td><button class="btn btn-danger btn-sm" @click="unlinkOIDC(l)">Unlink</button></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -1218,24 +1273,52 @@ export default {
 
     // ── OIDC ───────────────────────────────────────────────────────────────
     const oidc = ref({
+      display_name: '',
       provider_url: '',
       client_id: '',
       client_secret: '',
       scopes: 'openid email profile',
       callback_url: '',
+      allow_email_linking: false,
       enabled: false,
     })
     const oidcSaving = ref(false)
+    const oidcLinks = ref([])
+    const callbackPath = '/api/v1/auth/oidc/callback'
+    const suggestedCallback = computed(() => window.location.origin + callbackPath)
 
     const saveOIDC = async () => {
       oidcSaving.value = true
       try {
-        await api.integrations.saveOIDC(oidc.value)
+        const { display_name, provider_url, client_id, client_secret, scopes, callback_url,
+          allow_email_linking, enabled } = oidc.value
+        await api.integrations.saveOIDC({ display_name, provider_url, client_id, client_secret, scopes,
+          callback_url, allow_email_linking, enabled })
         toast.success('OIDC configuration saved')
       } catch (e) {
-        toast.error('Failed to save OIDC configuration')
+        toast.error(e.response?.data?.detail || 'Failed to save OIDC configuration')
       } finally {
         oidcSaving.value = false
+      }
+    }
+
+    const loadOIDCLinks = async () => {
+      try {
+        const r = await api.integrations.getOIDCLinks()
+        oidcLinks.value = r.data || []
+      } catch (e) {
+        oidcLinks.value = []
+      }
+    }
+
+    const unlinkOIDC = async (link) => {
+      if (!confirm(`Unlink ${link.username} from ${link.email || link.subject}? They can no longer sign in with single sign-on until linked again.`)) return
+      try {
+        await api.integrations.deleteOIDCLink(link.id)
+        toast.success('Identity unlinked')
+        await loadOIDCLinks()
+      } catch (e) {
+        toast.error('Failed to unlink identity')
       }
     }
 
@@ -1279,6 +1362,7 @@ export default {
     onMounted(async () => {
       await loadSettings()
       await loadWebhooks()
+      await loadOIDCLinks()
     })
 
     return {
@@ -1302,7 +1386,7 @@ export default {
       toggleWebhookEnabled, testWebhook, openDeliveryLog, deleteWebhook,
       maskUrl, formatRelativeDate, truncateResponse,
       // OIDC
-      oidc, oidcSaving, saveOIDC,
+      oidc, oidcSaving, saveOIDC, oidcLinks, loadOIDCLinks, unlinkOIDC, callbackPath, suggestedCallback,
       // Util
       formatDate,
     }
@@ -2323,7 +2407,17 @@ export default {
   overflow-y: auto;
 }
 
-/* OIDC coming-soon banner */
+/* OIDC info banner */
+.btn-link-inline {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #2563eb;
+  cursor: pointer;
+  font-size: inherit;
+  text-decoration: underline;
+}
+
 .coming-soon-banner {
   display: flex;
   gap: 0.75rem;

@@ -20,6 +20,7 @@ from app.api import bulk_ops
 from app.api import ha_wizard
 from app.api import hazfs_wizard
 from app.api import integrations
+from app.api import oidc as oidc_api
 from app.api import alerts as alerts_api
 from app.api import analysis as analysis_api
 from app.api import ai_reports as ai_reports_api
@@ -357,6 +358,7 @@ async def openapi_summary():
 
 # Include routers
 app.include_router(auth.router, prefix=f"{settings.API_V1_PREFIX}/auth", tags=["Authentication"])
+app.include_router(oidc_api.router, prefix=f"{settings.API_V1_PREFIX}/auth/oidc", tags=["Authentication"])
 app.include_router(users.router, prefix=f"{settings.API_V1_PREFIX}/users", tags=["Users"])
 app.include_router(proxmox.router, prefix=f"{settings.API_V1_PREFIX}/proxmox", tags=["Proxmox"])
 app.include_router(vms.router, prefix=f"{settings.API_V1_PREFIX}/vms", tags=["Virtual Machines"])

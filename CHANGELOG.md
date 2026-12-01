@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   override. The installer had already started it, so the keep-alive, parallelism and model-path settings
   only applied after the VM's first reboot.
 
+### Security
+
+- **Frontend dev dependencies:** cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m) and glob 14.0.7 for js-beautify,
+  through an npm override (GHSA-qxr8-q827-836c). Both are build and test tooling only; nothing shipped in
+  the web app changes.
+
 ### Upgrade notes
 
 - Only new deployments change. To open the API on an existing Ollama VM, follow

@@ -272,7 +272,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-01",
-      "note": "2.2.121: services/vm_reconcile.py runs every 30 minutes and marks records whose VM is gone or whose VMID was reused (missing_since). Scheduled update checks and scans, the managed-VM list, the dashboard, AI reports and LLM pages then ignore them. Records are never deleted. test_vm_reconcile.py. First production run (2026-12-01, after the 2.2.121 update) marked 99 of 127 records and kept 28, one per live VM, the same as a dry run on a copy of the database. That includes the three stale records with IP addresses that the daily update check had been logging in to. The skipping in scheduled checks is covered by tests only."
+      "note": "2.2.121: services/vm_reconcile.py runs every 30 minutes and marks records whose VM is gone or whose VMID was reused (missing_since). Scheduled update checks and scans, the managed-VM list, the dashboard, AI reports and LLM pages then ignore them. Records are never deleted. test_vm_reconcile.py. First production run (2026-12-01, after the 2.2.121 update) marked 99 of 127 records and kept 28, one per live VM, the same as a dry run on a copy of the database. That includes the three stale records with IP addresses that the daily update check had been logging in to. The skipping in scheduled checks is covered by tests only. The 99 marked records and the 10 rows that referred to them (5 LLM deployments, 3 scan-cache entries, 2 update logs) were then deleted at the owner's request."
     },
     {
       "id": "guests.config-edit",

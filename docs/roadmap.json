@@ -1199,7 +1199,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-01",
-      "note": "Production updated through it repeatedly, most recently 2.2.115 → 2.2.118 on 2026-12-01 (signature and checksum verified, backup taken, backend healthy)."
+      "note": "Production updated through it repeatedly, most recently 2.2.118 → 2.2.119 on 2026-12-01, the first run with the database backup step ('Database backed up' in the update log), signature and checksum verified, backend healthy."
     },
     {
       "id": "install.updater-rollback",
@@ -1211,7 +1211,7 @@
         "automated"
       ],
       "readiness": "not_ready",
-      "note": "2.2.118: the updater backs up the SQLite database (online backup API, integrity-checked) before changing anything and restores it on rollback, keeping ownership and mode (scripts/tests/test_depl0y_update.py). Never triggered for real."
+      "note": "2.2.118: the updater backs up the SQLite database (online backup API, integrity-checked) before changing anything and restores it on rollback, keeping ownership and mode (scripts/tests/test_depl0y_update.py). The backup step ran on the production 2.2.118 → 2.2.119 update; a rollback and restore have never been triggered for real."
     },
     {
       "id": "install.install-upgrade-ci",

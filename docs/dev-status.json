@@ -39,24 +39,24 @@
       }
     },
     "testing": {
-      "percent": 62,
-      "points": 5850,
+      "percent": 63,
+      "points": 5900,
       "max": 9300,
       "counts": {
-        "production": 47,
-        "automated": 21,
+        "production": 48,
+        "automated": 20,
         "demo": 4,
         "none": 21
       }
     },
     "readiness": {
-      "percent": 47,
-      "points": 4450,
+      "percent": 48,
+      "points": 4550,
       "max": 9300,
       "counts": {
-        "ready": 42,
+        "ready": 43,
         "limited": 5,
-        "not_ready": 46
+        "not_ready": 45
       }
     }
   },
@@ -117,24 +117,24 @@
         }
       },
       "testing": {
-        "percent": 47,
-        "points": 475,
+        "percent": 52,
+        "points": 525,
         "max": 1000,
         "counts": {
-          "production": 4,
-          "automated": 1,
+          "production": 5,
+          "automated": 0,
           "demo": 1,
           "none": 4
         }
       },
       "readiness": {
-        "percent": 40,
-        "points": 400,
+        "percent": 50,
+        "points": 500,
         "max": 1000,
         "counts": {
-          "ready": 4,
+          "ready": 5,
           "limited": 0,
-          "not_ready": 6
+          "not_ready": 5
         }
       }
     },
@@ -550,7 +550,6 @@
     "implementedAwaitingProductionVerification": [
       "proxmox.node-maintenance-preview",
       "proxmox.node-evacuation",
-      "guests.record-reconcile",
       "provisioning.cloud-image-catalogue",
       "provisioning.llm-other-engines",
       "provisioning.llm-gpu",

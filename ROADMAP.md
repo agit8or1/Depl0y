@@ -7,12 +7,12 @@ As of 2026-12-01, across 93 current-release features:
 | Indicator | Progress |
 |---|---|
 | **Development completion** | `███████████████████░` **99%** |
-| **Testing & validation** | `████████████░░░░░░░░` **62%** |
-| **Production readiness** | `█████████░░░░░░░░░░░` **47%** |
+| **Testing & validation** | `████████████░░░░░░░░` **63%** |
+| **Production readiness** | `█████████░░░░░░░░░░░` **48%** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 62%, Production readiness 47%">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 63%, Production readiness 48%">
 </picture>
 
 Generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth, by `scripts/dev_status.py`. Machine-readable output: [`docs/dev-status.json`](docs/dev-status.json). Methodology: [`docs/STATUS_METHODOLOGY.md`](docs/STATUS_METHODOLOGY.md).
@@ -38,7 +38,7 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | Category | Development | Testing & validation | Production readiness | Features | Future |
 |---|---|---|---|---|---|
 | [Proxmox cluster and host management](#proxmox-cluster-and-host-management) | `██████████` 100% | 52% | 37% | 12 | 1 |
-| [VM and container management](#vm-and-container-management) | `██████████` 100% | 47% | 40% | 10 | 0 |
+| [VM and container management](#vm-and-container-management) | `██████████` 100% | 52% | 50% | 10 | 0 |
 | [Provisioning and deployment](#provisioning-and-deployment) | `██████████` 100% | 50% | 33% | 9 | 0 |
 | [iDRAC, iLO and Redfish integration](#idrac-ilo-and-redfish-integration) | `██████████` 100% | 92% | 78% | 7 | 1 |
 | [Hardware inventory and health monitoring](#hardware-inventory-and-health-monitoring) | `██████████` 100% | 92% | 85% | 7 | 1 |
@@ -49,7 +49,7 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | [User interface and experience](#user-interface-and-experience) | `██████████` 100% | 70% | 66% | 6 | 3 |
 | [Installation and upgrades](#installation-and-upgrades) | `██████████` 100% | 70% | 60% | 5 | 3 |
 | [Testing and production readiness](#testing-and-production-readiness) | `█████████░` 95% | 100% | 91% | 6 | 1 |
-| **All categories** | `█████████░` **99%** | **62%** | **47%** | **93** | 15 |
+| **All categories** | `█████████░` **99%** | **63%** | **48%** | **93** | 15 |
 
 ## Proxmox cluster and host management
 
@@ -73,7 +73,7 @@ Development 100% · testing 52% · readiness 37% · 12 current-release features.
 
 ## VM and container management
 
-Development 100% · testing 47% · readiness 40% · 10 current-release features.
+Development 100% · testing 52% · readiness 50% · 10 current-release features.
 
 | Feature | Implementation | Validation | Readiness | Notes |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ Development 100% · testing 47% · readiness 40% · 10 current-release features.
 | noVNC console with per-host permissions <br><sub>`guests.console`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | 200+ console tickets issued in production; WebSocket tickets since 2.2.114 (test_console_auth.py). noVNC loads from cdn.jsdelivr.net. *Verified 2026-11-10.* |
 | Migrate a VM between nodes <br><sub>`guests.migrate`</sub> | 🟢 Implemented | Production | ✅ Ready | 19 migrations recorded in the production audit log; MigrationWizard.vue. *Verified 2026-04-27.* |
 | Guest inventory, tags and search across nodes <br><sub>`guests.inventory`</sub> | 🟢 Implemented | Production | ✅ Ready | 127 guests tracked on the production install; tags and global search in VMSearch.vue. *Verified 2026-11-15.* |
-| Deployment records reconciled with Proxmox (deleted VMs and reused VMIDs) <br><sub>`guests.record-reconcile`</sub> | 🟢 Implemented | Automated tests | — Not ready | 2.2.121: services/vm_reconcile.py runs every 30 minutes and marks records whose VM is gone or whose VMID was reused (missing_since). Scheduled update checks and scans, the managed-VM list, the dashboard, AI reports and LLM pages then ignore them. Records are never deleted. test_vm_reconcile.py. A dry run on a copy of the production database marked 99 of 127 records and kept 28, one per live VM. |
+| Deployment records reconciled with Proxmox (deleted VMs and reused VMIDs) <br><sub>`guests.record-reconcile`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | 2.2.121: services/vm_reconcile.py runs every 30 minutes and marks records whose VM is gone or whose VMID was reused (missing_since). Scheduled update checks and scans, the managed-VM list, the dashboard, AI reports and LLM pages then ignore them. Records are never deleted. test_vm_reconcile.py. First production run (2026-12-01, after the 2.2.121 update) marked 99 of 127 records and kept 28, one per live VM, the same as a dry run on a copy of the database. That includes the three stale records with IP addresses that the daily update check had been logging in to. The skipping in scheduled checks is covered by tests only. *Verified 2026-12-01.* |
 | Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init <br><sub>`guests.config-edit`</sub> | 🟢 Implemented | Untested | — Not ready | api/vm_config.py config, disk, NIC, PCI/USB/TPM/EFI routes; VMDetail.vue, PCIPassthrough.vue, CloudInitEditor.vue. No production change recorded. |
 | Snapshots: create, roll back, delete <br><sub>`guests.snapshots`</sub> | 🟢 Implemented | Untested | — Not ready | VM and LXC snapshot routes; SnapshotManager.vue. No production use recorded. |
 | Clone and convert to template <br><sub>`guests.clone-template`</sub> | 🟢 Implemented | Untested | — Not ready | vm_config.py clone and template routes, LXC clone. Manual clone/convert not recorded in production. |
@@ -275,11 +275,10 @@ Fully built; counted as complete for development, not yet for testing or readine
 - **Global task bar for long-running Proxmox tasks** (`ux.task-tracker`)
 - **install.sh on Debian** (`install.installer-debian`)
 
-### Automated tests only, awaiting real infrastructure (21)
+### Automated tests only, awaiting real infrastructure (20)
 
 - **Node maintenance preview (where each guest would go and why)** (`proxmox.node-maintenance-preview`)
 - **Verified node evacuation** (`proxmox.node-evacuation`)
-- **Deployment records reconciled with Proxmox (deleted VMs and reused VMIDs)** (`guests.record-reconcile`)
 - **Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar)** (`provisioning.cloud-image-catalogue`)
 - **LLM engines llama.cpp, vLLM and LocalAI** (`provisioning.llm-other-engines`)
 - **NVIDIA and AMD GPU passthrough for LLM VMs** (`provisioning.llm-gpu`) — blocked: No GPU in the test or production cluster.

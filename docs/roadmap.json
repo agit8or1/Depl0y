@@ -433,8 +433,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-11-18",
-      "note": "BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter. iDRAC 8 has not been seen."
+      "verified": "2026-12-01",
+      "note": "BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter; all eight still polled after the 2.2.118 changes to the shared Redfish code. iDRAC 8 has not been seen."
     },
     {
       "id": "bmc.power",
@@ -942,8 +942,8 @@
         "automated"
       ],
       "readiness": "limited",
-      "verified": "2026-11-30",
-      "note": "API responses: CSP, frame-ancestors, nosniff and referrer policy checked in production. 2.2.118 adds the same strict policy (no unsafe-inline or unsafe-eval for scripts) to nginx for the web app and makes the updater install the repository's nginx config; 0 violations across 28 routes in a headless browser (test_security_headers.py). The web-app policy is not live yet."
+      "verified": "2026-12-01",
+      "note": "API responses and, since 2.2.118, the web app are served with a strict CSP (no unsafe-inline or unsafe-eval for scripts), frame-ancestors, nosniff, referrer and permissions policy. Live on the production install since 2026-12-01: login page loads in both themes with 0 CSP violations. Pages behind login, the noVNC console and the terminals have not yet been checked live under the policy (0 violations across 28 routes against the mock demo, test_security_headers.py)."
     },
     {
       "id": "security.oidc",
@@ -1185,8 +1185,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-11-10",
-      "note": "Every release since 2.2.96 signed; the production updater refuses unsigned assets."
+      "verified": "2026-12-01",
+      "note": "Every release since 2.2.96 signed, most recently v2.2.118; the production updater verified its signature before installing."
     },
     {
       "id": "install.in-app-updater",
@@ -1198,8 +1198,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-11-10",
-      "note": "Production has been updated through it repeatedly (five apply requests in the audit log), each with a backup first."
+      "verified": "2026-12-01",
+      "note": "Production updated through it repeatedly, most recently 2.2.115 → 2.2.118 on 2026-12-01 (signature and checksum verified, backup taken, backend healthy)."
     },
     {
       "id": "install.updater-rollback",
@@ -1255,8 +1255,8 @@
         "automated"
       ],
       "readiness": "ready",
-      "verified": "2026-11-30",
-      "note": "pytest on every push and pull request (.github/workflows/security.yml). 587 of 587 passed on main for bfa77bb (run 46527254777), the first green run since 2026-11-10; the failing test_host_scoping case was fixed in 2.2.117."
+      "verified": "2026-12-01",
+      "note": "pytest on every push and pull request (.github/workflows/security.yml): 1346 of 1346 passed on main for v2.2.118 (run 46543632312), plus 9 updater tests."
     },
     {
       "id": "readiness.dependency-audit",
@@ -1279,10 +1279,12 @@
       "scope": "current",
       "implementation": "substantial",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "vitest suite added in 2.2.118: API client, auth store, router guards, utilities, Login (incl. TOTP), confirmation dialogs and a dashboard widget, plus node:test files; runs locally; awaiting its first CI run on main. Most of the 80+ views still have no tests."
+      "readiness": "limited",
+      "verified": "2026-12-01",
+      "note": "vitest suite (2.2.118): API client, auth store, router guards, utilities, Login (incl. TOTP and SSO button), confirmation dialogs and a dashboard widget, plus node:test files; 16 + 99 passed on main in CI (run 46543632312). Most of the 80+ views still have no tests."
     },
     {
       "id": "readiness.dev-status",

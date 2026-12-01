@@ -39,24 +39,24 @@
       }
     },
     "testing": {
-      "percent": 62,
-      "points": 5750,
+      "percent": 63,
+      "points": 5800,
       "max": 9200,
       "counts": {
-        "production": 46,
-        "automated": 21,
+        "production": 47,
+        "automated": 20,
         "demo": 4,
         "none": 21
       }
     },
     "readiness": {
-      "percent": 47,
-      "points": 4400,
+      "percent": 48,
+      "points": 4450,
       "max": 9200,
       "counts": {
         "ready": 42,
-        "limited": 4,
-        "not_ready": 46
+        "limited": 5,
+        "not_ready": 45
       }
     }
   },
@@ -497,24 +497,24 @@
         }
       },
       "testing": {
-        "percent": 91,
-        "points": 550,
+        "percent": 100,
+        "points": 600,
         "max": 600,
         "counts": {
-          "production": 5,
-          "automated": 1,
+          "production": 6,
+          "automated": 0,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 83,
-        "points": 500,
+        "percent": 91,
+        "points": 550,
         "max": 600,
         "counts": {
           "ready": 5,
-          "limited": 0,
-          "not_ready": 1
+          "limited": 1,
+          "not_ready": 0
         }
       }
     }

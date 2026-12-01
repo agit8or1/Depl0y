@@ -7,12 +7,12 @@ As of 2026-12-01, across 92 current-release features:
 | Indicator | Progress |
 |---|---|
 | **Development completion** | `███████████████████░` **99%** |
-| **Testing & validation** | `████████████░░░░░░░░` **62%** |
-| **Production readiness** | `█████████░░░░░░░░░░░` **47%** |
+| **Testing & validation** | `████████████░░░░░░░░` **63%** |
+| **Production readiness** | `█████████░░░░░░░░░░░` **48%** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 62%, Production readiness 47%">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 63%, Production readiness 48%">
 </picture>
 
 Generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth, by `scripts/dev_status.py`. Machine-readable output: [`docs/dev-status.json`](docs/dev-status.json). Methodology: [`docs/STATUS_METHODOLOGY.md`](docs/STATUS_METHODOLOGY.md).
@@ -48,8 +48,8 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | [MSP and product integrations](#msp-and-product-integrations) | `██████████` 100% | 62% | 25% | 4 | 3 |
 | [User interface and experience](#user-interface-and-experience) | `██████████` 100% | 70% | 66% | 6 | 3 |
 | [Installation and upgrades](#installation-and-upgrades) | `██████████` 100% | 70% | 60% | 5 | 3 |
-| [Testing and production readiness](#testing-and-production-readiness) | `█████████░` 95% | 91% | 83% | 6 | 1 |
-| **All categories** | `█████████░` **99%** | **62%** | **47%** | **92** | 15 |
+| [Testing and production readiness](#testing-and-production-readiness) | `█████████░` 95% | 100% | 91% | 6 | 1 |
+| **All categories** | `█████████░` **99%** | **63%** | **48%** | **92** | 15 |
 
 ## Proxmox cluster and host management
 
@@ -109,7 +109,7 @@ Development 100% · testing 92% · readiness 78% · 7 current-release features.
 
 | Feature | Implementation | Validation | Readiness | Notes |
 |---|---|---|---|---|
-| Dell iDRAC over Redfish (iDRAC 7 and 9) <br><sub>`bmc.idrac-redfish`</sub> | 🟢 Implemented | Production | ✅ Ready | BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter. iDRAC 8 has not been seen. *Verified 2026-11-18.* |
+| Dell iDRAC over Redfish (iDRAC 7 and 9) <br><sub>`bmc.idrac-redfish`</sub> | 🟢 Implemented | Production | ✅ Ready | BMCs of six Proxmox nodes, the PBS host and a standalone server are polled continuously in production, including iDRAC 7 through the legacy TLS adapter; all eight still polled after the 2.2.118 changes to the shared Redfish code. iDRAC 8 has not been seen. *Verified 2026-12-01.* |
 | BMC power actions (on, off, reset, cycle, PXE) <br><sub>`bmc.power`</sub> | 🟢 Implemented | Production | ⚠️ Limited | Power On through the BMC recorded three times in production. PXE was broken (it sent ResetType 'Pxe'); 2.2.118 sets a one-time PXE boot override and then restarts or powers on, refusing if the BMC does not advertise it. All six production iDRACs (7 and 9) advertise Pxe and ForceRestart/On (read-only check, 2026-11-30); the PXE boot itself, Force Off, Reset and Power Cycle have not been run. *Verified 2026-07-22.* |
 | SSH hardware reporting alongside Redfish <br><sub>`bmc.ssh-fallback`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Runs in parallel with Redfish on every production node; host keys pinned (test_ssh_host_keys.py). *Verified 2026-11-15.* |
 | Follow BMCs to new DHCP addresses by MAC <br><sub>`bmc.dhcp-follow`</sub> | 🟢 Implemented | Production | ✅ Ready | Recovered all production BMCs after they were renumbered at once (2.2.108). *Verified 2026-11-05.* |
@@ -179,7 +179,7 @@ Development 100% · testing 80% · readiness 50% · 10 current-release features.
 | TLS certificate and SSH host-key pinning <br><sub>`security.tls-ssh-pinning`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | 17 first-use pins and one accepted certificate renewal in production; test_tls_trust.py, test_openssh_host_keys.py. *Verified 2026-11-18.* |
 | Audit log of every user action <br><sub>`security.audit-log`</sub> | 🟢 Implemented | Production | ✅ Ready | In use in production; it is the evidence source for most items on this page. *Verified 2026-11-30.* |
 | Login lockout, IP blocking and GeoIP rules <br><sub>`security.brute-force-geoip`</sub> | 🟢 Implemented | Production | ⚠️ Limited | Blocked logins and a GeoIP rule recorded in production. GeoIP lookups go to ip-api.com over plain HTTP (middleware/ip_filter.py). *Verified 2026-05-25.* |
-| Security headers and CSP <br><sub>`security.headers`</sub> | 🟢 Implemented | Production, Automated tests | ⚠️ Limited | API responses: CSP, frame-ancestors, nosniff and referrer policy checked in production. 2.2.118 adds the same strict policy (no unsafe-inline or unsafe-eval for scripts) to nginx for the web app and makes the updater install the repository's nginx config; 0 violations across 28 routes in a headless browser (test_security_headers.py). The web-app policy is not live yet. *Verified 2026-11-30.* |
+| Security headers and CSP <br><sub>`security.headers`</sub> | 🟢 Implemented | Production, Automated tests | ⚠️ Limited | API responses and, since 2.2.118, the web app are served with a strict CSP (no unsafe-inline or unsafe-eval for scripts), frame-ancestors, nosniff, referrer and permissions policy. Live on the production install since 2026-12-01: login page loads in both themes with 0 CSP violations. Pages behind login, the noVNC console and the terminals have not yet been checked live under the policy (0 violations across 28 routes against the mock demo, test_security_headers.py). *Verified 2026-12-01.* |
 | OIDC single sign-on <br><sub>`security.oidc`</sub> | 🟢 Implemented | Automated tests | — Not ready | 2.2.118: authorization code flow with PKCE, ID-token validation against JWKS, existing accounts only (linked by issuer+subject, or by verified email when the admin allows it), TOTP and mandatory-2FA still apply. 46 tests against a fake provider (test_oidc.py); no real identity provider. Providers that do not send email_verified (e.g. Entra ID) cannot be linked yet. |
 | Strict CSP without 'unsafe-inline' and 'unsafe-eval' for scripts *(future)* <br><sub>`security.csp-unsafe-eval`</sub> | ⚪ Not started | Untested | — Not ready | The API policy still allows both; the CDN-loaded console and terminal would need allowances. |
 
@@ -221,8 +221,8 @@ Development 100% · testing 70% · readiness 60% · 5 current-release features.
 |---|---|---|---|---|
 | install.sh on Ubuntu <br><sub>`install.installer-ubuntu`</sub> | 🟢 Implemented | Production | ✅ Ready | Production install runs on Ubuntu 24.04. *Verified 2026-10-10.* [Docs](docs/QUICKSTART.md) |
 | install.sh on Debian <br><sub>`install.installer-debian`</sub> | 🟢 Implemented | Untested | — Not ready | install.sh accepts ubuntu and debian and uses only generic apt steps. Not tested on Debian since the 2025 fix for issue #3. |
-| Minisign-signed releases and checksum verification <br><sub>`install.signed-releases`</sub> | 🟢 Implemented | Production | ✅ Ready | Every release since 2.2.96 signed; the production updater refuses unsigned assets. *Verified 2026-11-10.* |
-| In-app updater (root-owned depl0y-update) <br><sub>`install.in-app-updater`</sub> | 🟢 Implemented | Production | ✅ Ready | Production has been updated through it repeatedly (five apply requests in the audit log), each with a backup first. *Verified 2026-11-10.* |
+| Minisign-signed releases and checksum verification <br><sub>`install.signed-releases`</sub> | 🟢 Implemented | Production | ✅ Ready | Every release since 2.2.96 signed, most recently v2.2.118; the production updater verified its signature before installing. *Verified 2026-12-01.* |
+| In-app updater (root-owned depl0y-update) <br><sub>`install.in-app-updater`</sub> | 🟢 Implemented | Production | ✅ Ready | Production updated through it repeatedly, most recently 2.2.115 → 2.2.118 on 2026-12-01 (signature and checksum verified, backup taken, backend healthy). *Verified 2026-12-01.* |
 | Automatic rollback when the updated backend fails its health check <br><sub>`install.updater-rollback`</sub> | 🟢 Implemented | Automated tests | — Not ready | 2.2.118: the updater backs up the SQLite database (online backup API, integrity-checked) before changing anything and restores it on rollback, keeping ownership and mode (scripts/tests/test_depl0y_update.py). Never triggered for real. |
 | Docker Compose deployment *(future)* <br><sub>`install.docker`</sub> | 🔴 Early implementation | Untested | — Not ready | docker-compose.yml uses MariaDB while the app and updater assume SQLite, runs the backend with --reload and default secrets, and lacks tools the installer adds. Unsupported. [Docs](docs/INSTALLATION.md) |
 | Fresh-install and upgrade test in CI *(future)* <br><sub>`install.install-upgrade-ci`</sub> | ⚪ Not started | Untested | — Not ready | Installs and upgrades are only tested by hand. |
@@ -230,16 +230,16 @@ Development 100% · testing 70% · readiness 60% · 5 current-release features.
 
 ## Testing and production readiness
 
-Development 95% · testing 91% · readiness 83% · 6 current-release features.
+Development 95% · testing 100% · readiness 91% · 6 current-release features.
 
 | Feature | Implementation | Validation | Readiness | Notes |
 |---|---|---|---|---|
-| Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | pytest on every push and pull request (.github/workflows/security.yml). 587 of 587 passed on main for bfa77bb (run 46527254777), the first green run since 2026-11-10; the failing test_host_scoping case was fixed in 2.2.117. *Verified 2026-11-30.* |
+| Backend test suite in CI <br><sub>`readiness.backend-tests`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | pytest on every push and pull request (.github/workflows/security.yml): 1346 of 1346 passed on main for v2.2.118 (run 46543632312), plus 9 updater tests. *Verified 2026-12-01.* |
 | Daily pip and npm dependency audit <br><sub>`readiness.dependency-audit`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Scheduled audit passing daily on main. *Verified 2026-11-30.* |
 | Feature inventory with separate development, testing and readiness figures <br><sub>`readiness.dev-status`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The three-figure version ran green on main (run 46527254575). The branch failure paths and the main publish path were verified on GitHub on 2026-11-30. *Verified 2026-11-30.* [Docs](docs/STATUS_METHODOLOGY.md) |
 | Private vulnerability reporting and published advisories <br><sub>`readiness.security-advisories`</sub> | 🟢 Implemented | Production | ✅ Ready | Two GitHub security advisories published for 2.2.111 and 2.2.114. *Verified 2026-11-10.* [Docs](SECURITY.md) |
 | Every GitHub Action pinned to a commit SHA <br><sub>`readiness.action-pinning`</sub> | 🟢 Implemented | Production | ✅ Ready | dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs; every job ran green on main with the pins (runs 46527254777 and 46527254575). *Verified 2026-11-30.* |
-| Frontend unit tests <br><sub>`readiness.frontend-tests`</sub> | 🟡 Substantially implemented | Automated tests | — Not ready | vitest suite added in 2.2.118: API client, auth store, router guards, utilities, Login (incl. TOTP), confirmation dialogs and a dashboard widget, plus node:test files; runs locally; awaiting its first CI run on main. Most of the 80+ views still have no tests. |
+| Frontend unit tests <br><sub>`readiness.frontend-tests`</sub> | 🟡 Substantially implemented | Production, Automated tests | ⚠️ Limited | vitest suite (2.2.118): API client, auth store, router guards, utilities, Login (incl. TOTP and SSO button), confirmation dialogs and a dashboard widget, plus node:test files; 16 + 99 passed on main in CI (run 46543632312). Most of the 80+ views still have no tests. *Verified 2026-12-01.* |
 | Browser end-to-end tests against the mock demo *(future)* <br><sub>`readiness.e2e`</sub> | 🔴 Early implementation | Untested | — Not ready | The screenshot harness drives a browser against mock servers but asserts only themes and off-box requests; no CI job. |
 
 ## Implemented, awaiting testing

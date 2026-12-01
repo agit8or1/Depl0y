@@ -5,6 +5,29 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.121] - 2026-12-01 🧹 Records of deleted VMs are recognised
+
+### Fixed
+
+- **Deleted VMs and reused VMIDs:** Depl0y kept a record for every deployment, including failed attempts,
+  and never noticed when a VM was deleted in Proxmox or its VMID reused by another VM. A new job runs
+  every 30 minutes and marks records that no longer correspond to a VM. Only one record counts per live VM:
+  the newest that did not fail, matched by name, or after a rename in Proxmox by its creation time.
+  Marked records are kept but ignored:
+  - **Scheduled update checks and security scans** no longer log in over SSH to the IP address of a VM
+    that is gone. Another machine may hold that address now, so this sent stored credentials to it.
+  - **LLM pages** no longer show deleted deployments as running, or hand out their old address for a VM
+    that reuses the VMID; a deployment whose VM is gone shows as `missing`.
+  - **Managed-VM list, dashboard, system info and AI reports** count only VMs that exist.
+  - **Adopting a VM** is no longer refused because a deleted VM once had its VMID.
+- Hosts whose VM list cannot be read are skipped, so an outage never marks records.
+
+### Upgrade notes
+
+- The first check runs a minute after the backend starts. On installs with years of failed attempts most
+  records will be marked; nothing is deleted. Each record's `missing_since` is set in the
+  `virtual_machines` table.
+
 ## [2.2.120] - 2026-12-01 🔌 Unreachable PBS servers fail fast
 
 ### Fixed

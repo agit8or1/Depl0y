@@ -324,6 +324,7 @@ def init_db():
         ("ai_report_schedules", "deliver_webhook", "BOOLEAN NOT NULL DEFAULT 0"),
         ("ai_report_schedules", "deliver_slack", "BOOLEAN NOT NULL DEFAULT 0"),
         ("ai_report_schedules", "email_to", "VARCHAR(500)"),
+        ("virtual_machines", "missing_since", "DATETIME"),
     ]:
         try:
             with engine.connect() as conn:

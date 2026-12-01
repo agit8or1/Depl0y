@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="568" viewBox="0 0 880 568" role="img" aria-labelledby="t">
-<title id="t">Depl0y development status: Development completion 99%, Testing &amp; validation 63%, Production readiness 48% across 92 current-release features</title>
+<title id="t">Depl0y development status: Development completion 99%, Testing &amp; validation 62%, Production readiness 47% across 93 current-release features</title>
 <rect x=".5" y=".5" width="879" height="567" rx="10" fill="#ffffff" stroke="#d0d7de"/>
 <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" fill="#1f2328">
 <text x="24" y="40" font-size="20" font-weight="600">Development status</text>
-<text x="856" y="40" font-size="13" fill="#59636e" text-anchor="end">as of 2026-12-01 · 92 current-release features · 15 future excluded</text>
+<text x="856" y="40" font-size="13" fill="#59636e" text-anchor="end">as of 2026-12-01 · 93 current-release features · 15 future excluded</text>
 <text x="24" y="94" font-size="40" font-weight="700" fill="#1a7f37">99%</text>
 <text x="24" y="118" font-size="14" font-weight="600">Development completion</text>
 <rect x="24" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="24" y="130" width="263.3" height="10" rx="5" fill="#1a7f37"/>
-<text x="306" y="94" font-size="40" font-weight="700" fill="#0969da">63%</text>
+<text x="306" y="94" font-size="40" font-weight="700" fill="#0969da">62%</text>
 <text x="306" y="118" font-size="14" font-weight="600">Testing &amp; validation</text>
-<rect x="306" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="306" y="130" width="167.6" height="10" rx="5" fill="#0969da"/>
-<text x="588" y="94" font-size="40" font-weight="700" fill="#8250df">48%</text>
+<rect x="306" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="306" y="130" width="164.9" height="10" rx="5" fill="#0969da"/>
+<text x="588" y="94" font-size="40" font-weight="700" fill="#8250df">47%</text>
 <text x="588" y="118" font-size="14" font-weight="600">Production readiness</text>
-<rect x="588" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="588" y="130" width="127.7" height="10" rx="5" fill="#8250df"/>
+<rect x="588" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="588" y="130" width="125.0" height="10" rx="5" fill="#8250df"/>
 <text x="24" y="172" font-size="12" fill="#59636e">Development counts built work, tested or not. Testing counts evidence. Readiness counts what is verified to rely on. They are never combined.</text>
 <text x="694" y="198" font-size="11" fill="#1a7f37" text-anchor="end" font-weight="600">Dev</text>
 <text x="784" y="198" font-size="11" fill="#0969da" text-anchor="end" font-weight="600">Test</text>
@@ -26,7 +26,7 @@
 <rect x="324" y="235" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="235" width="300.0" height="10" rx="5" fill="#1a7f37"/>
 <text x="694" y="245" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>
 <text x="784" y="245" font-size="13" text-anchor="end" fill="#59636e">47%</text>
-<text x="856" y="245" font-size="13" text-anchor="end" fill="#59636e">44%</text>
+<text x="856" y="245" font-size="13" text-anchor="end" fill="#59636e">40%</text>
 <text x="24" y="271" font-size="13">Provisioning and deployment</text>
 <rect x="324" y="261" width="300" height="10" rx="5" fill="#eaeef2"/><rect x="324" y="261" width="300.0" height="10" rx="5" fill="#1a7f37"/>
 <text x="694" y="271" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">100%</text>

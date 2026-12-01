@@ -256,6 +256,8 @@ def run_auto_update_checks():
             .filter(
                 VirtualMachine.ip_address.isnot(None),
                 VirtualMachine.password.isnot(None),
+                # never log in to an address whose VM is gone; another machine may hold it now
+                VirtualMachine.missing_since.is_(None),
             )
             .all()
         )
@@ -296,6 +298,8 @@ def run_auto_security_scans():
             .filter(
                 VirtualMachine.ip_address.isnot(None),
                 VirtualMachine.password.isnot(None),
+                # never log in to an address whose VM is gone; another machine may hold it now
+                VirtualMachine.missing_since.is_(None),
             )
             .all()
         )
@@ -948,6 +952,15 @@ def start_scheduler(update_hours: int = 24, scan_hours: int = 24):
         id="influxdb_export",
         max_instances=1,
         coalesce=True,
+    )
+    from datetime import timedelta
+    from app.services.vm_reconcile import run_vm_record_reconcile
+    _scheduler.add_job(
+        run_vm_record_reconcile,
+        IntervalTrigger(minutes=30),
+        id="vm_record_reconcile",
+        max_instances=1,
+        next_run_time=datetime.utcnow() + timedelta(minutes=1),
     )
     _scheduler.start()
     _started = True

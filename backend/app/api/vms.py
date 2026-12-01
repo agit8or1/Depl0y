@@ -105,6 +105,7 @@ class VMResponse(BaseModel):
     created_at: datetime
     deployed_at: Optional[datetime]
     created_by: int
+    missing_since: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -224,7 +225,11 @@ async def adopt_vm(
         _ensure_node_on_host(db, node_id, proxmox_host_id)
 
     # Prevent duplicate adoption
-    existing = db.query(VirtualMachine).filter(VirtualMachine.vmid == int(vmid)).first()
+    existing = db.query(VirtualMachine).filter(
+        VirtualMachine.vmid == int(vmid),
+        VirtualMachine.proxmox_host_id == proxmox_host_id,
+        VirtualMachine.missing_since.is_(None),
+    ).first()
     if existing:
         raise HTTPException(status_code=409, detail=f"VM with vmid {vmid} is already tracked by Depl0y")
 
@@ -408,7 +413,8 @@ async def list_managed_vms(
         scope_to_hosts(db.query(VirtualMachine), VirtualMachine.proxmox_host_id, current_user, db)
         .filter(
             VirtualMachine.vmid.isnot(None),
-            VirtualMachine.status.notin_([VMStatus.CREATING, VMStatus.DELETING])
+            VirtualMachine.status.notin_([VMStatus.CREATING, VMStatus.DELETING]),
+            VirtualMachine.missing_since.is_(None),
         )
         .order_by(VirtualMachine.name)
         .all()
@@ -799,7 +805,8 @@ async def delete_vm_by_vmid(
 
                     # Also remove from database if it exists
                     vm_record = db.query(VirtualMachine).filter(
-                        VirtualMachine.vmid == vmid, VirtualMachine.proxmox_host_id == host.id).first()
+                        VirtualMachine.vmid == vmid, VirtualMachine.proxmox_host_id == host.id,
+                        VirtualMachine.missing_since.is_(None)).first()
                     if vm_record:
                         db.delete(vm_record)
                         db.commit()

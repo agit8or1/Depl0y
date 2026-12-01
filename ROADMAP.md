@@ -2,17 +2,17 @@
 
 # Depl0y roadmap and development status
 
-As of 2026-12-01, across 92 current-release features:
+As of 2026-12-01, across 93 current-release features:
 
 | Indicator | Progress |
 |---|---|
 | **Development completion** | `███████████████████░` **99%** |
-| **Testing & validation** | `████████████░░░░░░░░` **63%** |
-| **Production readiness** | `█████████░░░░░░░░░░░` **48%** |
+| **Testing & validation** | `████████████░░░░░░░░` **62%** |
+| **Production readiness** | `█████████░░░░░░░░░░░` **47%** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 63%, Production readiness 48%">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 62%, Production readiness 47%">
 </picture>
 
 Generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth, by `scripts/dev_status.py`. Machine-readable output: [`docs/dev-status.json`](docs/dev-status.json). Methodology: [`docs/STATUS_METHODOLOGY.md`](docs/STATUS_METHODOLOGY.md).
@@ -38,7 +38,7 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | Category | Development | Testing & validation | Production readiness | Features | Future |
 |---|---|---|---|---|---|
 | [Proxmox cluster and host management](#proxmox-cluster-and-host-management) | `██████████` 100% | 52% | 37% | 12 | 1 |
-| [VM and container management](#vm-and-container-management) | `██████████` 100% | 47% | 44% | 9 | 0 |
+| [VM and container management](#vm-and-container-management) | `██████████` 100% | 47% | 40% | 10 | 0 |
 | [Provisioning and deployment](#provisioning-and-deployment) | `██████████` 100% | 50% | 33% | 9 | 0 |
 | [iDRAC, iLO and Redfish integration](#idrac-ilo-and-redfish-integration) | `██████████` 100% | 92% | 78% | 7 | 1 |
 | [Hardware inventory and health monitoring](#hardware-inventory-and-health-monitoring) | `██████████` 100% | 92% | 85% | 7 | 1 |
@@ -49,7 +49,7 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | [User interface and experience](#user-interface-and-experience) | `██████████` 100% | 70% | 66% | 6 | 3 |
 | [Installation and upgrades](#installation-and-upgrades) | `██████████` 100% | 70% | 60% | 5 | 3 |
 | [Testing and production readiness](#testing-and-production-readiness) | `█████████░` 95% | 100% | 91% | 6 | 1 |
-| **All categories** | `█████████░` **99%** | **63%** | **48%** | **92** | 15 |
+| **All categories** | `█████████░` **99%** | **62%** | **47%** | **93** | 15 |
 
 ## Proxmox cluster and host management
 
@@ -73,7 +73,7 @@ Development 100% · testing 52% · readiness 37% · 12 current-release features.
 
 ## VM and container management
 
-Development 100% · testing 47% · readiness 44% · 9 current-release features.
+Development 100% · testing 47% · readiness 40% · 10 current-release features.
 
 | Feature | Implementation | Validation | Readiness | Notes |
 |---|---|---|---|---|
@@ -81,6 +81,7 @@ Development 100% · testing 47% · readiness 44% · 9 current-release features.
 | noVNC console with per-host permissions <br><sub>`guests.console`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | 200+ console tickets issued in production; WebSocket tickets since 2.2.114 (test_console_auth.py). noVNC loads from cdn.jsdelivr.net. *Verified 2026-11-10.* |
 | Migrate a VM between nodes <br><sub>`guests.migrate`</sub> | 🟢 Implemented | Production | ✅ Ready | 19 migrations recorded in the production audit log; MigrationWizard.vue. *Verified 2026-04-27.* |
 | Guest inventory, tags and search across nodes <br><sub>`guests.inventory`</sub> | 🟢 Implemented | Production | ✅ Ready | 127 guests tracked on the production install; tags and global search in VMSearch.vue. *Verified 2026-11-15.* |
+| Deployment records reconciled with Proxmox (deleted VMs and reused VMIDs) <br><sub>`guests.record-reconcile`</sub> | 🟢 Implemented | Automated tests | — Not ready | 2.2.121: services/vm_reconcile.py runs every 30 minutes and marks records whose VM is gone or whose VMID was reused (missing_since). Scheduled update checks and scans, the managed-VM list, the dashboard, AI reports and LLM pages then ignore them. Records are never deleted. test_vm_reconcile.py. A dry run on a copy of the production database marked 99 of 127 records and kept 28, one per live VM. |
 | Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init <br><sub>`guests.config-edit`</sub> | 🟢 Implemented | Untested | — Not ready | api/vm_config.py config, disk, NIC, PCI/USB/TPM/EFI routes; VMDetail.vue, PCIPassthrough.vue, CloudInitEditor.vue. No production change recorded. |
 | Snapshots: create, roll back, delete <br><sub>`guests.snapshots`</sub> | 🟢 Implemented | Untested | — Not ready | VM and LXC snapshot routes; SnapshotManager.vue. No production use recorded. |
 | Clone and convert to template <br><sub>`guests.clone-template`</sub> | 🟢 Implemented | Untested | — Not ready | vm_config.py clone and template routes, LXC clone. Manual clone/convert not recorded in production. |
@@ -97,7 +98,7 @@ Development 100% · testing 50% · readiness 33% · 9 current-release features.
 | Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar) <br><sub>`provisioning.cloud-image-catalogue`</sub> | 🟢 Implemented | Automated tests | — Not ready | Per-OS-family provisioning (2.2.118): apt/dnf/zypper/pacman/apk, systemd vs OpenRC, Ignition for Flatcar's Proxmox VE image; FreeBSD refused; Fedora 41 (end of life) replaced by 45. Outputs checked against cloud-init's and Ignition's schemas (test_cloud_image_os_families.py). Only Ubuntu 24.04 has been booted; the Flatcar Ignition path on Proxmox's ide2 cloud-init drive is the least certain. |
 | Create a VM from an ISO <br><sub>`provisioning.iso-vm`</sub> | 🟢 Implemented | Untested | — Not ready | api/isos.py upload/download; deployment.py attaches the ISO and VirtIO drivers for Windows. No ISO-based create recorded recently. |
 | VMID reservations for concurrent creates <br><sub>`provisioning.vmid-reservations`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | Every production create since its release uses it; test_vmid_reservations.py. *Verified 2026-11-15.* |
-| LLM VM deployment: Ollama, Stable Diffusion (ComfyUI) <br><sub>`provisioning.llm-ollama`</sub> | 🟢 Implemented | Production | ✅ Ready | Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. Since 2.2.119 new Ollama VMs listen on all interfaces (OLLAMA_HOST=0.0.0.0:11434) and the service is restarted so its settings apply on first boot (test_llm_cloudinit.py); not yet deployed with that change. Earlier VMs answer only inside the VM until updated as described in the guide. *Verified 2026-03-14.* [Docs](docs/LLM_DEPLOY_GUIDE.md) |
+| LLM VM deployment: Ollama, Stable Diffusion (ComfyUI) <br><sub>`provisioning.llm-ollama`</sub> | 🟢 Implemented | Production | ✅ Ready | Deployments ran on the production cluster (CPU only) in March 2026; those VMs have since been deleted, so none run today. Hosts with overcommitted RAM need models under about 4 GB. Since 2.2.119 new Ollama VMs listen on all interfaces (OLLAMA_HOST=0.0.0.0:11434) and the service is restarted so its settings apply on first boot (test_llm_cloudinit.py); not yet deployed with that change. No Ollama VM existed to update when the change shipped. *Verified 2026-03-14.* [Docs](docs/LLM_DEPLOY_GUIDE.md) |
 | LLM engines llama.cpp, vLLM and LocalAI <br><sub>`provisioning.llm-other-engines`</sub> | 🟢 Implemented | Automated tests | — Not ready | 2.2.118: llama.cpp uses a pinned prebuilt llama-server, downloads the chosen GGUF with a SHA-256 check and runs as a hardened service; LocalAI loads the chosen gallery model on a pinned image; vLLM pinned. Every engine waits for health and sends a test request; progress is reported to Depl0y through the guest agent. 158 combinations generated and checked (test_llm_cloudinit.py). Never deployed. [Docs](docs/LLM_DEPLOY_GUIDE.md) |
 | NVIDIA and AMD GPU passthrough for LLM VMs <br><sub>`provisioning.llm-gpu`</sub> | 🟢 Implemented | Automated tests | — Not ready | 2.2.118: the GPU is attached before first boot (it used to be attached after boot, so the guest never saw it); NVIDIA via ubuntu-drivers, AMD via AMD's signed amdgpu/ROCm 7.2.4 repositories; failures stop setup and are reported. Not run on real GPUs. **Blocked:** No GPU in the test or production cluster. |
 | Import OVA, OVF, VMDK, VHD(X), QCOW2 and RAW <br><sub>`provisioning.import-files`</sub> | 🟢 Implemented | Untested | — Not ready | services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. No production import recorded. |
@@ -274,10 +275,11 @@ Fully built; counted as complete for development, not yet for testing or readine
 - **Global task bar for long-running Proxmox tasks** (`ux.task-tracker`)
 - **install.sh on Debian** (`install.installer-debian`)
 
-### Automated tests only, awaiting real infrastructure (20)
+### Automated tests only, awaiting real infrastructure (21)
 
 - **Node maintenance preview (where each guest would go and why)** (`proxmox.node-maintenance-preview`)
 - **Verified node evacuation** (`proxmox.node-evacuation`)
+- **Deployment records reconciled with Proxmox (deleted VMs and reused VMIDs)** (`guests.record-reconcile`)
 - **Other catalogue images (Ubuntu 20.04/22.04, Debian, RHEL family, Fedora, openSUSE, Arch, Alpine, Flatcar)** (`provisioning.cloud-image-catalogue`)
 - **LLM engines llama.cpp, vLLM and LocalAI** (`provisioning.llm-other-engines`)
 - **NVIDIA and AMD GPU passthrough for LLM VMs** (`provisioning.llm-gpu`) — blocked: No GPU in the test or production cluster.

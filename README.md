@@ -34,22 +34,22 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
 
 ## Development status
 
-<p align="center"><a href="ROADMAP.md"><img src="docs/badges/development.svg" alt="Development completion: 99%"></a> <a href="ROADMAP.md"><img src="docs/badges/testing.svg" alt="Testing & validation: 63%"></a> <a href="ROADMAP.md"><img src="docs/badges/readiness.svg" alt="Production readiness: 48%"></a></p>
+<p align="center"><a href="ROADMAP.md"><img src="docs/badges/development.svg" alt="Development completion: 99%"></a> <a href="ROADMAP.md"><img src="docs/badges/testing.svg" alt="Testing & validation: 62%"></a> <a href="ROADMAP.md"><img src="docs/badges/readiness.svg" alt="Production readiness: 47%"></a></p>
 
 <p align="center">
   <a href="ROADMAP.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-      <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 63%, Production readiness 48%">
+      <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 99%, Testing &amp; validation 62%, Production readiness 47%">
     </picture>
   </a>
 </p>
 
 | Indicator | Progress | What it measures |
 |---|---|---|
-| **Development completion** | `███████████████████░` **99%** | 91 of 92 current-release features fully implemented; 1 partly built, 0 not started |
-| **Testing & validation** | `████████████░░░░░░░░` **63%** | 47 verified in production, 20 by automated tests only, 4 on the mock demo only, 21 untested |
-| **Production readiness** | `█████████░░░░░░░░░░░` **48%** | 42 ready, 5 usable with limitations, 45 not ready |
+| **Development completion** | `███████████████████░` **99%** | 92 of 93 current-release features fully implemented; 1 partly built, 0 not started |
+| **Testing & validation** | `████████████░░░░░░░░` **62%** | 47 verified in production, 21 by automated tests only, 4 on the mock demo only, 21 untested |
+| **Production readiness** | `█████████░░░░░░░░░░░` **47%** | 42 ready, 5 usable with limitations, 46 not ready |
 
 The three are measured separately and never combined. 15 future features are listed in the roadmap but excluded from all three. [How the figures are calculated](docs/STATUS_METHODOLOGY.md).
 
@@ -59,7 +59,7 @@ The three are measured separately and never combined. 15 future features are lis
 | Category | Development | Testing | Readiness | Features |
 |---|---|---|---|---|
 | Proxmox cluster and host management | `██████████` 100% | 52% | 37% | 12 |
-| VM and container management | `██████████` 100% | 47% | 44% | 9 |
+| VM and container management | `██████████` 100% | 47% | 40% | 10 |
 | Provisioning and deployment | `██████████` 100% | 50% | 33% | 9 |
 | iDRAC, iLO and Redfish integration | `██████████` 100% | 92% | 78% | 7 |
 | Hardware inventory and health monitoring | `██████████` 100% | 92% | 85% | 7 |

@@ -216,7 +216,7 @@ def collect_snapshot(db: Session, scope_type: str = "global", scope_ref: Optiona
         snapshot["hosts"].append(host_info)
 
     # VMs summary (by host)
-    vm_rows = db.query(VirtualMachine).all()
+    vm_rows = db.query(VirtualMachine).filter(VirtualMachine.missing_since.is_(None)).all()
     by_status: Dict[str, int] = {}
     by_host: Dict[int, int] = {}
     for vm in vm_rows:

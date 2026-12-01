@@ -273,6 +273,8 @@ class VirtualMachine(Base):
     agent_enabled = Column(Boolean, default=True, nullable=False)  # QEMU guest agent
     description = Column(Text, nullable=True)  # VM description
     tags = Column(String(500), nullable=True)  # VM tags (semicolon-separated)
+    # Set by services/vm_reconcile.py when the VM no longer exists in Proxmox.
+    missing_since = Column(DateTime, nullable=True)
 
     # Network configuration
     network_bridge = Column(String(100), nullable=True)  # Primary network bridge

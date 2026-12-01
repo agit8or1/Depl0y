@@ -49,7 +49,9 @@ def _nodes(user: User, db: Session):
 
 
 def _vms(user: User, db: Session):
-    return scope_to_hosts(db.query(VirtualMachine), VirtualMachine.proxmox_host_id, user, db)
+    """Deployment records whose VM still exists (see services/vm_reconcile.py)."""
+    return scope_to_hosts(db.query(VirtualMachine).filter(VirtualMachine.missing_since.is_(None)),
+                          VirtualMachine.proxmox_host_id, user, db)
 
 
 def _audit(user: User, db: Session):

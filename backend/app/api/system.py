@@ -179,7 +179,7 @@ def get_diagnostics(
         from app.models.database import User as UserModel, ProxmoxHost, VirtualMachine
         user_count = db.query(UserModel).count()
         host_count = db.query(ProxmoxHost).count()
-        vm_count = db.query(VirtualMachine).count()
+        vm_count = db.query(VirtualMachine).filter(VirtualMachine.missing_since.is_(None)).count()
     except Exception:
         pass
 

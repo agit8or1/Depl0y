@@ -25,13 +25,13 @@
   },
   "rule": "Each indicator = sum of item credits / (100 x current-release items), rounded down. Future-scope items are excluded from all three.",
   "overall": {
-    "items": 92,
+    "items": 93,
     "development": {
       "percent": 99,
-      "points": 9175,
-      "max": 9200,
+      "points": 9275,
+      "max": 9300,
       "counts": {
-        "complete": 91,
+        "complete": 92,
         "substantial": 1,
         "partial": 0,
         "early": 0,
@@ -39,24 +39,24 @@
       }
     },
     "testing": {
-      "percent": 63,
-      "points": 5800,
-      "max": 9200,
+      "percent": 62,
+      "points": 5850,
+      "max": 9300,
       "counts": {
         "production": 47,
-        "automated": 20,
+        "automated": 21,
         "demo": 4,
         "none": 21
       }
     },
     "readiness": {
-      "percent": 48,
+      "percent": 47,
       "points": 4450,
-      "max": 9200,
+      "max": 9300,
       "counts": {
         "ready": 42,
         "limited": 5,
-        "not_ready": 45
+        "not_ready": 46
       }
     }
   },
@@ -103,13 +103,13 @@
     {
       "id": "guests",
       "title": "VM and container management",
-      "items": 9,
+      "items": 10,
       "development": {
         "percent": 100,
-        "points": 900,
-        "max": 900,
+        "points": 1000,
+        "max": 1000,
         "counts": {
-          "complete": 9,
+          "complete": 10,
           "substantial": 0,
           "partial": 0,
           "early": 0,
@@ -118,23 +118,23 @@
       },
       "testing": {
         "percent": 47,
-        "points": 425,
-        "max": 900,
+        "points": 475,
+        "max": 1000,
         "counts": {
           "production": 4,
-          "automated": 0,
+          "automated": 1,
           "demo": 1,
           "none": 4
         }
       },
       "readiness": {
-        "percent": 44,
+        "percent": 40,
         "points": 400,
-        "max": 900,
+        "max": 1000,
         "counts": {
           "ready": 4,
           "limited": 0,
-          "not_ready": 5
+          "not_ready": 6
         }
       }
     },
@@ -550,6 +550,7 @@
     "implementedAwaitingProductionVerification": [
       "proxmox.node-maintenance-preview",
       "proxmox.node-evacuation",
+      "guests.record-reconcile",
       "provisioning.cloud-image-catalogue",
       "provisioning.llm-other-engines",
       "provisioning.llm-gpu",

@@ -261,6 +261,18 @@
       "note": "127 guests tracked on the production install; tags and global search in VMSearch.vue."
     },
     {
+      "id": "guests.record-reconcile",
+      "category": "guests",
+      "title": "Deployment records reconciled with Proxmox (deleted VMs and reused VMIDs)",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [
+        "automated"
+      ],
+      "readiness": "not_ready",
+      "note": "2.2.121: services/vm_reconcile.py runs every 30 minutes and marks records whose VM is gone or whose VMID was reused (missing_since). Scheduled update checks and scans, the managed-VM list, the dashboard, AI reports and LLM pages then ignore them. Records are never deleted. test_vm_reconcile.py. A dry run on a copy of the production database marked 99 of 127 records and kept 28, one per live VM."
+    },
+    {
       "id": "guests.config-edit",
       "category": "guests",
       "title": "Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init",
@@ -374,7 +386,7 @@
       "readiness": "ready",
       "verified": "2026-03-14",
       "docs": "docs/LLM_DEPLOY_GUIDE.md",
-      "note": "Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. Since 2.2.119 new Ollama VMs listen on all interfaces (OLLAMA_HOST=0.0.0.0:11434) and the service is restarted so its settings apply on first boot (test_llm_cloudinit.py); not yet deployed with that change. Earlier VMs answer only inside the VM until updated as described in the guide."
+      "note": "Deployments ran on the production cluster (CPU only) in March 2026; those VMs have since been deleted, so none run today. Hosts with overcommitted RAM need models under about 4 GB. Since 2.2.119 new Ollama VMs listen on all interfaces (OLLAMA_HOST=0.0.0.0:11434) and the service is restarted so its settings apply on first boot (test_llm_cloudinit.py); not yet deployed with that change. No Ollama VM existed to update when the change shipped."
     },
     {
       "id": "provisioning.llm-other-engines",

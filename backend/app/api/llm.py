@@ -1019,7 +1019,7 @@ def list_llm_deployments(
     result = []
     for dep in deps:
         vm = db.query(VirtualMachine).filter(VirtualMachine.id == dep.vm_id).first()
-        ip = vm.ip_address if vm else None
+        ip = vm.ip_address if vm and vm.missing_since is None else None
         port = _access_port(dep.engine, dep.ui_type)
         access_url = f"http://{ip}:{port}" if ip else None
 
@@ -1033,7 +1033,7 @@ def list_llm_deployments(
                 "ui_type": dep.ui_type,
                 "gpu_enabled": dep.gpu_enabled,
                 "gpu_type": dep.gpu_type,
-                "status": vm.status.value if vm else "unknown",
+                "status": ("missing" if vm.missing_since else vm.status.value) if vm else "unknown",
                 "ip_address": ip,
                 "access_url": access_url,
                 "created_at": dep.created_at.isoformat(),
@@ -1055,7 +1055,7 @@ def get_llm_deployment(
 
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == dep.vm_id).first()
     ensure_host_access(current_user, vm.proxmox_host_id if vm else None, db)
-    ip = vm.ip_address if vm else None
+    ip = vm.ip_address if vm and vm.missing_since is None else None
     port = _access_port(dep.engine, dep.ui_type)
     access_url = f"http://{ip}:{port}" if ip else None
 
@@ -1070,8 +1070,9 @@ def get_llm_deployment(
         "gpu_type": dep.gpu_type,
         "gpu_device_id": dep.gpu_device_id,
         "os_variant": dep.os_variant,
-        "status": vm.status.value if vm else "unknown",
-        "status_message": vm.status_message if vm else None,
+        "status": ("missing" if vm.missing_since else vm.status.value) if vm else "unknown",
+        "status_message": ("The VM no longer exists in Proxmox." if vm.missing_since else vm.status_message)
+        if vm else None,
         "ip_address": ip,
         "access_url": access_url,
         "created_at": dep.created_at.isoformat(),
@@ -2360,6 +2361,18 @@ def _get_vm_ip(vm_id: int, db: Session) -> str:
     return vm.ip_address
 
 
+def _current_vm_record(db: Session, host_id: int, vmid) -> Optional[VirtualMachine]:
+    """The newest record for this VMID whose VM still exists; records of deleted
+    VMs (missing_since set) would hand out another machine's details."""
+    return (
+        db.query(VirtualMachine)
+        .filter(VirtualMachine.proxmox_host_id == host_id, VirtualMachine.vmid == vmid,
+                VirtualMachine.missing_since.is_(None))
+        .order_by(VirtualMachine.created_at.desc(), VirtualMachine.id.desc())
+        .first()
+    )
+
+
 def _get_proxmox_vm_ip(host_id: int, node_name: str, vmid: int, db: Session) -> Optional[str]:
     """Try to get VM IP via Proxmox guest agent, falling back to VM record."""
     import urllib.request
@@ -2371,13 +2384,7 @@ def _get_proxmox_vm_ip(host_id: int, node_name: str, vmid: int, db: Session) -> 
 
     # First check if we have a local DB record with a matching vmid
     from app.core.security import decrypt_data
-    vm_record = None
-    for vm in db.query(VirtualMachine).filter(
-        VirtualMachine.proxmox_host_id == host_id,
-    ).all():
-        if vm.vmid == vmid:
-            vm_record = vm
-            break
+    vm_record = _current_vm_record(db, host_id, vmid)
 
     if vm_record and vm_record.ip_address:
         return vm_record.ip_address
@@ -2433,11 +2440,7 @@ def list_llm_instances(
 
                     vmid = vm.get("vmid")
                     # Lookup local DB record
-                    vm_record = None
-                    for v in db.query(VirtualMachine).filter(VirtualMachine.proxmox_host_id == host.id).all():
-                        if v.vmid == vmid:
-                            vm_record = v
-                            break
+                    vm_record = _current_vm_record(db, host.id, vmid)
 
                     llm_dep = None
                     if vm_record:
@@ -2476,7 +2479,7 @@ def list_llm_instances(
         if dep.vm_id in existing_vm_ids:
             continue
         vm = db.query(VirtualMachine).filter(VirtualMachine.id == dep.vm_id).first()
-        if not vm:
+        if not vm or vm.missing_since is not None:
             continue
         result.append({
             "host_id": vm.proxmox_host_id,

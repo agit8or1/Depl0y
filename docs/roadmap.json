@@ -679,7 +679,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-09-18",
-      "note": "api/pbs_mgmt.py; sync jobs run from Depl0y in production on pbs1. The second registered server (pbs2, 10.0.0.4) has not answered since at least 2026-05-11. No cluster node is on its network, so this is a network problem, not a code defect. Since 2.2.120 an unreachable PBS is retried with backoff (30 s to 10 min), failing fast and logging once instead of timing out and logging on every call (test_pbs_unreachable.py). On the live install, pbs2 produced one log line in the first 5 minutes after the 2.2.120 update; before, it produced about 377 an hour."
+      "note": "api/pbs_mgmt.py; sync jobs run from Depl0y in production on pbs1. A second registered server (pbs2, 10.0.0.4) never answered after 2026-05-11 and was removed on 2026-12-01 as no longer in use. Since 2.2.120 an unreachable PBS is retried with backoff (30 s to 10 min), failing fast and logging once instead of timing out and logging on every call (test_pbs_unreachable.py). On the live install, pbs2 produced one log line in the first 5 minutes after the 2.2.120 update; before, it produced about 377 an hour."
     },
     {
       "id": "storage-network.backup-schedules",

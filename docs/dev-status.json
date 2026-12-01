@@ -39,24 +39,24 @@
       }
     },
     "testing": {
-      "percent": 75,
-      "points": 7050,
+      "percent": 82,
+      "points": 7700,
       "max": 9300,
       "counts": {
-        "production": 48,
-        "automated": 45,
+        "production": 61,
+        "automated": 32,
         "demo": 0,
         "none": 0
       }
     },
     "readiness": {
-      "percent": 49,
-      "points": 4600,
+      "percent": 57,
+      "points": 5350,
       "max": 9300,
       "counts": {
-        "ready": 44,
-        "limited": 4,
-        "not_ready": 45
+        "ready": 46,
+        "limited": 15,
+        "not_ready": 32
       }
     }
   },
@@ -79,24 +79,24 @@
         }
       },
       "testing": {
-        "percent": 70,
-        "points": 850,
+        "percent": 91,
+        "points": 1100,
         "max": 1200,
         "counts": {
-          "production": 5,
-          "automated": 7,
+          "production": 10,
+          "automated": 2,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 37,
-        "points": 450,
+        "percent": 62,
+        "points": 750,
         "max": 1200,
         "counts": {
-          "ready": 4,
-          "limited": 1,
-          "not_ready": 7
+          "ready": 5,
+          "limited": 5,
+          "not_ready": 2
         }
       }
     },
@@ -117,24 +117,24 @@
         }
       },
       "testing": {
-        "percent": 75,
-        "points": 750,
+        "percent": 80,
+        "points": 800,
         "max": 1000,
         "counts": {
-          "production": 5,
-          "automated": 5,
+          "production": 6,
+          "automated": 4,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 50,
-        "points": 500,
+        "percent": 55,
+        "points": 550,
         "max": 1000,
         "counts": {
           "ready": 5,
-          "limited": 0,
-          "not_ready": 5
+          "limited": 1,
+          "not_ready": 4
         }
       }
     },
@@ -231,24 +231,24 @@
         }
       },
       "testing": {
-        "percent": 92,
-        "points": 650,
+        "percent": 100,
+        "points": 700,
         "max": 700,
         "counts": {
-          "production": 6,
-          "automated": 1,
+          "production": 7,
+          "automated": 0,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 85,
-        "points": 600,
+        "percent": 92,
+        "points": 650,
         "max": 700,
         "counts": {
           "ready": 6,
-          "limited": 0,
-          "not_ready": 1
+          "limited": 1,
+          "not_ready": 0
         }
       }
     },
@@ -269,24 +269,24 @@
         }
       },
       "testing": {
-        "percent": 62,
-        "points": 500,
+        "percent": 81,
+        "points": 650,
         "max": 800,
         "counts": {
-          "production": 2,
-          "automated": 6,
+          "production": 5,
+          "automated": 3,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 25,
-        "points": 200,
+        "percent": 43,
+        "points": 350,
         "max": 800,
         "counts": {
           "ready": 2,
-          "limited": 0,
-          "not_ready": 6
+          "limited": 3,
+          "not_ready": 3
         }
       }
     },
@@ -307,24 +307,24 @@
         }
       },
       "testing": {
-        "percent": 55,
-        "points": 500,
+        "percent": 61,
+        "points": 550,
         "max": 900,
         "counts": {
-          "production": 1,
-          "automated": 8,
+          "production": 2,
+          "automated": 7,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 11,
-        "points": 100,
+        "percent": 16,
+        "points": 150,
         "max": 900,
         "counts": {
           "ready": 1,
-          "limited": 0,
-          "not_ready": 8
+          "limited": 1,
+          "not_ready": 7
         }
       }
     },
@@ -421,24 +421,24 @@
         }
       },
       "testing": {
-        "percent": 83,
-        "points": 500,
+        "percent": 100,
+        "points": 600,
         "max": 600,
         "counts": {
-          "production": 4,
-          "automated": 2,
+          "production": 6,
+          "automated": 0,
           "demo": 0,
           "none": 0
         }
       },
       "readiness": {
-        "percent": 66,
-        "points": 400,
+        "percent": 91,
+        "points": 550,
         "max": 600,
         "counts": {
-          "ready": 4,
-          "limited": 0,
-          "not_ready": 2
+          "ready": 5,
+          "limited": 1,
+          "not_ready": 0
         }
       }
     },
@@ -522,15 +522,9 @@
   "lists": {
     "implementedAwaitingTesting": [],
     "implementedAwaitingProductionVerification": [
-      "proxmox.multi-endpoint",
       "proxmox.os-power",
-      "proxmox.node-maintenance-preview",
       "proxmox.node-evacuation",
-      "proxmox.host-updates",
-      "proxmox.pve-access",
-      "proxmox.resource-pools",
       "guests.config-edit",
-      "guests.snapshots",
       "guests.clone-template",
       "guests.lxc",
       "guests.bulk",
@@ -541,12 +535,8 @@
       "provisioning.import-files",
       "provisioning.import-vmware",
       "bmc.ilo",
-      "hardware.node-power-cost",
-      "storage-network.storage-browser",
-      "storage-network.network-config",
       "storage-network.sdn",
       "storage-network.pve-firewall",
-      "storage-network.backup-schedules",
       "storage-network.ceph",
       "automation.failover-wizard",
       "automation.ha-rules",
@@ -555,7 +545,6 @@
       "automation.vm-scans",
       "automation.vm-agent",
       "automation.ai-report-schedules",
-      "automation.time-sync",
       "security.accounts-roles",
       "security.host-scoping",
       "security.mandatory-2fa",
@@ -563,8 +552,6 @@
       "integrations.webhooks",
       "integrations.influxdb",
       "integrations.rest-api",
-      "ux.topology-map",
-      "ux.task-tracker",
       "install.installer-debian",
       "install.updater-rollback"
     ],

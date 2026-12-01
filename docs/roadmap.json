@@ -73,11 +73,13 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated",
         "demo"
       ],
-      "readiness": "not_ready",
-      "note": "Federation summary queries every registered host in parallel (api/proxmox.py) and FederatedDashboard.vue aggregates them. test_federation.py (2.2.123): offline hosts, caching, host scoping. Shown against the mock three-site demo; production has one endpoint. Map tiles come from openstreetmap.org."
+      "readiness": "limited",
+      "note": "Federation summary queries every registered host in parallel (api/proxmox.py) and FederatedDashboard.vue aggregates them. test_federation.py (2.2.123): offline hosts, caching, host scoping. Shown against the mock three-site demo; production has one endpoint. Map tiles come from openstreetmap.org. Production (2.2.123, read-only): the summary matched the cluster's own API (6 nodes, 51 VMs excluding templates, 0 containers, quorate). Limitation: production has a single endpoint, so aggregation across sites is shown only on the demo.",
+      "verified": "2026-12-01"
     },
     {
       "id": "proxmox.node-views",
@@ -151,11 +153,13 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
+      "readiness": "ready",
       "docs": "docs/NODE_MAINTENANCE.md",
-      "note": "services/node_evacuation.py build_preview, NodeMaintenancePanel.vue; simulated-cluster tests in test_node_evacuation.py. 2.2.123: targets Proxmox refuses for reasons other than unavailable resources were planned anyway; seen read-only on the production cluster (pve3/pve05/pve06 refused with guest-identity-unsupported because their qemu-server is older than pve01's) and fixed."
+      "note": "services/node_evacuation.py build_preview, NodeMaintenancePanel.vue; simulated-cluster tests in test_node_evacuation.py. 2.2.123: targets Proxmox refuses for reasons other than unavailable resources were planned anyway; seen read-only on the production cluster (pve3/pve05/pve06 refused with guest-identity-unsupported because their qemu-server is older than pve01's) and fixed. Production (2.2.123): preview for pve01 lists its 4 running VMs and 1 template, all planned to pve04 (one of the two targets Proxmox allows; pve2 lacks RAM), with pve3/pve05/pve06 shown as refused and why. Makes no changes.",
+      "verified": "2026-12-01"
     },
     {
       "id": "proxmox.node-evacuation",
@@ -177,10 +181,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "Listing and refresh use the Proxmox apt API. Applying updates never worked: it called nodes/{node}/apt/upgrade, which neither Proxmox VE nor PBS has (checked read-only on the production cluster and pbs1, 2026-12-01). 2.2.123 runs apt-get dist-upgrade over SSH with pinned host keys as a background job (services/host_upgrade.py): validated package names, no reboot, one run per node, never retried over the jump host, output in the task view; PBS needs root SSH credentials. test_host_updates.py, test_host_upgrade.py. Never applied in production."
+      "readiness": "limited",
+      "note": "Listing and refresh use the Proxmox apt API. Applying updates never worked: it called nodes/{node}/apt/upgrade, which neither Proxmox VE nor PBS has (checked read-only on the production cluster and pbs1, 2026-12-01). 2.2.123 runs apt-get dist-upgrade over SSH with pinned host keys as a background job (services/host_upgrade.py): validated package names, no reboot, one run per node, never retried over the jump host, output in the task view; PBS needs root SSH credentials. test_host_updates.py, test_host_upgrade.py. Never applied in production. Production (2.2.123, read-only): pending-update counts matched each node's apt API (pve3 113, pve05 and pve06 109, others 0; pbs1 36). Limitation: applying updates (the new SSH path) has not been run in production.",
+      "verified": "2026-12-01"
     },
     {
       "id": "proxmox.pve-access",
@@ -189,10 +195,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "api/pve_access.py (18 routes); PveUsers.vue. PVEUsers.vue is a duplicate view. 2.2.123: revoking an API token deleted nothing (the user-delete route matched first); fixed. test_pve_access.py covers every route. No production change recorded."
+      "readiness": "limited",
+      "note": "api/pve_access.py (18 routes); PveUsers.vue. PVEUsers.vue is a duplicate view. 2.2.123: revoking an API token deleted nothing (the user-delete route matched first); fixed. test_pve_access.py covers every route. No production change recorded. Production (2.2.123, read-only): users (3) and ACL entries (35) matched the cluster's API. Limitation: no user, group, token or ACL change has been made through Depl0y.",
+      "verified": "2026-12-01"
     },
     {
       "id": "proxmox.resource-pools",
@@ -201,10 +209,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "Pool CRUD; ResourcePools.vue and PvePools.vue. test_resource_pools.py (2.2.123). No production change recorded."
+      "readiness": "limited",
+      "note": "Pool CRUD; ResourcePools.vue and PvePools.vue. test_resource_pools.py (2.2.123). No production change recorded. Production (2.2.123, read-only): both pools listed as in the cluster's API. Limitation: no pool created or changed through Depl0y.",
+      "verified": "2026-12-01"
     },
     {
       "id": "proxmox.least-privilege-role",
@@ -302,10 +312,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "VM and LXC snapshot routes; SnapshotManager.vue. test_snapshots.py (2.2.123); LXC snapshot create never reached its handler until 2.2.123 (see guests.lxc). No production use recorded."
+      "readiness": "limited",
+      "note": "VM and LXC snapshot routes; SnapshotManager.vue. test_snapshots.py (2.2.123); LXC snapshot create never reached its handler until 2.2.123 (see guests.lxc). No production use recorded. Production (2.2.123, read-only): snapshot lists of running VMs matched the cluster's API. Limitation: no snapshot created, rolled back or deleted through Depl0y.",
+      "verified": "2026-12-01"
     },
     {
       "id": "guests.clone-template",
@@ -649,10 +661,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "Standalone Power & Energy Cost page (2.2.118): measured energy from BMC history where at least an hour of readings exists, otherwise estimated from power profiles; each figure labelled measured or estimated; host-scoped (test_power_cost_view.py). Not checked against a meter or viewed against production data."
+      "readiness": "limited",
+      "note": "Standalone Power & Energy Cost page (2.2.118): measured energy from BMC history where at least an hour of readings exists, otherwise estimated from power profiles; each figure labelled measured or estimated; host-scoped (test_power_cost_view.py). Not checked against a meter or viewed against production data. Production (2.2.123, read-only): 8 BMCs, all measured from about 619 h of history; live watts within a few W of each iDRAC's own reading; kWh and cost arithmetic checked (e.g. 144.1 W -> 103.7 kWh, $12.45 a month at $0.12). Limitation: not compared with a power meter.",
+      "verified": "2026-12-01"
     },
     {
       "id": "hardware.firmware-hpe",
@@ -671,11 +685,13 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated",
         "demo"
       ],
-      "readiness": "not_ready",
-      "note": "api/node.py storage, content, upload and download routes; StorageBrowser.vue. 2.2.123: uploads never worked (wrong form field) and always stored as ISO; a crafted volume id could redirect a delete to another Proxmox API path; both fixed. test_storage_browser.py. Mock demo only."
+      "readiness": "limited",
+      "note": "api/node.py storage, content, upload and download routes; StorageBrowser.vue. 2.2.123: uploads never worked (wrong form field) and always stored as ISO; a crafted volume id could redirect a delete to another Proxmox API path; both fixed. test_storage_browser.py. Mock demo only. Production (2.2.123, read-only): storage contents on pve2 (local 4, pve2-Storage 7 volumes) matched the cluster's API. Limitation: upload, download-url and delete not run in production.",
+      "verified": "2026-12-01"
     },
     {
       "id": "storage-network.network-config",
@@ -684,10 +700,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "Interface CRUD plus apply/revert; NetworkManagement.vue. test_network_config.py (2.2.123). Never applied in production."
+      "readiness": "limited",
+      "note": "Interface CRUD plus apply/revert; NetworkManagement.vue. test_network_config.py (2.2.123). Never applied in production. Production (2.2.123, read-only): pve2's 6 interfaces matched the cluster's API. Limitation: never changed or applied in production.",
+      "verified": "2026-12-01"
     },
     {
       "id": "storage-network.sdn",
@@ -733,10 +751,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "vzdump, backup job CRUD and history; Backup.vue, BackupManager.vue. 2.2.123: Run Backup Now could never be started (storage list always empty); fixed. test_backup_schedules.py, Backup.spec.js. No production change recorded."
+      "readiness": "limited",
+      "note": "vzdump, backup job CRUD and history; Backup.vue, BackupManager.vue. 2.2.123: Run Backup Now could never be started (storage list always empty); fixed. test_backup_schedules.py, Backup.spec.js. No production change recorded. Production (2.2.123, read-only): the 6 backup jobs matched the cluster's API and backup history loaded. Limitation: no job created, changed or run through Depl0y.",
+      "verified": "2026-12-01"
     },
     {
       "id": "storage-network.ceph",
@@ -869,10 +889,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. 2.2.123: 'NTP active, not yet synchronised' was reported as NTP disabled; fixed. test_time_sync.py. Settings configured in production; no fix recorded."
+      "readiness": "limited",
+      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. 2.2.123: 'NTP active, not yet synchronised' was reported as NTP disabled; fixed. test_time_sync.py. Settings configured in production; no fix recorded. Production (2.2.123, read-only): all 6 nodes read within 0.6 s of the Depl0y host; the 6+2 iDRACs read 4 to 6 hours ahead, which their raw Redfish DateTime confirms (clock holds UTC but is labelled with a local offset; pve3's is an hour further off); pbs1 needs SSH credentials. Limitation: fix and fix-all not run (they change BMC and node settings).",
+      "verified": "2026-12-01"
     },
     {
       "id": "automation.scheduled-actions",
@@ -998,7 +1020,7 @@
       ],
       "readiness": "limited",
       "verified": "2026-12-01",
-      "note": "API responses and, since 2.2.118, the web app are served with a strict CSP (no unsafe-inline or unsafe-eval for scripts), frame-ancestors, nosniff, referrer and permissions policy. Live on the production install since 2026-12-01: login page loads in both themes with 0 CSP violations. Pages behind login, the noVNC console and the terminals have not yet been checked live under the policy (0 violations across 28 routes against the mock demo, test_security_headers.py)."
+      "note": "API responses and, since 2.2.118, the web app are served with a strict CSP (no unsafe-inline or unsafe-eval for scripts), frame-ancestors, nosniff, referrer and permissions policy. Live on the production install: login page in both themes (2026-12-01) and, on 2.2.123, all 68 pages behind login with 0 CSP violations and 0 page errors (headless browser, writes blocked). The noVNC console and the terminals have not been opened live under the policy (0 violations against the mock demo, test_security_headers.py)."
     },
     {
       "id": "security.oidc",
@@ -1134,11 +1156,13 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated",
         "demo"
       ],
-      "readiness": "not_ready",
-      "note": "api/topology.py graph, vis-network rendering and draw.io export (Topology.vue). 2.2.123: the network view never showed bonds or NICs and a node without VMs vanished from the graph; failed PBS syncs were not drawn red; fixed. test_topology.py. Captured against the demo."
+      "readiness": "ready",
+      "note": "api/topology.py graph, vis-network rendering and draw.io export (Topology.vue). 2.2.123: the network view never showed bonds or NICs and a node without VMs vanished from the graph; failed PBS syncs were not drawn red; fixed. test_topology.py. Captured against the demo. Production (2.2.123): infrastructure view shows the 6 nodes and all 43 running VMs (stopped ones are hidden by default) with no errors; network view shows 18 NICs and 12 bridges, matching the nodes' interfaces.",
+      "verified": "2026-12-01"
     },
     {
       "id": "ux.notifications",
@@ -1160,10 +1184,12 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "production",
         "automated"
       ],
-      "readiness": "not_ready",
-      "note": "services/task_tracker.py, api/tasks.py, GlobalTaskBar.vue. test_task_tracker.py (2.2.123). No recorded evidence beyond normal use."
+      "readiness": "limited",
+      "note": "services/task_tracker.py, api/tasks.py, GlobalTaskBar.vue. test_task_tracker.py (2.2.123). No recorded evidence beyond normal use. Production (2.2.123): the running-tasks bar showed a live PBS verification job; the cluster task list loaded. Limitation: stopping a task not run in production.",
+      "verified": "2026-12-01"
     },
     {
       "id": "ux.gallery-video",

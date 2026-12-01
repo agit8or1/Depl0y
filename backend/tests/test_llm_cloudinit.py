@@ -249,6 +249,15 @@ def test_open_webui_points_at_the_openai_compatible_engine(engine, model, gpu, p
     assert OPEN_WEBUI_IMAGE in s and ":main" not in s
 
 
+def test_ollama_api_listens_on_all_interfaces():
+    s = _script("ollama", "llama3.2:1b")
+    conf = s.split("override.conf << 'OLLAMA_CONF_EOF'")[1].split("OLLAMA_CONF_EOF")[0]
+    assert 'Environment="OLLAMA_HOST=0.0.0.0:11434"' in conf
+    # the installer has already started Ollama, so it must be restarted for the override to apply
+    assert s.index("OLLAMA_HOST=0.0.0.0") < s.index("systemctl restart ollama")
+    assert "systemctl start ollama" not in s
+
+
 def test_open_webui_with_ollama_keeps_the_ollama_backend():
     s = _script("ollama", "llama3.2:1b", "none", "open-webui")
     assert "-e OLLAMA_BASE_URL=http://127.0.0.1:11434" in s

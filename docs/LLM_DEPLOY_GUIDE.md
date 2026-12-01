@@ -158,6 +158,10 @@ After deployment:
 | Open WebUI | `http://<vm-ip>:3000` |
 | ComfyUI (Stable Diffusion) | `http://<vm-ip>:8188` |
 
+The engine APIs listen on all interfaces and have no authentication. Keep LLM VMs on a trusted network or limit access with a firewall.
+
+VMs deployed with Depl0y 2.2.118 or earlier run Ollama on `127.0.0.1` only. To open the API on such a VM, run `sudo sed -i '/^\[Service\]/a Environment="OLLAMA_HOST=0.0.0.0:11434"' /etc/systemd/system/ollama.service.d/override.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`.
+
 ---
 
 ## Using Open WebUI

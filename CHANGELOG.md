@@ -5,6 +5,23 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.119] - 2026-12-01 🦙 Ollama API reachable from the network
+
+### Fixed
+
+- **Ollama LLM VMs:** Ollama now listens on all interfaces (`OLLAMA_HOST=0.0.0.0:11434`), so the API at
+  `http://<vm-ip>:11434` shown after deployment answers from other machines, like the other engines.
+  It used to listen on `127.0.0.1` only.
+- **Ollama settings on first boot:** the setup script now restarts Ollama after writing its service
+  override. The installer had already started it, so the keep-alive, parallelism and model-path settings
+  only applied after the VM's first reboot.
+
+### Upgrade notes
+
+- Only new deployments change. To open the API on an existing Ollama VM, follow
+  [docs/LLM_DEPLOY_GUIDE.md](docs/LLM_DEPLOY_GUIDE.md#access-urls). The API has no authentication: keep LLM
+  VMs on a trusted network or restrict port 11434 with a firewall.
+
 ## [2.2.118] - 2026-12-01 🧩 Finish every partly built feature
 
 Everything the 2.2.117 code audit found incomplete is now implemented. None of it has been verified on

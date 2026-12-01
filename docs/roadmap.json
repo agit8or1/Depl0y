@@ -374,7 +374,7 @@
       "readiness": "ready",
       "verified": "2026-03-14",
       "docs": "docs/LLM_DEPLOY_GUIDE.md",
-      "note": "Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. Ollama is not configured to listen on all interfaces, so its API may answer only inside the VM."
+      "note": "Four deployments running on the production cluster (CPU only). Hosts with overcommitted RAM need models under about 4 GB. Since 2.2.119 new Ollama VMs listen on all interfaces (OLLAMA_HOST=0.0.0.0:11434) and the service is restarted so its settings apply on first boot (test_llm_cloudinit.py); not yet deployed with that change. Earlier VMs answer only inside the VM until updated as described in the guide."
     },
     {
       "id": "provisioning.llm-other-engines",

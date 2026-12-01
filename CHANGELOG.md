@@ -5,6 +5,16 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.122] - 2026-12-01 📋 Roadmap notes
+
+No changes to the application. This release carries the roadmap and development-status updates made
+after 2.2.121.
+
+### Documentation
+
+- **VM record reconcile:** the roadmap records the first production run (99 of 127 records marked, 28
+  kept, one per live VM) and the later deletion of the marked records and the 10 rows that referred to them.
+
 ## [2.2.121] - 2026-12-01 🧹 Records of deleted VMs are recognised
 
 ### Fixed

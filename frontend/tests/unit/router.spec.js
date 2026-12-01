@@ -98,11 +98,11 @@ describe('signed-in users', () => {
 })
 
 describe('route table', () => {
-  it('requires a login for every page except /login and the 404 page', () => {
+  it('requires a login for every page except the login pages and the 404 page', () => {
     const open = router.getRoutes()
       .filter(r => r.components && !r.meta.requiresAuth)
       .map(r => r.path)
-    expect(open.sort()).toEqual(['/:pathMatch(.*)*', '/login'])
+    expect(open.sort()).toEqual(['/:pathMatch(.*)*', '/login', '/login/oidc'])
   })
 
   it('marks the Linux VM agent page admin-only', () => {

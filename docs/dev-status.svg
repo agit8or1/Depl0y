@@ -3,7 +3,7 @@
 <rect x=".5" y=".5" width="879" height="567" rx="10" fill="#ffffff" stroke="#d0d7de"/>
 <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" fill="#1f2328">
 <text x="24" y="40" font-size="20" font-weight="600">Development status</text>
-<text x="856" y="40" font-size="13" fill="#59636e" text-anchor="end">as of 2026-11-30 · 92 current-release features · 15 future excluded</text>
+<text x="856" y="40" font-size="13" fill="#59636e" text-anchor="end">as of 2026-12-01 · 92 current-release features · 15 future excluded</text>
 <text x="24" y="94" font-size="40" font-weight="700" fill="#1a7f37">99%</text>
 <text x="24" y="118" font-size="14" font-weight="600">Development completion</text>
 <rect x="24" y="130" width="266" height="10" rx="5" fill="#eaeef2"/><rect x="24" y="130" width="263.3" height="10" rx="5" fill="#1a7f37"/>

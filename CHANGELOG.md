@@ -5,6 +5,65 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.118] - 2026-12-01 🧩 Finish every partly built feature
+
+Everything the 2.2.117 code audit found incomplete is now implemented. None of it has been verified on
+real infrastructure yet; the [roadmap](ROADMAP.md) records each feature as implemented with automated
+tests only, and production readiness is unchanged until it is seen working.
+
+### ⚠️ Upgrade notes
+
+- **nginx:** the updater now installs the repository's `nginx-depl0y.conf` as the active site
+  (`sites-available/depl0y.conf`) and repoints the old `sites-enabled/depl0y` link, rolling back if
+  `nginx -t` fails. Local edits to the old site file (TLS, for example) stop applying: carry them over first.
+- **Content-Security-Policy:** the web app is now served with a strict CSP (no `unsafe-inline` or
+  `unsafe-eval` for scripts). The node page's direct `wss://<node>:8006` terminal falls back to its SSH
+  message; the proxied node terminal is unaffected.
+- **Ceph API:** deleting a pool, OSD or CephFS now requires `confirm=<name>` (`osd.<id>` for an OSD).
+  Scripts that delete pools through the API must add it.
+- **PagerDuty:** built-in alerts now follow the Integrations → PagerDuty checkboxes, so backup failures page
+  by default when a key is configured. Dismissing or acknowledging an alert sends `alert.resolved`.
+- **VM agents:** reinstall an agent (Install button) to get the remediation check timer; older agents keep
+  reporting as before.
+- **InfluxDB:** settings saved by earlier versions start disabled; switch the export on explicitly.
+
+### Added
+
+- **OIDC single sign-on:** authorization code flow with PKCE, ID tokens validated against the provider's
+  JWKS (issuer, audience, expiry, nonce, asymmetric algorithms only). Only existing accounts can sign in,
+  linked by issuer and subject, or by verified e-mail when the admin allows it; TOTP and the mandatory-2FA
+  policy still apply. The client secret is encrypted at rest. Setup: docs/QUICKSTART.md.
+- **Power & Energy Cost page:** per-node and total draw, kWh and cost per day, month and year, measured from
+  BMC history where available and otherwise estimated, each figure labelled.
+- **InfluxDB export:** node, guest, storage and BMC metrics in line protocol to InfluxDB 1.x or 2.x, with a
+  connection test and a Grafana dashboard (docs/grafana/).
+- **Ceph:** initialise, OSD create and destroy, monitor/manager/MDS create and remove, CephFS create and
+  destroy, with typed confirmations and refusals that protect quorum and data.
+- **VM agent remediation:** off by default; admins can queue one of four fixed actions (apply security
+  updates, apply all updates, reboot if required, restart a named service), single use, expiring after 24 h,
+  fetched by the agent every ~5 minutes. The agent now reports dnf, yum and zypper updates too.
+- **Scheduled AI reports:** real cron expressions, calendar-correct monthly runs, delivery to in-app,
+  e-mail, webhooks and Slack.
+- **Frontend tests:** a vitest suite for the API client, auth store, router guards, utilities and key views.
+
+### Fixed
+
+- **Cloud images:** each catalogue image gets provisioning for its OS (dnf, zypper, pacman, apk; OpenRC on
+  Alpine; Ignition for Flatcar's Proxmox VE image). FreeBSD is refused; Fedora 41 (end of life, dead URL)
+  replaced by 45. Ubuntu output is byte-for-byte unchanged.
+- **LLM engines:** llama.cpp now downloads the chosen model and runs as a service; LocalAI loads the chosen
+  model; versions and downloads are pinned and checksummed; setup progress is shown in the UI.
+- **GPU passthrough:** the GPU is attached before the VM's first boot (it used to be attached after, so the
+  guest never saw it). AMD drivers install from AMD's signed repositories instead of failing silently.
+- **HPE iLO:** iLO 4/5/6 data parsing, IML read and clear, advertised power actions, Smart Array storage.
+- **Dell PXE boot:** sends a one-time PXE boot override and then restarts or powers on; it used to send an
+  invalid reset type.
+- **Alerts:** PagerDuty never sent anything (it read a setting nothing wrote); resolves were never sent on any
+  channel; a rule with only PagerDuty never fired; PBS sync alerts never ran (wrong import). Data that cannot
+  be read now leaves an alert open instead of resolving it.
+- **Ceph OSD start/stop** used endpoints Proxmox does not have.
+- **Updater rollback** now restores the database as well as the code.
+
 ## [2.2.117] - 2026-11-30 📊 Separate development, testing and readiness figures
 
 ### Changed

@@ -2,7 +2,7 @@
 
 # Depl0y roadmap and development status
 
-As of 2026-11-30, across 92 current-release features:
+As of 2026-12-01, across 92 current-release features:
 
 | Indicator | Progress |
 |---|---|

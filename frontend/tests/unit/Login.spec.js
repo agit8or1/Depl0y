@@ -7,12 +7,14 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('vue-toastification', () => ({ useToast: () => toast }))
 
 const apiMock = vi.hoisted(() => ({
-  auth: { login: vi.fn(), login2fa: vi.fn(), getMe: vi.fn(), logout: vi.fn() }
+  auth: { login: vi.fn(), login2fa: vi.fn(), getMe: vi.fn(), logout: vi.fn(), oidcConfig: vi.fn() }
 }))
 vi.mock('@/services/api', () => ({ default: apiMock, refreshAccessToken: vi.fn() }))
 
 const push = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+const replace = vi.hoisted(() => vi.fn())
+const route = vi.hoisted(() => ({ path: '/login', query: {}, hash: '' }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push, replace }), useRoute: () => route }))
 
 import Login from '@/views/Login.vue'
 import { loadMessages } from '@/i18n/index.js'
@@ -35,7 +37,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
   push.mockReset()
   for (const fn of Object.values(apiMock.auth)) fn.mockReset()
+  replace.mockReset()
   apiMock.auth.getMe.mockResolvedValue({ data: { username: 'alice', role: 'admin' } })
+  apiMock.auth.oidcConfig.mockResolvedValue({ data: { enabled: false, display_name: '' } })
 })
 
 describe('Login.vue', () => {
@@ -119,6 +123,19 @@ describe('Login.vue', () => {
     await wrapper.find('.btn-link-secondary').trigger('click')
     expect(wrapper.find('#username').exists()).toBe(true)
     expect(wrapper.find('#totp').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('offers single sign-on only when the server reports it enabled', async () => {
+    let wrapper = mountLogin()
+    await flushPromises()
+    expect(wrapper.text()).not.toMatch(/Sign in with/i)
+    wrapper.unmount()
+
+    apiMock.auth.oidcConfig.mockResolvedValue({ data: { enabled: true, display_name: 'Contoso SSO' } })
+    wrapper = mountLogin()
+    await flushPromises()
+    expect(wrapper.text()).toMatch(/Contoso SSO/)
     wrapper.unmount()
   })
 })

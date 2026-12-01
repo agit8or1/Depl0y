@@ -1,7 +1,7 @@
 {
   "$comment": "The Depl0y feature inventory: the single source of truth for the roadmap and every progress figure. Each feature has separate implementation, validation and readiness fields; see docs/STATUS_METHODOLOGY.md. Change a feature's fields in the same commit as the work, then run `python3 scripts/dev_status.py`.",
   "schema": 2,
-  "asOf": "2026-11-30",
+  "asOf": "2026-12-01",
   "categories": [
     {
       "id": "proxmox",

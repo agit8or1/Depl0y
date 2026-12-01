@@ -134,6 +134,8 @@ def test_pbs_connection(
 ) -> Dict[str, Any]:
     """Test connectivity to a PBS server."""
     server = _get_pbs_server(db, server_id)
+    from app.services.pbs import retry_now
+    retry_now(server)  # an explicit test always contacts the host, even during a backoff
     try:
         svc = _make_service(server)
         ok = svc.test_connection()

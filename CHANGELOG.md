@@ -5,6 +5,17 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.120] - 2026-12-01 🔌 Unreachable PBS servers fail fast
+
+### Fixed
+
+- **Unreachable PBS servers:** after a PBS server fails to connect, Depl0y stops contacting it for a
+  backoff period (30 seconds, doubling to 10 minutes) and fails those calls at once instead of each waiting
+  for the 3-second connect timeout, twice when it logs in with a password. The outage is logged once, and
+  again when the server answers. Before, a single offline PBS wrote an error every few seconds and slowed
+  every page and background check that lists PBS data. **Test connection** on the PBS page always tries
+  the server, even during a backoff.
+
 ## [2.2.119] - 2026-12-01 🦙 Ollama API reachable from the network
 
 ### Fixed

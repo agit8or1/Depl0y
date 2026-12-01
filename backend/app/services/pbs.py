@@ -8,6 +8,8 @@ PBS API token auth header format:
   Authorization: PBSAPIToken={userid}!{tokenid}:{secret}
 """
 import logging
+import threading
+import time
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -23,6 +25,68 @@ logger = logging.getLogger(__name__)
 
 # Suppress InsecureRequestWarning for self-signed PBS certs
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+
+# Hosts that recently failed to connect: "host:port" -> (retry_after_epoch, backoff_seconds).
+# While a host is in here, requests fail at once instead of each waiting for the
+# connect timeout, and the outage is logged once instead of on every call.
+UNREACHABLE_BACKOFF_MIN = 30.0
+UNREACHABLE_BACKOFF_MAX = 600.0
+_unreachable: Dict[str, tuple] = {}
+_unreachable_lock = threading.Lock()
+
+
+class PBSUnreachable(requests.exceptions.ConnectionError):
+    """Raised without contacting a PBS host that failed to connect moments ago."""
+
+
+def _host_key(server: PBSServer) -> str:
+    return f"{server.hostname}:{server.port}"
+
+
+def _check_reachable(server: PBSServer) -> None:
+    """Raise PBSUnreachable while the host is inside its backoff window."""
+    with _unreachable_lock:
+        entry = _unreachable.get(_host_key(server))
+    if entry and entry[0] > time.time():
+        raise PBSUnreachable(
+            f"PBS {server.hostname}:{server.port} is unreachable; "
+            f"next attempt in {int(entry[0] - time.time()) + 1}s"
+        )
+
+
+def _mark_unreachable(server: PBSServer, exc: Exception) -> None:
+    key = _host_key(server)
+    with _unreachable_lock:
+        entry = _unreachable.get(key)
+        backoff = min(entry[1] * 2, UNREACHABLE_BACKOFF_MAX) if entry else UNREACHABLE_BACKOFF_MIN
+        _unreachable[key] = (time.time() + backoff, backoff)
+    if entry is None:
+        logger.warning(
+            "PBS '%s' (%s) is unreachable: %s. Retrying with backoff up to %ds; "
+            "further failures are not logged until it answers again.",
+            server.name, key, exc, int(UNREACHABLE_BACKOFF_MAX),
+        )
+
+
+def _is_outage(exc: BaseException) -> bool:
+    """True for a failure to reach the host, which _mark_unreachable already logged."""
+    return isinstance(exc, requests.exceptions.ConnectionError) and not isinstance(
+        exc, requests.exceptions.SSLError
+    )
+
+
+def retry_now(server: PBSServer) -> None:
+    """Forget a host's backoff so the next request really tries it (a manual connection test)."""
+    with _unreachable_lock:
+        _unreachable.pop(_host_key(server), None)
+
+
+def _mark_reachable(server: PBSServer) -> None:
+    with _unreachable_lock:
+        was_down = _unreachable.pop(_host_key(server), None) is not None
+    if was_down:
+        logger.info("PBS '%s' (%s) is reachable again", server.name, _host_key(server))
 
 
 class PBSService:
@@ -70,7 +134,8 @@ class PBSService:
                 self._uses_ticket = True
                 self.session.cookies.set("PBSAuthCookie", ticket)
                 return {"CSRFPreventionToken": csrf}
-            logger.warning("PBS %s: ticket auth failed", server.name)
+            if _unreachable.get(_host_key(server)) is None:
+                logger.warning("PBS %s: ticket auth failed", server.name)
         return {}
 
     def _get_or_refresh_ticket(self, username: str, password: str) -> tuple:
@@ -84,6 +149,10 @@ class PBSService:
             return cached[1], cached[2]
         url = f"{self.base_url}/access/ticket"
         try:
+            _check_reachable(self.server)
+        except PBSUnreachable:
+            return None, None
+        try:
             resp = requests.post(
                 url,
                 data={"username": username, "password": password},
@@ -96,23 +165,35 @@ class PBSService:
             csrf = data.get("CSRFPreventionToken")
             if ticket and csrf:
                 PBSService._ticket_cache[key] = (now + 100 * 60, ticket, csrf)
+                _mark_reachable(self.server)
                 return ticket, csrf
+        except requests.exceptions.SSLError as e:
+            # The host answered; its certificate is the problem.
+            logger.warning("PBS %s: ticket request failed: %s", self.server.name, e)
+            return None, None
+        except requests.exceptions.ConnectionError as e:
+            _mark_unreachable(self.server, e)
+            return None, None
         except Exception as e:
             logger.warning("PBS %s: ticket request failed: %s", self.server.name, e)
+            return None, None
+        _mark_reachable(self.server)
         return None, None
 
     def _get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         """Perform a GET request against the PBS API and return the 'data' field."""
         url = f"{self.base_url}{path}"
+        _check_reachable(self.server)
         try:
             response = self.session.get(url, params=params, timeout=(3, 27))
+            _mark_reachable(self.server)
             response.raise_for_status()
             return response.json().get("data")
         except requests.exceptions.SSLError as exc:
             logger.error("SSL error connecting to PBS %s: %s", self.server.hostname, exc)
             raise
         except requests.exceptions.ConnectionError as exc:
-            logger.error("Connection error to PBS %s: %s", self.server.hostname, exc)
+            _mark_unreachable(self.server, exc)
             raise
         except requests.exceptions.HTTPError as exc:
             logger.error(
@@ -147,9 +228,10 @@ class PBSService:
             data = self._get("/nodes/localhost/status")
             return data is not None
         except Exception as exc:
-            logger.error(
-                "PBS connection test failed for '%s': %s", self.server.name, exc
-            )
+            if not _is_outage(exc):
+                logger.error(
+                    "PBS connection test failed for '%s': %s", self.server.name, exc
+                )
             return False
 
     def get_datastores(self) -> List[Dict[str, Any]]:
@@ -186,8 +268,10 @@ class PBSService:
     def _post(self, path: str, data: Optional[Dict[str, Any]] = None) -> Any:
         """Perform a POST request against the PBS API and return the 'data' field."""
         url = f"{self.base_url}{path}"
+        _check_reachable(self.server)
         try:
             response = self.session.post(url, json=data or {}, timeout=(3, 27))
+            _mark_reachable(self.server)
             response.raise_for_status()
             body = response.json()
             return body.get("data") if isinstance(body, dict) else body
@@ -195,7 +279,7 @@ class PBSService:
             logger.error("SSL error connecting to PBS %s: %s", self.server.hostname, exc)
             raise
         except requests.exceptions.ConnectionError as exc:
-            logger.error("Connection error to PBS %s: %s", self.server.hostname, exc)
+            _mark_unreachable(self.server, exc)
             raise
         except requests.exceptions.HTTPError as exc:
             logger.error(
@@ -210,8 +294,10 @@ class PBSService:
     def _delete(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         """Perform a DELETE request against the PBS API and return the 'data' field."""
         url = f"{self.base_url}{path}"
+        _check_reachable(self.server)
         try:
             response = self.session.delete(url, params=params, timeout=(3, 27))
+            _mark_reachable(self.server)
             response.raise_for_status()
             try:
                 body = response.json()
@@ -222,7 +308,7 @@ class PBSService:
             logger.error("SSL error connecting to PBS %s: %s", self.server.hostname, exc)
             raise
         except requests.exceptions.ConnectionError as exc:
-            logger.error("Connection error to PBS %s: %s", self.server.hostname, exc)
+            _mark_unreachable(self.server, exc)
             raise
         except requests.exceptions.HTTPError as exc:
             logger.error(
@@ -397,7 +483,8 @@ class PBSService:
                         item["id"] = item["job-id"]
                     jobs.append(item)
             except Exception as exc:
-                logger.warning("Could not fetch %s jobs from PBS '%s': %s", job_type, self.server.name, exc)
+                if not _is_outage(exc):
+                    logger.warning("Could not fetch %s jobs from PBS '%s': %s", job_type, self.server.name, exc)
 
         # Enrich with last-run info from admin endpoints — admin split by
         # direction same as config. Try push/pull/unfiltered.
@@ -429,7 +516,8 @@ class PBSService:
         try:
             return self._get("/config/remote") or []
         except Exception as exc:
-            logger.warning("Could not fetch remotes from PBS '%s': %s", self.server.name, exc)
+            if not _is_outage(exc):
+                logger.warning("Could not fetch remotes from PBS '%s': %s", self.server.name, exc)
             return []
 
     def get_remote_datastores(self, remote: str) -> List[Dict[str, Any]]:
@@ -438,7 +526,8 @@ class PBSService:
         try:
             return self._get(f"/config/remote/{remote}/scan") or []
         except Exception as exc:
-            logger.warning("Could not scan remote '%s' on PBS '%s': %s", remote, self.server.name, exc)
+            if not _is_outage(exc):
+                logger.warning("Could not scan remote '%s' on PBS '%s': %s", remote, self.server.name, exc)
             return []
 
     def create_sync_job(self, payload: Dict[str, Any]) -> Any:
@@ -553,7 +642,8 @@ class PBSService:
             data = self._get("/nodes/localhost/tasks", params=params) or []
             tasks.extend(data)
         except Exception as exc:
-            logger.warning("PBS list_recent_tasks failed for '%s': %s", self.server.name, exc)
+            if not _is_outage(exc):
+                logger.warning("PBS list_recent_tasks failed for '%s': %s", self.server.name, exc)
 
         if types:
             def _match(task):

@@ -149,6 +149,7 @@ def _collect_host_subtree(
     include_bridges: bool,
     include_storage: bool,
     include_lxc: bool,
+    view_mode: str = "infrastructure",
 ) -> Dict[str, Any]:
     """Fetch nodes / VMs / LXC / storage / bridges for a single Proxmox host.
     Returns a partial graph {nodes, edges, error?}."""
@@ -343,7 +344,7 @@ def _collect_host_subtree(
                     {"from": node_id, "to": br_id, "kind": "has-bridge"}
                 )
                 # In network / combined view, drill into ports
-                if vm in ("network", "combined"):
+                if view_mode in ("network", "combined"):
                     ports = (br.get("bridge_ports") or "").split()
                     for p in ports:
                         target = by_name.get(p, {})
@@ -603,6 +604,7 @@ async def get_topology_graph(
                     include_bridges,
                     include_storage,
                     include_lxc,
+                    vm,
                 ): h
                 for h in hosts
             }

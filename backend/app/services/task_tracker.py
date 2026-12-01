@@ -182,6 +182,8 @@ class TaskTracker:
                 self._poll_one(task)
 
     def _poll_one(self, task: dict) -> None:
+        if str(task.get("upid", "")).startswith("depl0y-apt:"):
+            return   # SSH upgrade job: host_upgrade updates its status itself; Proxmox does not know it
         try:
             from app.core.database import SessionLocal
             from app.models import ProxmoxHost

@@ -67,6 +67,13 @@ class SubnetCreate(BaseModel):
     dhcp_range: Optional[str] = None
     dns_nameservers: Optional[str] = None
 
+class SubnetUpdate(BaseModel):
+    gateway: Optional[str] = None
+    snat: Optional[int] = None
+    dhcp_range: Optional[str] = None
+    dns_nameservers: Optional[str] = None
+    delete: Optional[str] = None  # comma-separated options to clear, e.g. "gateway,dhcp-range"
+
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -81,6 +88,27 @@ def _get_host(host_id: int, db: Session) -> ProxmoxHost:
 
 def _pve(host: ProxmoxHost):
     return ProxmoxService(host).proxmox
+
+
+def _pve_params(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Proxmox SDN options are hyphenated (vrf-vxlan, rt-import, dhcp-range,
+    dhcp-dns-server ...); the request models use underscores. Translate."""
+    out = {}
+    for k, v in payload.items():
+        if k == "dns_nameservers":
+            k = "dhcp-dns-server"
+        elif k == "dhcp_range" and "start-address" not in str(v) and str(v).count("-") == 1:
+            start, end = str(v).split("-")
+            v = f"start-address={start.strip()},end-address={end.strip()}"
+        out[k.replace("_", "-")] = v
+    return out
+
+
+def _check_subnet_id(subnet: str) -> None:
+    # {subnet:path} may contain "/", which proxmoxer splits into path parts;
+    # ".." among them would retarget the call to another Proxmox API path.
+    if any(part in ("", ".", "..") for part in subnet.split("/")):
+        raise HTTPException(status_code=422, detail="Invalid subnet ID")
 
 
 def _sdn_error(action: str, e: Exception) -> HTTPException:
@@ -192,7 +220,7 @@ def create_zone(
     """Create a new SDN zone"""
     host = _get_host(host_id, db)
     pve = _pve(host)
-    payload = data.dict(exclude_none=True)
+    payload = _pve_params(data.dict(exclude_none=True))
     try:
         pve.cluster.sdn.zones.post(**payload)
         return {"status": "created", "zone": data.zone}
@@ -211,7 +239,7 @@ def update_zone(
     """Update an SDN zone"""
     host = _get_host(host_id, db)
     pve = _pve(host)
-    payload = data.dict(exclude_none=True)
+    payload = _pve_params(data.dict(exclude_none=True))
     try:
         pve.cluster.sdn.zones(zone).put(**payload)
         return {"status": "updated", "zone": zone}
@@ -281,12 +309,36 @@ def create_subnet(
     host = _get_host(host_id, db)
     pve = _pve(host)
     vnet = data.vnet
-    payload = data.dict(exclude_none=True, exclude={"vnet"})
+    payload = _pve_params(data.dict(exclude_none=True, exclude={"vnet"}))
+    payload.setdefault("type", "subnet")  # required by Proxmox; "subnet" is its only value
     try:
         pve.cluster.sdn.vnets(vnet).subnets.post(**payload)
         return {"status": "created", "subnet": data.subnet, "vnet": vnet}
     except Exception as e:
         raise _sdn_error("create subnet", e)
+
+
+@router.put("/{host_id}/subnets/{subnet:path}")
+def update_subnet(
+    host_id: int,
+    subnet: str,
+    vnet: str,
+    data: SubnetUpdate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_admin),
+):
+    """Update a subnet of a VNet (pass vnet as query param)"""
+    _check_subnet_id(subnet)
+    payload = _pve_params(data.dict(exclude_none=True))
+    if not payload:
+        raise HTTPException(status_code=422, detail="Nothing to update")
+    host = _get_host(host_id, db)
+    pve = _pve(host)
+    try:
+        pve.cluster.sdn.vnets(vnet).subnets(subnet).put(**payload)
+        return {"status": "updated", "subnet": subnet, "vnet": vnet}
+    except Exception as e:
+        raise _sdn_error("update subnet", e)
 
 
 @router.delete("/{host_id}/subnets/{subnet:path}", status_code=204)
@@ -298,6 +350,7 @@ def delete_subnet(
     current_user=Depends(require_admin),
 ):
     """Delete a subnet from a VNet (pass vnet as query param)"""
+    _check_subnet_id(subnet)
     host = _get_host(host_id, db)
     pve = _pve(host)
     try:

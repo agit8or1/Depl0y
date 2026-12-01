@@ -8,9 +8,22 @@ import paramiko
 from app.services.ssh_hw import SSH_DISABLED_ALGORITHMS
 from app.services.ssh_trust import ssh_connect
 import logging
+import re
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+# One package per line: apt "name/suite version arch [upgradable from: ...]", or
+# dnf/yum "name.arch version repo" (long names wrap the rest onto the next line).
+# Header lines ("Listing...", "Last metadata expiration check: ...",
+# "Available Upgrades", "Loaded plugins: ...") are not packages.
+_UPGRADABLE_LINE = re.compile(
+    r"^(\S+/\S+\s|[A-Za-z0-9_+.\-]+\.(x86_64|noarch|i686|i386|aarch64|ppc64le|s390x|armv7hl)(\s|$))"
+)
+
+
+def _count_upgradable(output: str) -> int:
+    return sum(1 for line in output.splitlines() if _UPGRADABLE_LINE.match(line))
 
 
 class UpdateService:
@@ -121,8 +134,7 @@ class UpdateService:
             stdout.channel.recv_exit_status()
             client.close()
 
-            lines = [l for l in output.strip().split("\n") if l.strip() and not l.startswith("Listing...")]
-            update_count = len(lines)
+            update_count = _count_upgradable(output)
 
             return {
                 "updates_available": update_count,

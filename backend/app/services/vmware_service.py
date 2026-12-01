@@ -357,6 +357,11 @@ def download_vm_disks(
             # Step C: Download each extent file
             # ----------------------------------------------------------------
             for ext_filename in extent_filenames:
+                # The descriptor comes from the remote host: an extent name must be a
+                # plain file name, or it could write outside import_dir.
+                if (os.path.basename(ext_filename) != ext_filename
+                        or ext_filename in ("", ".", "..") or "\\" in ext_filename):
+                    raise RuntimeError(f"Refusing unsafe VMDK extent name {ext_filename!r}")
                 ext_rel_path = vmdk_folder + ext_filename
                 ext_url = _datastore_url(hostname, port, dc_path, ds_name, ext_rel_path)
                 local_ext = os.path.join(import_dir, ext_filename)

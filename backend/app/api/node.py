@@ -1,5 +1,5 @@
 """Node-level Proxmox management: status, RRD charts, tasks, storage content, network"""
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Body, Request
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Body, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, validator
 from typing import Optional, List, Any, Dict
@@ -9,6 +9,7 @@ from app.api.auth import ensure_host_access, get_current_user, require_operator,
 from app.services.proxmox import ProxmoxService
 from app.services.task_tracker import task_tracker
 from app.core.cache import pve_cache
+import io
 import logging
 import re
 import time as _time
@@ -1046,6 +1047,12 @@ def node_tasks(host_id: int, node: str, limit: int = 50, start: int = 0,
 def task_status(host_id: int, node: str, upid: str, db: Session = Depends(get_db),
                 current_user=Depends(get_current_user)):
     host = _get_host(host_id, db)
+    from app.services import host_upgrade
+    if host_upgrade.is_job_id(upid):   # an apt upgrade run by depl0y over SSH, not a Proxmox task
+        job = host_upgrade.find_job(upid, host_id=host_id, node=node)
+        if not job:
+            raise HTTPException(status_code=404, detail="Update job not found")
+        return host_upgrade.job_task_status(job)
     try:
         return _pve(host).nodes(node).tasks(upid).status.get()
     except Exception as e:
@@ -1056,6 +1063,12 @@ def task_status(host_id: int, node: str, upid: str, db: Session = Depends(get_db
 def task_log(host_id: int, node: str, upid: str, start: int = 0, limit: int = 500,
              db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     host = _get_host(host_id, db)
+    from app.services import host_upgrade
+    if host_upgrade.is_job_id(upid):   # an apt upgrade run by depl0y over SSH, not a Proxmox task
+        job = host_upgrade.find_job(upid, host_id=host_id, node=node)
+        if not job:
+            raise HTTPException(status_code=404, detail="Update job not found")
+        return {"lines": [ln["t"] for ln in host_upgrade.job_task_log(job, start, limit)]}
     try:
         lines = _pve(host).nodes(node).tasks(upid).log.get(start=start, limit=limit)
         return {"lines": [l.get("t", "") for l in lines]}
@@ -1076,6 +1089,22 @@ def stop_task(host_id: int, node: str, upid: str, db: Session = Depends(get_db),
 
 # ── Storage content ───────────────────────────────────────────────────────────
 
+# proxmoxer joins path parts unescaped and requests collapses "..", so a ".."
+# in a node, storage, volume or file name would retarget the call to another
+# Proxmox API path. Refuse those before anything is sent.
+_UPLOAD_CONTENT = ("iso", "vztmpl", "import")
+
+
+def _check_segment(value: str, what: str) -> None:
+    if value in ("", ".", "..") or "/" in value or "\\" in value or any(ord(c) < 32 for c in value):
+        raise HTTPException(status_code=422, detail=f"Invalid {what}")
+
+
+def _check_volid(volid: str) -> None:
+    if any(part in ("", ".", "..") for part in volid.split("/")) or any(ord(c) < 32 for c in volid):
+        raise HTTPException(status_code=422, detail="Invalid volume ID")
+
+
 @router.get("/{host_id}/nodes/{node}/storage")
 def node_storage(host_id: int, node: str, db: Session = Depends(get_db),
                  current_user=Depends(get_current_user)):
@@ -1095,6 +1124,8 @@ def node_storage(host_id: int, node: str, db: Session = Depends(get_db),
 @router.get("/{host_id}/nodes/{node}/storage/{storage}/content")
 def storage_content(host_id: int, node: str, storage: str, content: Optional[str] = None,
                     db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    _check_segment(node, "node name")
+    _check_segment(storage, "storage name")
     host = _get_host(host_id, db)
     params: Dict[str, Any] = {}
     if content:
@@ -1112,6 +1143,9 @@ def storage_content(host_id: int, node: str, storage: str, content: Optional[str
 @router.delete("/{host_id}/nodes/{node}/storage/{storage}/content/{volid:path}")
 def delete_storage_volume(host_id: int, node: str, storage: str, volid: str,
                           db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    _check_segment(node, "node name")
+    _check_segment(storage, "storage name")
+    _check_volid(volid)
     host = _get_host(host_id, db)
     try:
         _pve(host).nodes(node).storage(storage).content(volid).delete()
@@ -1405,7 +1439,9 @@ def get_ct_status(host_id: int, node: str, vmid: int, db: Session = Depends(get_
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{host_id}/nodes/{node}/lxc/{vmid}/{action}")
+# Registered after the other POST /lxc/{vmid}/<name> routes (below create_lxc):
+# a catch-all {action} declared first shadowed snapshots, clone, migrate, termproxy,
+# resize and restore, which all answered 400 "Invalid action".
 def ct_action(host_id: int, node: str, vmid: int, action: str,
               db: Session = Depends(get_db), current_user=Depends(require_operator)):
     allowed = {"start", "stop", "shutdown", "reboot", "suspend", "resume"}
@@ -1767,6 +1803,9 @@ def create_lxc(host_id: int, node: str, data: dict,
         raise HTTPException(status_code=500, detail=str(e))
 
 
+router.post("/{host_id}/nodes/{node}/lxc/{vmid}/{action}")(ct_action)
+
+
 # ── LXC templates ─────────────────────────────────────────────────────────────
 
 @router.get("/{host_id}/nodes/{node}/lxc-templates")
@@ -1928,18 +1967,29 @@ def get_certificates(host_id: int, node: str, db: Session = Depends(get_db),
 
 @router.post("/{host_id}/nodes/{node}/storage/{storage}/upload")
 async def upload_to_storage(host_id: int, node: str, storage: str,
-                            file: UploadFile = File(...),
+                            file: Optional[UploadFile] = File(None),
+                            filename: Optional[UploadFile] = File(None),
+                            content: str = Form("iso"),
                             db: Session = Depends(get_db),
                             current_user=Depends(require_operator)):
-    """Upload an ISO or file to Proxmox storage."""
+    """Upload an ISO, container template or import image to Proxmox storage.
+
+    The browser sends the file in the 'filename' field (as Proxmox's own
+    upload API names it); 'file' is accepted too.
+    """
+    upload = file or filename
+    if upload is None:
+        raise HTTPException(status_code=422, detail="No file uploaded")
+    if content not in _UPLOAD_CONTENT:
+        raise HTTPException(status_code=422, detail=f"content must be one of {', '.join(_UPLOAD_CONTENT)}")
+    _check_segment(node, "node name")
+    _check_segment(storage, "storage name")
+    _check_segment(upload.filename or "", "file name")
     host = _get_host(host_id, db)
     try:
-        content = await file.read()
-        result = _pve(host).nodes(node).storage(storage).upload.post(
-            content="iso",
-            filename=file.filename,
-            file=(file.filename, content, file.content_type or "application/octet-stream"),
-        )
+        data = io.BytesIO(await upload.read())
+        data.name = upload.filename  # proxmoxer sends a file object as a multipart part named after it
+        result = _pve(host).nodes(node).storage(storage).upload.post(content=content, filename=data)
         return {"upid": result}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -1953,6 +2003,10 @@ def download_url_to_storage(host_id: int, node: str, storage: str,
                              db: Session = Depends(get_db),
                              current_user=Depends(require_operator)):
     """Instruct Proxmox to download a URL directly to node storage."""
+    _check_segment(node, "node name")
+    _check_segment(storage, "storage name")
+    if "filename" in data:
+        _check_segment(str(data["filename"]), "file name")
     host = _get_host(host_id, db)
     try:
         result = _pve(host).nodes(node).storage(storage)("download-url").post(**data)
@@ -2792,35 +2846,26 @@ def apt_refresh_packages(host_id: int, node: str, db: Session = Depends(get_db),
 def apt_upgrade_all(host_id: int, node: str, data: dict = Body(default={}),
                     db: Session = Depends(get_db),
                     current_user=Depends(require_admin)):
-    """Upgrade packages on a node.
+    """Upgrade packages on a node (used by the node detail page).
 
     If 'packages' is provided in the request body (list of package names),
     only those packages are upgraded. Otherwise all packages are upgraded
-    (dist-upgrade).
+    (dist-upgrade). Proxmox has no API for this, so it runs apt-get over SSH
+    as a background job (services/host_upgrade.py); `upid` is that job's id,
+    answered by the task status/log routes above.
     """
+    from app.services import host_upgrade
     host = _get_host(host_id, db)
-    packages: Optional[List[str]] = data.get("packages")
     try:
-        kwargs: Dict[str, Any] = {}
-        if packages:
-            # Proxmox API accepts a space-separated package list
-            kwargs["packages"] = " ".join(packages)
-        upid = _pve(host).nodes(node).apt.upgrade.post(**kwargs)
-        pve_cache.clear_prefix(f"pve:{host_id}:nodes/{node}/apt")
-        label = (
-            f"APT upgrade {len(packages)} package(s) on {node}"
-            if packages
-            else f"APT upgrade all packages on {node}"
-        )
-        task_tracker.register(
-            upid, host_id, node,
-            label,
-            user_id=getattr(current_user, "id", None),
-            task_type="aptupgrade",
-        )
-        return {"upid": upid}
+        packages = host_upgrade.normalize_packages((data or {}).get("packages"))
+        job = host_upgrade.start_pve_upgrade(
+            _pve(host), host, node, packages, user_id=getattr(current_user, "id", None))
+    except host_upgrade.UpgradeError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    pve_cache.clear_prefix(f"pve:{host_id}:nodes/{node}/apt")
+    return {"upid": job["id"]}
 
 
 @router.get("/{host_id}/nodes/{node}/apt/versions")

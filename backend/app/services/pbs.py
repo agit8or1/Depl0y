@@ -668,14 +668,6 @@ class PBSService:
         upid = self._post("/nodes/localhost/apt/update")
         return upid
 
-    def apt_upgrade(self, packages: Optional[List[str]] = None) -> str:
-        """Trigger apt-get dist-upgrade on PBS. Returns UPID of the task.
-
-        If 'packages' is provided, PBS's apt.upgrade endpoint will upgrade
-        only those packages.
-        """
-        payload: Dict[str, Any] = {}
-        if packages:
-            payload["packages"] = " ".join(packages)
-        upid = self._post("/nodes/localhost/apt/upgrade", payload or None)
-        return upid
+    # There is deliberately no apt_upgrade(): PBS's /nodes/localhost/apt tree only
+    # has changelog, repositories, update and versions; nothing installs updates.
+    # Installing runs apt-get over SSH instead (services/host_upgrade.py).

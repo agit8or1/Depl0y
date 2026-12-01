@@ -702,7 +702,7 @@ const data = await resp.json()</code></pre>
 </template>
 
 <script>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useToast } from 'vue-toastification'
 import api from '@/services/api'
@@ -710,7 +710,7 @@ import { copyToClipboard } from '@/utils/clipboard'
 
 export default {
   name: 'Profile',
-  async setup() {
+  setup() {
     const authStore = useAuthStore()
     const toast = useToast()
 
@@ -1161,19 +1161,23 @@ export default {
       }
     }
 
-    await loadProfile()
-    // Mandatory-2FA policy: the rest of the app is locked until the user enrols,
-    // so skip the other profile data and open the setup wizard straight away.
-    const enrollmentPending = !!(user.value?.totp_required && !user.value?.totp_enabled)
-    if (enrollmentPending) {
-      startSetup2FA()
-    }
-    await Promise.all(enrollmentPending ? [] : [
-      loadApiKeys(),
-      loadSessions(),
-      loadActivity(),
-      user.value?.totp_enabled ? loadBackupCodeCount() : Promise.resolve(),
-    ])
+    // Loaded after mount: an async setup() renders nothing without a <Suspense>
+    // ancestor, and App.vue has none, so the page used to stay blank.
+    onMounted(async () => {
+      await loadProfile()
+      // Mandatory-2FA policy: the rest of the app is locked until the user enrols,
+      // so skip the other profile data and open the setup wizard straight away.
+      const enrollmentPending = !!(user.value?.totp_required && !user.value?.totp_enabled)
+      if (enrollmentPending) {
+        startSetup2FA()
+      }
+      await Promise.all(enrollmentPending ? [] : [
+        loadApiKeys(),
+        loadSessions(),
+        loadActivity(),
+        user.value?.totp_enabled ? loadBackupCodeCount() : Promise.resolve(),
+      ])
+    })
 
     return {
       loading,

@@ -267,6 +267,23 @@ def get_task_history(
 
 # ── Single task status ────────────────────────────────────────────────────────
 
+def _upgrade_job(host_id: int, node: str, upid: str):
+    """The Depl0y apt-upgrade job behind `upid`, or None for a Proxmox UPID.
+
+    Upgrades run over SSH (Proxmox and PBS have no API for them) and get
+    `depl0y-apt:` ids; the task bar lists them with the PVE host id, or minus
+    the PBS server id, so they are answered here instead of asking Proxmox."""
+    from app.services import host_upgrade
+    if not host_upgrade.is_job_id(upid):
+        return None
+    job = host_upgrade.get_job(upid)
+    if job and job.get("kind") == "pve" and job.get("host_id") == host_id and job.get("node") == node:
+        return job
+    if job and job.get("kind") == "pbs" and host_id == -int(job.get("server_id") or 0):
+        return job
+    raise HTTPException(status_code=404, detail="Upgrade job not found")
+
+
 @router.get("/{host_id}/{node}/{upid}/status")
 def get_task_status(
     host_id: int,
@@ -276,6 +293,10 @@ def get_task_status(
     current_user=Depends(get_current_user),
 ):
     """Get the live status of a specific task directly from Proxmox."""
+    job = _upgrade_job(host_id, node, upid)
+    if job:
+        from app.services import host_upgrade
+        return host_upgrade.job_task_status(job)
     host = _get_host(host_id, db)
     try:
         result = _pve(host).nodes(node).tasks(upid).status.get()
@@ -302,6 +323,10 @@ def get_task_log(
     current_user=Depends(get_current_user),
 ):
     """Fetch task log lines from Proxmox. Returns a JSON array of log lines."""
+    job = _upgrade_job(host_id, node, upid)
+    if job:
+        from app.services import host_upgrade
+        return {"lines": [ln.get("t", "") for ln in host_upgrade.job_task_log(job, start, limit)]}
     host = _get_host(host_id, db)
     try:
         lines = _pve(host).nodes(node).tasks(upid).log.get(start=start, limit=limit)
@@ -321,6 +346,9 @@ def stop_task(
     current_user=Depends(require_operator),
 ):
     """Stop / cancel a running Proxmox task."""
+    if _upgrade_job(host_id, node, upid):
+        raise HTTPException(status_code=409, detail="A package upgrade cannot be stopped safely once it "
+                                                    "has started; wait for it to finish")
     host = _get_host(host_id, db)
     try:
         _pve(host).nodes(node).tasks(upid).delete()

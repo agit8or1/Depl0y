@@ -82,13 +82,16 @@ def add_ipset_entry(host_id: int, name: str, data: dict, db: Session = Depends(g
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.delete("/{host_id}/ipsets/{name}/{cidr}")
+@router.delete("/{host_id}/ipsets/{name}/{cidr:path}")
 def remove_ipset_entry(host_id: int, name: str, cidr: str, db: Session = Depends(get_db),
                        current_user=Depends(require_admin)):
     """Remove a CIDR from an IP set."""
     host = _get_host(host_id, db)
+    # A CIDR such as 10.0.0.0/24 arrives as 10.0.0.0%2F24, which the server
+    # decodes to a slash: hence {cidr:path}. Send it to Proxmox as a single
+    # encoded path segment, the way the Proxmox GUI does.
     try:
-        _pve(host).cluster.firewall.ipset(name)(cidr).delete()
+        _pve(host).cluster.firewall.ipset(name)(cidr.replace("/", "%2F")).delete()
         return {"success": True}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

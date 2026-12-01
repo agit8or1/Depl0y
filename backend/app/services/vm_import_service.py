@@ -129,9 +129,9 @@ def parse_ovf(ovf_path: str) -> Dict[str, Any]:
                 try:
                     val = int(qty_el.text or 512)
                     units = (unit_el.text or "MB").upper() if unit_el is not None else "MB"
-                    if "GIGA" in units or "GIB" in units or " GB" in units:
+                    if "GIGA" in units or "GIB" in units or " GB" in units or "2^30" in units:
                         specs["memory_mb"] = val * 1024
-                    elif "MEGA" in units or "MIB" in units or " MB" in units:
+                    elif "MEGA" in units or "MIB" in units or " MB" in units or "2^20" in units:
                         specs["memory_mb"] = max(512, val)
                     elif val > 100_000:
                         # Probably bytes

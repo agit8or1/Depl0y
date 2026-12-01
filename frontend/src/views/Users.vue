@@ -256,7 +256,7 @@
             <button
               type="submit"
               class="btn btn-primary"
-              :disabled="creating || (createForm.confirmPassword && createForm.password !== createForm.confirmPassword)"
+              :disabled="creating || (!!createForm.confirmPassword && createForm.password !== createForm.confirmPassword)"
             >
               {{ creating ? 'Creating…' : 'Create User' }}
             </button>
@@ -421,7 +421,7 @@
               type="button"
               @click="updateUser"
               class="btn btn-primary"
-              :disabled="updating || (editForm.confirmNewPassword && editForm.newPassword !== editForm.confirmNewPassword)"
+              :disabled="updating || (!!editForm.confirmNewPassword && editForm.newPassword !== editForm.confirmNewPassword)"
             >
               {{ updating ? 'Saving…' : 'Save Changes' }}
             </button>

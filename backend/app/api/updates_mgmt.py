@@ -9,7 +9,9 @@ in the existing node.py and pbs_mgmt.py routers — this module adds:
 
   * /api/v1/updates-mgmt/pve/{host_id}/{node}/...  — spec-path wrappers
     that proxy to the underlying pve.nodes(node).apt.* endpoints and add
-    auditing + a basic per-node rate limit on apply.
+    auditing + a basic per-node rate limit on apply. Apply itself runs
+    apt-get over SSH (services/host_upgrade.py): neither PVE nor PBS has an
+    API call that installs updates.
 
   * /api/v1/updates-mgmt/pbs/{server_id}/...       — spec-path wrappers
     that proxy to the PBS apt endpoints for the consolidated view.
@@ -29,6 +31,7 @@ from app.core.database import get_db
 from app.models import ProxmoxHost, PBSServer, User
 from app.models.database import AuditLog
 from app.services.proxmox import ProxmoxService
+from app.services import host_upgrade
 from app.services.pbs import PBSService
 from app.services.task_tracker import task_tracker
 
@@ -299,28 +302,35 @@ def pve_apply_updates(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Apply pending updates on a PVE node (apt-get dist-upgrade). Admin-only."""
+    """Install pending updates on a PVE node (apt-get dist-upgrade over SSH). Admin-only.
+
+    Proxmox VE has no API call that installs updates (POST nodes/{node}/apt/upgrade
+    does not exist), so this runs apt-get as root over depl0y's pinned SSH key in a
+    background job. The job id comes back in `upid` (prefix `depl0y-apt:`) and is
+    answered by the task-status route below.
+    """
     host = _get_host(db, host_id)
+    try:
+        packages = host_upgrade.normalize_packages(
+            payload.get("packages") if isinstance(payload, dict) else None)
+        host_upgrade.check_not_running(host_upgrade.pve_key(host_id, node))
+    except host_upgrade.UpgradeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     if not _rate_limit_ok(f"pve-apply:{host_id}:{node}", seconds=300):
         raise HTTPException(
             status_code=429,
             detail="An apply for this node ran recently — wait a few minutes before retrying.",
         )
 
-    packages: Optional[List[str]] = None
-    if payload and isinstance(payload, dict):
-        raw = payload.get("packages")
-        if isinstance(raw, list) and raw:
-            packages = [str(p) for p in raw]
-
     try:
-        kwargs: Dict[str, Any] = {}
-        if packages:
-            kwargs["packages"] = " ".join(packages)
-        upid = _pve(host).nodes(node).apt.upgrade.post(**kwargs)
+        job = host_upgrade.start_pve_upgrade(
+            _pve(host), host, node, packages, user_id=getattr(current_user, "id", None))
+    except host_upgrade.UpgradeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     except Exception as exc:
         logger.error("pve_apply_updates(%s, %s) failed: %s", host_id, node, exc)
         raise HTTPException(status_code=502, detail=str(exc))
+    upid = job["id"]
 
     _audit(
         db, current_user, "apt_upgrade", "node", host_id,
@@ -332,19 +342,6 @@ def pve_apply_updates(
             "upid": upid,
         },
     )
-    try:
-        desc = (
-            f"APT upgrade {len(packages)} package(s) on {node}"
-            if packages else f"APT upgrade all packages on {node}"
-        )
-        task_tracker.register(
-            upid, host_id, node, desc,
-            user_id=getattr(current_user, "id", None),
-            task_type="aptupgrade",
-        )
-    except Exception as exc:
-        logger.debug("task_tracker register failed for pve apply (non-fatal): %s", exc)
-
     return {"upid": upid, "host_id": host_id, "node": node, "packages": packages}
 
 
@@ -423,27 +420,33 @@ def pbs_apply_updates(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Apply pending package updates on a PBS server. Admin-only."""
+    """Install pending updates on a PBS server over SSH (root only). Admin-only.
+
+    PBS has no API call that installs updates; without stored root SSH
+    credentials this refuses with 400.
+    """
     server = _get_pbs_server(db, server_id)
+    try:
+        packages = host_upgrade.normalize_packages(
+            payload.get("packages") if isinstance(payload, dict) else None)
+        host_upgrade.pbs_ssh_credentials(server)
+        host_upgrade.check_not_running(host_upgrade.pbs_key(server_id))
+    except host_upgrade.UpgradeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     if not _rate_limit_ok(f"pbs-apply:{server_id}", seconds=300):
         raise HTTPException(
             status_code=429,
             detail="An apply for this PBS server ran recently — wait a few minutes before retrying.",
         )
-    packages: Optional[List[str]] = None
-    if payload and isinstance(payload, dict):
-        raw = payload.get("packages")
-        if isinstance(raw, list) and raw:
-            packages = [str(p) for p in raw]
 
     try:
-        svc = _pbs_service(server)
-        upid = svc.apt_upgrade(packages=packages)
-    except HTTPException:
-        raise
+        job = host_upgrade.start_pbs_upgrade(server, packages, user_id=getattr(current_user, "id", None))
+    except host_upgrade.UpgradeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     except Exception as exc:
         logger.error("pbs_apply_updates(%s) failed: %s", server_id, exc)
         raise HTTPException(status_code=502, detail=str(exc))
+    upid = job["id"]
 
     _audit(
         db, current_user, "apt_upgrade", "pbs", server_id,
@@ -454,20 +457,6 @@ def pbs_apply_updates(
             "upid": upid,
         },
     )
-    try:
-        desc = (
-            f"PBS apt upgrade {len(packages)} package(s) on {server.name}"
-            if packages else f"PBS apt upgrade all packages on {server.name}"
-        )
-        task_tracker.register(
-            upid, host_id=-server_id, node=f"pbs:{server.name}",
-            description=desc,
-            user_id=getattr(current_user, "id", None),
-            task_type="aptupgrade",
-        )
-    except Exception as exc:
-        logger.debug("task_tracker register failed (non-fatal): %s", exc)
-
     return {"upid": upid, "server_id": server_id, "packages": packages}
 
 
@@ -478,8 +467,13 @@ def pbs_task_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Poll a PBS task status (used to wait for a refresh to finish)."""
+    """Poll a PBS task status, or a depl0y apt job started by /apply."""
     server = _get_pbs_server(db, server_id)
+    if host_upgrade.is_job_id(upid):
+        job = host_upgrade.find_job(upid, server_id=server_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Update job not found")
+        return host_upgrade.job_task_status(job)
     try:
         svc = _pbs_service(server)
         return svc.get_task_status(upid)
@@ -497,8 +491,13 @@ def pve_task_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Poll a PVE task status."""
+    """Poll a PVE task status, or a depl0y apt job started by /apply."""
     host = _get_host(db, host_id)
+    if host_upgrade.is_job_id(upid):
+        job = host_upgrade.find_job(upid, host_id=host_id, node=node)
+        if not job:
+            raise HTTPException(status_code=404, detail="Update job not found")
+        return host_upgrade.job_task_status(job)
     try:
         result = _pve(host).nodes(node).tasks(upid).status.get()
         return result or {}

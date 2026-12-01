@@ -758,15 +758,12 @@ def detach_disk(host_id: int, node: str, vmid: int, disk_key: str,
         # Get current disk volid before detaching
         cfg = pve.nodes(node).qemu(vmid).config.get()
         disk_str = cfg.get(disk_key, "")
-        # Detach: set disk key to empty (removes from config)
-        pve.nodes(node).qemu(vmid).config.put(**{disk_key: None})
+        # proxmoxer drops None-valued params, so a key is removed with delete=.
+        # unlink takes drive keys (not volids); force=1 also destroys the volume.
         if delete and disk_str:
-            # Extract volid from disk string (format: storage:volname,...)
-            volid = disk_str.split(",")[0].strip()
-            try:
-                pve.nodes(node).qemu(vmid).unlink.put(idlist=volid, force=1)
-            except Exception:
-                pass
+            pve.nodes(node).qemu(vmid).unlink.put(idlist=disk_key, force=1)
+        else:
+            pve.nodes(node).qemu(vmid).config.put(delete=disk_key)
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
@@ -904,7 +901,7 @@ def remove_nic(host_id: int, node: str, vmid: int, net_key: str,
                db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
     try:
-        _pve(_svc(host)).nodes(node).qemu(vmid).config.put(**{net_key: None})
+        _pve(_svc(host)).nodes(node).qemu(vmid).config.put(delete=net_key)
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
@@ -1435,8 +1432,7 @@ def remove_pci_device(host_id: int, node: str, vmid: int, index: int,
         cfg = pve.nodes(node).qemu(vmid).config.get()
         if hostpci_key not in cfg:
             raise HTTPException(status_code=404, detail=f"{hostpci_key} not found in VM config")
-        # Set to None / delete the key — Proxmox API uses delete= parameter
-        pve.nodes(node).qemu(vmid).config.put(**{hostpci_key: None})
+        pve.nodes(node).qemu(vmid).config.put(delete=hostpci_key)
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except HTTPException:
@@ -1487,7 +1483,7 @@ def remove_usb_device(host_id: int, node: str, vmid: int, index: int,
         cfg = pve.nodes(node).qemu(vmid).config.get()
         if usb_key not in cfg:
             raise HTTPException(status_code=404, detail=f"{usb_key} not found in VM config")
-        pve.nodes(node).qemu(vmid).config.put(**{usb_key: None})
+        pve.nodes(node).qemu(vmid).config.put(delete=usb_key)
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except HTTPException:
@@ -1534,7 +1530,7 @@ def remove_serial_port(host_id: int, node: str, vmid: int, index: int,
         cfg = pve.nodes(node).qemu(vmid).config.get()
         if serial_key not in cfg:
             raise HTTPException(status_code=404, detail=f"{serial_key} not found in VM config")
-        pve.nodes(node).qemu(vmid).config.put(**{serial_key: None})
+        pve.nodes(node).qemu(vmid).config.put(delete=serial_key)
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except HTTPException:
@@ -1828,7 +1824,8 @@ def run_vm_replication(host_id: int, node: str, vmid: int, job_id: str,
     """Trigger a VM replication job to run immediately."""
     host = _get_host(host_id, db)
     try:
-        result = _pve(_svc(host)).cluster.replication(job_id).schedule_now.post()
+        # Proxmox: POST /nodes/{node}/replication/{id}/schedule_now (there is no cluster-level one)
+        result = _pve(_svc(host)).nodes(node).replication(job_id).schedule_now.post()
         return {"success": True, "result": result}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

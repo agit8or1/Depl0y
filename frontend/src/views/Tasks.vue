@@ -1227,7 +1227,7 @@ export default {
       pveSearch,
       runningTasks, liveRunning, displayedTasks, stoppingTask,
       detailTask, detailLog, detailLoading, detailTaskRunning, logCopied, detailLogEl,
-      expandedPveRows, expandedPveLogs,
+      expandedPveRows, expandedPveLogs, togglePveRowExpand,
       loadTasks, loadMore, onHostChange, onFilterChange, onLocalFilter,
       pveStatusBadgeClass,
       notifPermission, requestNotifPermission,

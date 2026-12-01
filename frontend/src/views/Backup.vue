@@ -916,7 +916,8 @@ export default {
       manualBackup.value.node = ''
       manualBackup.value.vmid = ''
       manualBackup.value.storage = ''
-      await Promise.all([fetchSchedules(), fetchNodes(), fetchStorages()])
+      // Storages are read from the first node, so they need the node list first.
+      await Promise.all([fetchSchedules(), fetchNodes().then(fetchStorages)])
     }
 
     const fetchSchedules = async () => {
@@ -943,7 +944,7 @@ export default {
 
     const fetchStorages = async () => {
       try {
-        const firstNode = nodes.value[0]?.node || nodes.value[0]?.name || ''
+        const firstNode = nodes.value[0]?.node_name || nodes.value[0]?.node || nodes.value[0]?.name || ''
         if (!firstNode) return
         const response = await api.pveNode.listStorage(selectedHostId.value, firstNode)
         storages.value = (response.data || []).filter(s => s.content && s.content.includes('backup'))
@@ -1123,7 +1124,7 @@ export default {
         return
       }
       pendingRunSchedule.value = sched
-      runNowNode.value = nodes.value.length === 1 ? (nodes.value[0].node || nodes.value[0].name) : ''
+      runNowNode.value = nodes.value.length === 1 ? (nodes.value[0].node_name || nodes.value[0].node || nodes.value[0].name) : ''
       showRunNowModal.value = true
     }
 

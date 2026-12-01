@@ -113,10 +113,23 @@ print(json.dumps(out))
 
 # ── SSH ─────────────────────────────────────────────────────────────────────────
 
-def run_on_node(ip: str, command: str, stdin: str = None, timeout: int = 120, jump: str = None) -> str:
+def _ssh_port_open(ip: str, timeout: float = 5.0) -> bool:
+    import socket
+    try:
+        with socket.create_connection((ip, 22), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def run_on_node(ip: str, command: str, stdin: str = None, timeout: int = 120, jump: str = None,
+                once: bool = False) -> str:
     """Run `command` as root on a node with Depl0y's SSH key; raise with stderr if it fails.
 
     If the node cannot be reached directly, retry through `jump` (the node serving the API).
+    ssh also exits 255 when an established connection drops, so a command that must not run
+    twice passes once=True: the route (direct if port 22 answers, else via `jump`) is chosen
+    before connecting and the command is never retried.
     """
     from app.services.ssh_trust import openssh_options, proxy_command_options
     # Host keys are checked against depl0y's store; a node only reachable via
@@ -126,6 +139,8 @@ def run_on_node(ip: str, command: str, stdin: str = None, timeout: int = 120, ju
     attempts = [base + [f"root@{ip}", command]]
     if jump and jump != ip:
         attempts.append(base + [*proxy_command_options(jump), f"root@{ip}", command])
+        if once:
+            attempts = attempts[:1] if _ssh_port_open(ip) else attempts[1:]
     for i, argv in enumerate(attempts):
         p = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
         if p.returncode == 255 and i + 1 < len(attempts):

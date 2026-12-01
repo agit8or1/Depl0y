@@ -214,6 +214,10 @@ def _ssh_collect_host_time(hostname: str, username: str, password: str, port: in
         ntp_enabled = tdctl["ntp_enabled"]
         if ntp_enabled is None and tdctl["ntp_active"] is not None:
             ntp_enabled = tdctl["ntp_active"]
+        # "NTP service: active" means NTP is on even while the clock is not yet
+        # synchronized; calling that "disabled" raised alerts the fix could never clear.
+        if tdctl["ntp_active"] is True:
+            ntp_enabled = True
 
         # Gather server list
         chrony_servers = _parse_chrony_sources(results.get("chrony_sources", ""))

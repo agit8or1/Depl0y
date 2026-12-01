@@ -31,6 +31,7 @@ migration task ends as soon as the request is queued, so for HA guests only the 
 
 Host power actions are not part of this module.
 """
+import json
 import logging
 import re
 import threading
@@ -402,6 +403,29 @@ def _storage_left(t, storage, facts, res):
     return int(st.get("avail", 0)) - res["disk"].get((t, storage), 0)
 
 
+def _precondition_problems(reasons, t):
+    """Why Proxmox's migrate precondition (not_allowed_nodes[t]) refuses target t.
+
+    Proxmox lists a node there with an empty object when nothing stops it, and adds one key per reason
+    otherwise. Every reason is a refusal, including ones this code does not know by name: Proxmox 9 added
+    `guest-identity-unsupported` (the target's qemu-server is older than the source's), and treating unknown
+    keys as harmless planned migrations that Proxmox then rejected."""
+    if not isinstance(reasons, dict) or not reasons:
+        return []
+    out = []
+    for key, val in sorted(reasons.items()):
+        if key in ("unavailable-resources", "unavailable_resources"):
+            if val:
+                out.append(f"Proxmox reports {', '.join(map(str, val))} unavailable on {t}")
+        elif key == "guest-identity-unsupported" and isinstance(val, dict):
+            out.append(f"Proxmox refuses {t}: its qemu-server {val.get('version', '?')} is older than the "
+                       f"{val.get('required-version', '?')} this guest needs; update {t} first")
+        elif val not in (None, {}, [], "", 0, False):
+            detail = val if isinstance(val, str) else json.dumps(val, sort_keys=True)
+            out.append(f"Proxmox refuses migration to {t}: {key} ({detail})")
+    return out
+
+
 def _storage_plan(g, a, t, facts, res):
     """Map the guest's storages for target t. Returns (storage_map, copy_bytes_by_dest, problems)."""
     tnode = facts["cluster"]["nodes"][t]
@@ -492,10 +516,7 @@ def _target_problems(g, a, t, facts, res, planned):
         if t not in facts["mappings"][m["kind"]].get(m["id"], {}).get("nodes", set()):
             p.append(f"mapped {m['kind'].upper()} device {m['id']} has no device on {t}")
     pre = g.get("precondition") or {}
-    bad = (pre.get("not_allowed_nodes") or {}).get(t) or {}
-    unavailable = bad.get("unavailable-resources") or bad.get("unavailable_resources")
-    if unavailable:
-        p.append(f"Proxmox reports {', '.join(map(str, unavailable))} unavailable on {t}")
+    p += _precondition_problems((pre.get("not_allowed_nodes") or {}).get(t), t)
     smap, copy, sp = _storage_plan(g, a, t, facts, res)
     p += sp
     if a["mem"]:

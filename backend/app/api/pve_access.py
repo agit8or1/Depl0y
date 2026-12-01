@@ -87,22 +87,6 @@ def update_user(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.delete("/{host_id}/users/{userid:path}")
-def delete_user(
-    host_id: int,
-    userid: str,
-    db: Session = Depends(get_db),
-    current_user=Depends(require_admin),
-):
-    """Delete a Proxmox user."""
-    host = _get_host(host_id, db)
-    try:
-        _pve(host).access.users(userid).delete()
-        return {"success": True}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
 # ── User tokens ───────────────────────────────────────────────────────────────
 
 @router.get("/{host_id}/users/{userid:path}/tokens")
@@ -149,6 +133,24 @@ def delete_user_token(
     host = _get_host(host_id, db)
     try:
         _pve(host).access.users(userid).token(tokenid).delete()
+        return {"success": True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Registered after the token routes: the greedy {userid:path} would
+# otherwise also match DELETE .../users/{userid}/tokens/{tokenid}.
+@router.delete("/{host_id}/users/{userid:path}")
+def delete_user(
+    host_id: int,
+    userid: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_admin),
+):
+    """Delete a Proxmox user."""
+    host = _get_host(host_id, db)
+    try:
+        _pve(host).access.users(userid).delete()
         return {"success": True}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

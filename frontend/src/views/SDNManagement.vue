@@ -620,6 +620,7 @@
 </template>
 
 <script>
+import { normalizeSubnet, normalizeZone } from '@/utils/sdn'
 import { ref, computed, onMounted } from 'vue'
 import api from '@/services/api'
 import { useToast } from 'vue-toastification'
@@ -741,9 +742,9 @@ export default {
           api.sdn.listVnets(selectedHostId.value),
           api.sdn.listSubnets(selectedHostId.value),
         ])
-        zones.value = zRes.status === 'fulfilled' ? (zRes.value.data || []) : []
+        zones.value = zRes.status === 'fulfilled' ? (zRes.value.data || []).map(normalizeZone) : []
         vnets.value = vRes.status === 'fulfilled' ? (vRes.value.data || []) : []
-        subnets.value = sRes.status === 'fulfilled' ? (sRes.value.data || []) : []
+        subnets.value = sRes.status === 'fulfilled' ? (sRes.value.data || []).map(normalizeSubnet) : []
       } catch {
         toast.error('Failed to load SDN data')
       } finally {

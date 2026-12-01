@@ -9,6 +9,7 @@ from app.api.auth import get_current_user, require_operator, require_admin
 from app.services.proxmox import ProxmoxService
 from app.services import node_evacuation
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -231,6 +232,18 @@ def list_cluster_tasks(
 
 # ── Replication ───────────────────────────────────────────────────────────────
 
+def _replication_source_node(pve, job_id: str) -> str:
+    """The node a replication job runs on: where its guest is now, else the job's recorded source."""
+    job = pve.cluster.replication(job_id).get() or {}
+    guest = str(job.get("guest", ""))
+    for r in pve.cluster.resources.get(type="vm") or []:
+        if str(r.get("vmid")) == guest and r.get("node"):
+            return r["node"]
+    if job.get("source"):
+        return job["source"]
+    raise HTTPException(status_code=404, detail=f"Cannot find the node of replication job {job_id}")
+
+
 @router.get("/{host_id}/replication")
 def list_replication(
     host_id: int,
@@ -252,11 +265,21 @@ def create_replication(
     db: Session = Depends(get_db),
     current_user=Depends(require_operator),
 ):
-    """Create a replication job. Required fields: id, type ('local'), target, source (vmid)."""
+    """Create a replication job. Required fields: id, type ('local'), target, guest (vmid)."""
     host = _get_host(host_id, db)
     try:
-        _pve(host).cluster.replication.post(**job)
-        return {"success": True}
+        pve = _pve(host)
+        guest = job.get("guest")
+        # Proxmox only accepts ids of the form "<guest>-<jobnum>"; pick the next free number
+        # when the caller sent something else (the Replication page sends "<guest>-<target>-0").
+        if guest is not None and not re.fullmatch(rf"{int(guest)}-\d+", str(job.get("id") or "")):
+            used = {str(j.get("id")) for j in pve.cluster.replication.get() or []}
+            n = 0
+            while f"{int(guest)}-{n}" in used:
+                n += 1
+            job = {**job, "id": f"{int(guest)}-{n}"}
+        pve.cluster.replication.post(**job)
+        return {"success": True, "id": job.get("id")}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -304,9 +327,13 @@ def force_replication(
     """Trigger immediate replication for a job (schedule_now)."""
     host = _get_host(host_id, db)
     try:
-        # Proxmox replication schedule_now: POST /replication/{id}/schedule_now
-        result = _pve(host).cluster.replication(job_id).schedule_now.post()
-        return {"success": True, "upid": result}
+        # Proxmox: POST /nodes/{source node}/replication/{id}/schedule_now
+        pve = _pve(host)
+        node = _replication_source_node(pve, job_id)
+        result = pve.nodes(node).replication(job_id).schedule_now.post()
+        return {"success": True, "upid": result, "node": node}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -466,10 +493,11 @@ def replication_job_log(
     """Get log output for a specific replication job run."""
     host = _get_host(host_id, db)
     try:
-        # job_id format: {vmid}-{target} or numeric id
-        # Proxmox: GET /replication/{id}/log is not standard; we pull from task log instead
-        # Return job status
-        status = _pve(host).cluster.replication(job_id).get()
-        return status
+        # Proxmox: GET /nodes/{source node}/replication/{id}/log
+        pve = _pve(host)
+        node = _replication_source_node(pve, job_id)
+        return pve.nodes(node).replication(job_id).log.get(limit=limit)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

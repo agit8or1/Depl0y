@@ -36,8 +36,8 @@ jobs:
       - name: pytest
         working-directory: backend
         run: python -m pytest -q tests
-      - name: Updater tests (scripts/depl0y-update)
-        run: python -m pytest -q -p no:cacheprovider scripts/tests/test_depl0y_update.py
+      - name: Updater and installer tests
+        run: python -m pytest -q -p no:cacheprovider scripts/tests/test_depl0y_update.py scripts/tests/test_installer_os.py
 
   frontend-tests:
     if: github.event_name != 'schedule'

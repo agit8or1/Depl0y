@@ -2219,7 +2219,7 @@ export default {
 
     return {
       activeTab, switchTab,
-      vms, loading, managedError, sortField, sortDirection, statusFilter, managedSearch, managedStatusFilter, managedNodeFilter, managedNodes,
+      vms, loading, managedError, fetchVMs, sortField, sortDirection, statusFilter, managedSearch, managedStatusFilter, managedNodeFilter, managedNodes,
       filteredVMs, showDeleteConfirmModal, vmToDelete, deleteConfirmInput,
       sortBy, startVM, stopVM, powerOffVM, restartVM,
       showDeleteModal, closeDeleteModal, deleteVM, clearFilter,

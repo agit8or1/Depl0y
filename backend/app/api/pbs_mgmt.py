@@ -756,7 +756,15 @@ def pbs_apply_updates(
     Body: {"packages": ["pkg1", "pkg2"]} or null for all packages.
     Admin-only, rate-limited, and audited.
     """
+    from app.services import host_upgrade
     server = _get_pbs_server(db, server_id)
+    try:
+        packages = host_upgrade.normalize_packages(
+            payload.get("packages") if isinstance(payload, dict) else None)
+        host_upgrade.pbs_ssh_credentials(server)
+        host_upgrade.check_not_running(host_upgrade.pbs_key(server_id))
+    except host_upgrade.UpgradeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
     # Rate-limit: 1 apply per 5 min per server
     if not _rate_limit_ok(f"pbs-apply:{server_id}", seconds=300):
@@ -765,20 +773,16 @@ def pbs_apply_updates(
             detail="An apply for this PBS server ran recently — wait a few minutes before retrying.",
         )
 
-    packages: Optional[List[str]] = None
-    if payload and isinstance(payload, dict):
-        raw = payload.get("packages")
-        if isinstance(raw, list) and raw:
-            packages = [str(p) for p in raw]
-
+    # PBS has no API that installs updates: run apt-get over SSH as a background
+    # job (services/host_upgrade.py); `upid` is the job id.
     try:
-        svc = _make_service(server)
-        upid = svc.apt_upgrade(packages=packages)
-    except HTTPException:
-        raise
+        upid = host_upgrade.start_pbs_upgrade(
+            server, packages, user_id=getattr(current_user, "id", None))["id"]
+    except host_upgrade.UpgradeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     except Exception as exc:
         logger.error("Failed to apply PBS updates for server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise HTTPException(status_code=502, detail=str(exc))
 
     # Audit the action (separate from the global audit middleware so we can
     # include the exact package count even if middleware skips it).
@@ -805,23 +809,7 @@ def pbs_apply_updates(
         logger.debug("Audit log for PBS apply failed (non-fatal): %s", exc)
         db.rollback()
 
-    # Register in task tracker — don't let tracker errors swallow the success.
-    try:
-        from app.services.task_tracker import task_tracker
-        desc = (
-            f"PBS apt upgrade {len(packages)} package(s) on {server.name}"
-            if packages else f"PBS apt upgrade all packages on {server.name}"
-        )
-        task_tracker.register(
-            upid,
-            host_id=-server_id,
-            node=f"pbs:{server.name}",
-            description=desc,
-            user_id=getattr(current_user, "id", None),
-            task_type="aptupgrade",
-        )
-    except Exception as exc:
-        logger.debug("task_tracker.register for PBS apply UPID failed (non-fatal): %s", exc)
+    # host_upgrade registered the job with the task tracker.
 
     return {"upid": upid, "server_id": server_id, "packages": packages}
 
@@ -835,6 +823,12 @@ def pbs_update_task_status(
 ) -> Dict[str, Any]:
     """Poll a PBS apt task status (used by the Updates page to wait for refresh)."""
     server = _get_pbs_server(db, server_id)
+    from app.services import host_upgrade
+    if host_upgrade.is_job_id(upid):
+        job = host_upgrade.find_job(upid, server_id=server_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Update job not found")
+        return host_upgrade.job_task_status(job)
     try:
         svc = _make_service(server)
         return svc.get_task_status(upid)

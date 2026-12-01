@@ -69,15 +69,27 @@ export default {
     })
 
     const initTerminal = async () => {
-      // Load xterm.js from CDN
-      await Promise.all([
-        loadLink('https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css'),
-        loadScript('https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js')
-      ])
-      await loadScript('https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js')
+      // Load xterm.js from CDN. If it is blocked (offline, proxy, CSP), say so
+      // instead of throwing and leaving the page stuck on "connecting".
+      try {
+        await Promise.all([
+          loadLink('https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css'),
+          loadScript('https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js')
+        ])
+        await loadScript('https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js')
+      } catch (e) {
+        // handled below: window.Terminal is missing
+      }
 
       const Terminal = window.Terminal
       const FitAddon = window.FitAddon?.FitAddon
+      if (!Terminal) {
+        wsStatus.value = 'error'
+        if (terminalContainer.value) {
+          terminalContainer.value.textContent = 'The terminal library could not be loaded from cdn.jsdelivr.net.'
+        }
+        return
+      }
 
       term = new Terminal({
         theme: {

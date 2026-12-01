@@ -70,6 +70,7 @@ class SimPVE(_Path):
         self.ignore_migrate = set()      # vmid: task ends OK but the guest stays put
         self.ha_ignores = set()          # sid: HA queues the request and never acts
         self.precondition_forbidden = False
+        self.not_allowed = {}      # target -> reasons, as GET .../migrate reports them
         self.on_task_done = None         # callback(sim, task)
         self._seq = itertools.count(1)
 
@@ -160,7 +161,8 @@ class SimPVE(_Path):
                     if self.precondition_forbidden:
                         raise Forbidden("403 Forbidden: Permission check failed (/vms/%d, VM.Migrate)" % vmid)
                     return {"running": int(g["status"] == "running"), "local_resources": [],
-                            "not_allowed_nodes": {}, "allowed_nodes": [n for n in self.nds if n != node]}
+                            "not_allowed_nodes": {n: dict(self.not_allowed.get(n, {})) for n in self.nds if n != node},
+                            "allowed_nodes": [n for n in self.nds if n != node and not self.not_allowed.get(n)]}
             if path[2] == "tasks":
                 return self._task_get(path[3], path[4])
         raise KeyError(f"SimPVE: unhandled GET {p}")
@@ -306,6 +308,27 @@ def test_preview_is_read_only():
     sim = mixed_cluster()
     preview(sim)
     assert sim.writes() == []
+
+
+def test_targets_proxmox_refuses_for_any_reason_are_not_used():
+    # Seen on the production cluster (2026-12-01): pve01 had been updated and pve3/pve05/pve06 had not,
+    # so Proxmox refused them with guest-identity-unsupported, a key the preview did not know.
+    sim = SimPVE()
+    sim.add_node("pve1", storages={"nfs": stor("nfs", shared=True)})
+    sim.add_node("pve2", mem_free=20 * GiB, storages={"nfs": stor("nfs", shared=True)})
+    sim.add_node("pve3", mem_free=90 * GiB, storages={"nfs": stor("nfs", shared=True)})
+    sim.add_guest(100, "pve1", {"scsi0": "nfs:100/a.raw,size=8G"}, maxmem=4 * GiB)
+    sim.not_allowed = {"pve3": {"guest-identity-unsupported": {"version": "9.2.21", "required-version": "9.2.33"}}}
+    p = preview(sim)
+    g = by_sid(p)["vm:100"]
+    assert g["target"] == "pve2"          # pve3 has more room but Proxmox refuses it
+    assert any("qemu-server 9.2.21" in r and "update pve3" in r for r in g["targets"]["pve3"])
+    # a reason this code has never heard of is still a refusal
+    sim.not_allowed = {"pve2": {"some-future-check": "no"}, "pve3": {"unavailable-resources": ["mapped:gpu"]}}
+    g = by_sid(preview(sim))["vm:100"]
+    assert g["class"] == "blocked" and g["target"] is None
+    assert any("some-future-check" in r for r in g["targets"]["pve2"])
+    assert any("mapped:gpu unavailable on pve3" in r for r in g["targets"]["pve3"])
 
 
 def test_placement_counts_ram_cumulatively_and_prefers_most_room():

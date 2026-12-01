@@ -5,6 +5,51 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.123] - 2026-12-01 🧪 Every feature tested, 30+ bugs fixed
+
+Automated tests now cover every feature in the current release, and every page of the web app. Writing them
+found the bugs below; two came from read-only checks against the production cluster.
+
+### Fixed
+
+- **Applying Proxmox and PBS updates never worked.** Depl0y called an `apt/upgrade` API that neither
+  Proxmox VE nor PBS has. Updates are now installed with `apt-get dist-upgrade` over SSH (pinned host keys)
+  as a background job with its output in the task view. It never reboots, runs once per node at a time and
+  is never retried halfway through. PBS needs root SSH credentials; without them the page says so.
+- **Node maintenance planned moves Proxmox refuses.** Only "unavailable resources" were read from Proxmox's
+  migration check, so a node refused for another reason (on the production cluster: older qemu-server on
+  pve3, pve05 and pve06) was planned as a target. Every reason now blocks the target and is shown.
+- **Security:** a crafted volume ID could turn a storage volume delete into a request to another Proxmox
+  API path; an ISO download name and VMware disk names from a remote descriptor could write outside their
+  folders. All are refused now.
+- **VM hardware:** removing a disk, NIC, PCI, USB or serial device did nothing; detach-and-delete sent the
+  wrong ID.
+- **Containers:** snapshot create, clone, migrate, console, resize and restore all answered "Invalid action".
+- **Storage:** uploads always failed and always went to ISO content; container templates and import
+  images can be uploaded now.
+- **Replication:** force sync and the job log called an endpoint Proxmox does not have; new jobs got IDs
+  Proxmox rejects.
+- **SDN:** zone and subnet options were sent and read with names Proxmox does not use (VRF VXLAN, route
+  targets, DHCP ranges, DNS); subnets can be updated.
+- **Firewall:** removing an IP set entry with a mask (e.g. `10.0.0.0/24`) returned 404.
+- **Proxmox users:** revoking an API token did nothing.
+- **Windows deployments** from an ISO that was only in Depl0y's library failed; the ISO is uploaded first now.
+- **Imports:** OVF memory given in `byte * 2^30` units was read as megabytes.
+- **VM OS updates:** dnf and yum header lines were counted as pending updates.
+- **Time sync:** "NTP active, not yet synchronised" raised an NTP-disabled alert the fix could never clear.
+- **Topology:** the network view never showed bonds or NICs, a node without VMs disappeared, failed PBS
+  syncs were not drawn red.
+- **Web app:** the Profile page was blank (it is where mandatory 2FA enrolment sends users); Retry on the
+  VM list and expanding a Proxmox task did nothing; Save in Edit User stayed disabled; Run Backup Now
+  could never start; node upgrades always reported failure; the terminal hung on "connecting" when its
+  library could not be loaded.
+- **Debian 13:** the installer asked for `libgdk-pixbuf2.0-0`, which Debian 13 no longer has.
+
+### Tests
+
+- 798 new backend tests (2152 in all) across 26 new files, every view mounted as admin and viewer, focused tests for
+  the main pages, and the installer's OS detection, which now runs in CI.
+
 ## [2.2.122] - 2026-12-01 📋 Roadmap notes
 
 No changes to the application. This release carries the roadmap and development-status updates made

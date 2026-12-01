@@ -384,6 +384,8 @@ async def upload_iso(
 
         return new_iso
 
+    except HTTPException:
+        raise
     except Exception as e:
         # Clean up temp file if database operation fails
         if 'temp_path' in locals() and os.path.exists(temp_path):
@@ -418,6 +420,10 @@ async def download_iso_from_url(
     else:
         filename = download_request.name.replace(' ', '_') + '.iso'
 
+    # Use basename to prevent path traversal (via the name or the URL)
+    filename = os.path.basename(filename)
+    if not filename or filename.startswith('.'):
+        raise HTTPException(status_code=400, detail="Invalid filename")
     storage_path = os.path.join(settings.ISO_STORAGE_PATH, filename)
 
     # Check if file already exists

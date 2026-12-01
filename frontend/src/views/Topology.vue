@@ -271,7 +271,7 @@ export default {
     function toVisEdges (g) {
       return g.edges.map((e, idx) => {
         const isSync = e.kind === 'sync'
-        const isError = isSync && (e.data && (e.data.last_run_state || '').toLowerCase() === 'error')
+        const isError = isSync && (e.data && (e.data.last_run_state || '').toLowerCase().includes('error'))
         return {
           id: `${e.from}->${e.to}#${idx}`,
           from: e.from,
@@ -501,7 +501,7 @@ export default {
         if (!p1 || !p2) continue
         const x1 = p1.x + ox, y1 = p1.y + oy, x2 = p2.x + ox, y2 = p2.y + oy
         const isSync = e.kind === 'sync'
-        const isError = isSync && (e.data && (e.data.last_run_state || '').toLowerCase() === 'error')
+        const isError = isSync && (e.data && (e.data.last_run_state || '').toLowerCase().includes('error'))
         const stroke = isError ? '#ef4444' : (isSync ? '#f59e0b' : '#94a3b8')
         const dash = isSync ? ' stroke-dasharray="6,4"' : ''
         parts.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}"${dash} stroke-width="1.4"/>`)
@@ -595,7 +595,7 @@ export default {
         const srcId = idMap.get(e.from); const dstId = idMap.get(e.to)
         if (!srcId || !dstId) continue
         const isSync = e.kind === 'sync'
-        const isError = isSync && (e.data && (e.data.last_run_state || '').toLowerCase() === 'error')
+        const isError = isSync && (e.data && (e.data.last_run_state || '').toLowerCase().includes('error'))
         const stroke = isError ? '#EF4444' : (isSync ? '#F59E0B' : '#94A3B8')
         const dash = isSync ? 'dashed=1;' : ''
         const style = `endArrow=${e.kind === 'sync' ? 'classic' : 'none'};html=1;strokeColor=${stroke};${dash}`

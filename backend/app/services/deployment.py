@@ -325,6 +325,52 @@ class DeploymentService:
                 release_vmid(vmid)
             self._reserved_vmids = []
 
+    def _ensure_iso_on_proxmox(self, vm, iso, proxmox, node, iso_storage):
+        """Upload a library ISO to the node's ISO storage unless it is there; return its volume ID."""
+        # Sanitize filename for Proxmox (replace spaces and special chars)
+        # Proxmox has issues with spaces and parentheses in filenames
+        import re
+        sanitized_filename = re.sub(r'[^\w\.-]', '_', iso.filename)
+        logger.info(f"Original filename: {iso.filename}, Sanitized: {sanitized_filename}")
+
+        # Check if ISO exists on Proxmox storage (with sanitized name)
+        logger.info(f"Checking if ISO {sanitized_filename} exists on {node.node_name}:{iso_storage}")
+        iso_exists = proxmox.iso_exists_on_storage(node.node_name, iso_storage, sanitized_filename)
+
+        if not iso_exists:
+            logger.info(f"ISO {sanitized_filename} not found on Proxmox, uploading...")
+
+            # Define progress callback to update VM status
+            def update_progress(percent, message):
+                vm.status_message = message
+                self.db.commit()
+                logger.info(f"Upload progress: {message}")
+
+            vm.status_message = f"Uploading ISO {iso.name} to Proxmox (this may take several minutes)..."
+            self.db.commit()
+
+            # Upload ISO to Proxmox with sanitized filename
+            upload_success = proxmox.upload_iso(
+                node_name=node.node_name,
+                storage=iso_storage,
+                iso_path=iso.storage_path,
+                filename=sanitized_filename,
+                progress_callback=update_progress
+            )
+
+            if not upload_success:
+                raise Exception(f"Failed to upload ISO {sanitized_filename} to Proxmox")
+
+            logger.info(f"Successfully uploaded ISO {sanitized_filename} to Proxmox")
+            vm.status_message = "ISO upload complete! Preparing VM configuration..."
+            self.db.commit()
+        else:
+            logger.info(f"ISO {sanitized_filename} already exists on Proxmox")
+            vm.status_message = "ISO found on Proxmox. Preparing VM configuration..."
+            self.db.commit()
+
+        return f"{iso_storage}:iso/{sanitized_filename}"
+
     def _deploy_linux_vm(
         self,
         vm_id: int,
@@ -410,49 +456,7 @@ class DeploymentService:
                     iso_storage = vm.iso_storage if vm.iso_storage else "local"
                     logger.info(f"Using ISO storage: {iso_storage}")
 
-                    # Sanitize filename for Proxmox (replace spaces and special chars)
-                    # Proxmox has issues with spaces and parentheses in filenames
-                    import re
-                    sanitized_filename = re.sub(r'[^\w\.-]', '_', iso.filename)
-                    logger.info(f"Original filename: {iso.filename}, Sanitized: {sanitized_filename}")
-
-                    # Check if ISO exists on Proxmox storage (with sanitized name)
-                    logger.info(f"Checking if ISO {sanitized_filename} exists on {node.node_name}:{iso_storage}")
-                    iso_exists = proxmox.iso_exists_on_storage(node.node_name, iso_storage, sanitized_filename)
-
-                    if not iso_exists:
-                        logger.info(f"ISO {sanitized_filename} not found on Proxmox, uploading...")
-
-                        # Define progress callback to update VM status
-                        def update_progress(percent, message):
-                            vm.status_message = message
-                            self.db.commit()
-                            logger.info(f"Upload progress: {message}")
-
-                        vm.status_message = f"Uploading ISO {iso.name} to Proxmox (this may take several minutes)..."
-                        self.db.commit()
-
-                        # Upload ISO to Proxmox with sanitized filename
-                        upload_success = proxmox.upload_iso(
-                            node_name=node.node_name,
-                            storage=iso_storage,
-                            iso_path=iso.storage_path,
-                            filename=sanitized_filename,
-                            progress_callback=update_progress
-                        )
-
-                        if not upload_success:
-                            raise Exception(f"Failed to upload ISO {sanitized_filename} to Proxmox")
-
-                        logger.info(f"Successfully uploaded ISO {sanitized_filename} to Proxmox")
-                        vm.status_message = "ISO upload complete! Preparing VM configuration..."
-                        self.db.commit()
-                    else:
-                        logger.info(f"ISO {sanitized_filename} already exists on Proxmox")
-                        vm.status_message = "ISO found on Proxmox. Preparing VM configuration..."
-                        self.db.commit()
-
-                    iso_path = f"{iso_storage}:iso/{sanitized_filename}"
+                    iso_path = self._ensure_iso_on_proxmox(vm, iso, proxmox, node, iso_storage)
 
             # Create VM
             vm.status_message = f"Creating VM {vmid} on node {node.node_name}..."
@@ -615,11 +619,10 @@ class DeploymentService:
                     iso_storage = vm.iso_storage if vm.iso_storage else "local"
                     logger.info(f"Using ISO storage: {iso_storage} for Windows VM")
 
-                    # Sanitize filename for Proxmox (replace spaces and special chars)
-                    import re
-                    sanitized_filename = re.sub(r'[^\w\.-]', '_', iso.filename)
-                    logger.info(f"Original filename: {iso.filename}, Sanitized: {sanitized_filename}")
-                    iso_path = f"{iso_storage}:iso/{sanitized_filename}"
+                    # Uploaded like the Linux path: before, a Windows ISO that existed only in
+                    # Depl0y's library was referenced on Proxmox storage without being uploaded,
+                    # and the create call failed.
+                    iso_path = self._ensure_iso_on_proxmox(vm, iso, proxmox, node, iso_storage)
 
             # Create Windows VM (different settings than Linux)
             vm.status_message = f"Creating Windows VM {vmid} on node {node.node_name}..."

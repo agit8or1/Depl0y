@@ -73,10 +73,11 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "automated",
         "demo"
       ],
       "readiness": "not_ready",
-      "note": "Federation summary queries every registered host in parallel (api/proxmox.py) and FederatedDashboard.vue aggregates them. Shown only against the mock three-site demo; production has one endpoint. Map tiles come from openstreetmap.org."
+      "note": "Federation summary queries every registered host in parallel (api/proxmox.py) and FederatedDashboard.vue aggregates them. test_federation.py (2.2.123): offline hosts, caching, host scoping. Shown against the mock three-site demo; production has one endpoint. Map tiles come from openstreetmap.org."
     },
     {
       "id": "proxmox.node-views",
@@ -137,9 +138,11 @@
       "title": "Node shutdown and reboot through the Proxmox API",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "node_power_command (api/node.py) posts nodes/{node}/status; ProxmoxHosts.vue power menu. No production use recorded."
+      "note": "node_power_command (api/node.py) posts nodes/{node}/status; ProxmoxHosts.vue power menu. 2.2.123: test_node_power.py (exact call, refused commands, admin-only, errors). Never run in production (a reboot changes the live cluster)."
     },
     {
       "id": "proxmox.node-maintenance-preview",
@@ -152,7 +155,7 @@
       ],
       "readiness": "not_ready",
       "docs": "docs/NODE_MAINTENANCE.md",
-      "note": "services/node_evacuation.py build_preview, NodeMaintenancePanel.vue; simulated-cluster tests in test_node_evacuation.py. Not yet run on a real node."
+      "note": "services/node_evacuation.py build_preview, NodeMaintenancePanel.vue; simulated-cluster tests in test_node_evacuation.py. 2.2.123: targets Proxmox refuses for reasons other than unavailable resources were planned anyway; seen read-only on the production cluster (pve3/pve05/pve06 refused with guest-identity-unsupported because their qemu-server is older than pve01's) and fixed."
     },
     {
       "id": "proxmox.node-evacuation",
@@ -173,9 +176,11 @@
       "title": "Proxmox VE and PBS host package updates",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/updates_mgmt.py refresh and apply with task tracking; Updates.vue. No production run recorded."
+      "note": "Listing and refresh use the Proxmox apt API. Applying updates never worked: it called nodes/{node}/apt/upgrade, which neither Proxmox VE nor PBS has (checked read-only on the production cluster and pbs1, 2026-12-01). 2.2.123 runs apt-get dist-upgrade over SSH with pinned host keys as a background job (services/host_upgrade.py): validated package names, no reboot, one run per node, never retried over the jump host, output in the task view; PBS needs root SSH credentials. test_host_updates.py, test_host_upgrade.py. Never applied in production."
     },
     {
       "id": "proxmox.pve-access",
@@ -183,9 +188,11 @@
       "title": "Proxmox users, groups, roles and API tokens",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/pve_access.py (18 routes); PveUsers.vue. PVEUsers.vue is a duplicate view. No production change recorded."
+      "note": "api/pve_access.py (18 routes); PveUsers.vue. PVEUsers.vue is a duplicate view. 2.2.123: revoking an API token deleted nothing (the user-delete route matched first); fixed. test_pve_access.py covers every route. No production change recorded."
     },
     {
       "id": "proxmox.resource-pools",
@@ -193,9 +200,11 @@
       "title": "Proxmox resource pools",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "Pool CRUD; ResourcePools.vue and PvePools.vue. No production change recorded."
+      "note": "Pool CRUD; ResourcePools.vue and PvePools.vue. test_resource_pools.py (2.2.123). No production change recorded."
     },
     {
       "id": "proxmox.least-privilege-role",
@@ -280,9 +289,11 @@
       "title": "Edit VM hardware: CPU, RAM, disks, NICs, PCI/USB passthrough, cloud-init",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/vm_config.py config, disk, NIC, PCI/USB/TPM/EFI routes; VMDetail.vue, PCIPassthrough.vue, CloudInitEditor.vue. No production change recorded."
+      "note": "api/vm_config.py config, disk, NIC, PCI/USB/TPM/EFI routes; VMDetail.vue, PCIPassthrough.vue, CloudInitEditor.vue. 2.2.123: removing a disk, NIC, PCI, USB or serial device did nothing (proxmoxer drops None values) and detach-and-delete passed a volume id to unlink; both fixed. test_vm_config_edit.py. No production change recorded."
     },
     {
       "id": "guests.snapshots",
@@ -290,9 +301,11 @@
       "title": "Snapshots: create, roll back, delete",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "VM and LXC snapshot routes; SnapshotManager.vue. No production use recorded."
+      "note": "VM and LXC snapshot routes; SnapshotManager.vue. test_snapshots.py (2.2.123); LXC snapshot create never reached its handler until 2.2.123 (see guests.lxc). No production use recorded."
     },
     {
       "id": "guests.clone-template",
@@ -300,9 +313,11 @@
       "title": "Clone and convert to template",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "vm_config.py clone and template routes, LXC clone. Manual clone/convert not recorded in production."
+      "note": "vm_config.py clone and template routes, LXC clone. test_clone_template.py (2.2.123). Manual clone/convert not recorded in production."
     },
     {
       "id": "guests.lxc",
@@ -311,10 +326,11 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "automated",
         "demo"
       ],
       "readiness": "not_ready",
-      "note": "api/node.py LXC routes, ws/lxc terminal; CreateLXC.vue, ContainerDetail.vue. Mock demo only; no container created through Depl0y in production."
+      "note": "api/node.py LXC routes, ws/lxc terminal; CreateLXC.vue, ContainerDetail.vue. 2.2.123: the catch-all power route was registered first, so container snapshot create, clone, migrate, console, resize and restore answered 400; fixed. test_lxc.py. Mock demo; the production cluster has no containers."
     },
     {
       "id": "guests.bulk",
@@ -322,9 +338,11 @@
       "title": "Bulk operations and VM groups",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/bulk_ops.py (power, rolling restart, snapshot, migrate, scripts) and api/vm_groups.py; no production use recorded."
+      "note": "api/bulk_ops.py (power, rolling restart, snapshot, migrate, scripts) and api/vm_groups.py. test_bulk_ops.py (2.2.123): per-VM failures, host scoping, dry runs. No production use recorded."
     },
     {
       "id": "provisioning.cloud-image-ubuntu",
@@ -358,9 +376,11 @@
       "title": "Create a VM from an ISO",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/isos.py upload/download; deployment.py attaches the ISO and VirtIO drivers for Windows. No ISO-based create recorded recently."
+      "note": "api/isos.py upload/download; deployment.py attaches the ISO and VirtIO drivers for Windows. 2.2.123: Windows deployments referenced the ISO on Proxmox without uploading it (now uploaded like Linux); an ISO download name could escape the ISO folder; fixed. test_iso_vm.py. No ISO-based create recorded recently."
     },
     {
       "id": "provisioning.vmid-reservations",
@@ -422,9 +442,11 @@
       "title": "Import OVA, OVF, VMDK, VHD(X), QCOW2 and RAW",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. No production import recorded."
+      "note": "services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. 2.2.123: OVF memory in byte*2^30 units was read as MB; fixed. test_vm_import.py (traversal, links, devices refused). No production import recorded."
     },
     {
       "id": "provisioning.import-vmware",
@@ -432,10 +454,12 @@
       "title": "Pull VMs from ESXi or vCenter",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
       "blockedBy": "No ESXi or vCenter host available to test against.",
-      "note": "services/vmware_service.py: pyVmomi connect, list, cold copy of VMDK extents. No warm or live migration."
+      "note": "services/vmware_service.py: pyVmomi connect, list, cold copy of VMDK extents. No warm or live migration. 2.2.123: extent names from the remote descriptor could write outside the import folder; fixed. test_vmware_import.py against a fake pyVmomi."
     },
     {
       "id": "bmc.idrac-redfish",
@@ -647,10 +671,11 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "automated",
         "demo"
       ],
       "readiness": "not_ready",
-      "note": "api/node.py storage, content, upload and download routes; StorageBrowser.vue. Mock demo only."
+      "note": "api/node.py storage, content, upload and download routes; StorageBrowser.vue. 2.2.123: uploads never worked (wrong form field) and always stored as ISO; a crafted volume id could redirect a delete to another Proxmox API path; both fixed. test_storage_browser.py. Mock demo only."
     },
     {
       "id": "storage-network.network-config",
@@ -658,9 +683,11 @@
       "title": "Bridges, bonds and VLANs with apply and revert",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "Interface CRUD plus apply/revert; NetworkManagement.vue. Never applied in production."
+      "note": "Interface CRUD plus apply/revert; NetworkManagement.vue. test_network_config.py (2.2.123). Never applied in production."
     },
     {
       "id": "storage-network.sdn",
@@ -668,9 +695,11 @@
       "title": "SDN zones, VNets and subnets",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/sdn.py CRUD and apply; SDNManagement.vue. Subnet editing is missing (create/delete only). No SDN on the production cluster."
+      "note": "api/sdn.py CRUD and apply; SDNManagement.vue. 2.2.123: options were sent with underscore names Proxmox ignores (vrf-vxlan, rt-import, dhcp-range ...) and shown blank when read; subnet update added. test_sdn.py, sdn.spec.js. Subnet editing has no form in the UI yet. No SDN on the production cluster."
     },
     {
       "id": "storage-network.pve-firewall",
@@ -678,9 +707,11 @@
       "title": "Cluster, node and guest firewall rules, security groups, IPsets",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/pve_firewall.py plus VM and CT rule routes; PveFirewall.vue. No production change recorded."
+      "note": "api/pve_firewall.py plus VM and CT rule routes; PveFirewall.vue. 2.2.123: removing an IP set entry with a mask returned 404; fixed. test_pve_firewall.py. No production change recorded."
     },
     {
       "id": "storage-network.pbs",
@@ -701,9 +732,11 @@
       "title": "Proxmox backup schedules and manual backups",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "vzdump, backup job CRUD and history; Backup.vue, BackupManager.vue. No production change recorded."
+      "note": "vzdump, backup job CRUD and history; Backup.vue, BackupManager.vue. 2.2.123: Run Backup Now could never be started (storage list always empty); fixed. test_backup_schedules.py, Backup.spec.js. No production change recorded."
     },
     {
       "id": "storage-network.ceph",
@@ -762,9 +795,11 @@
       "title": "Replication jobs: create, edit, force-sync, logs",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "api/cluster.py and per-VM routes; ReplicationManager.vue shows force-sync logs. The job log endpoint is not used by the UI. No production job created through Depl0y."
+      "note": "api/cluster.py and per-VM routes; ReplicationManager.vue. 2.2.123: force-sync and the job log called a Proxmox endpoint that does not exist, and job ids the page generated were rejected by Proxmox; fixed. test_replication.py. No production job created through Depl0y."
     },
     {
       "id": "automation.vm-os-updates",
@@ -772,9 +807,11 @@
       "title": "OS updates on managed Linux VMs over SSH",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "services/updates.py (apt and dnf), output stored and polled live; VMManagement.vue. No production run recorded."
+      "note": "services/updates.py (apt and dnf), output stored and polled live; VMManagement.vue. 2.2.123: dnf/yum header lines were counted as updates; fixed. test_vm_os_updates.py. No production run recorded."
     },
     {
       "id": "automation.vm-scans",
@@ -782,9 +819,11 @@
       "title": "Scheduled VM update checks and security scans",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "run_auto_update_checks and run_auto_security_scans in services/scheduler.py; no scan result stored in production."
+      "note": "run_auto_update_checks and run_auto_security_scans in services/scheduler.py. test_vm_scans.py (2.2.123). The security scan counts apt security updates only. No scan result stored in production yet (the 24 h timer restarts with the backend)."
     },
     {
       "id": "automation.vm-agent",
@@ -829,9 +868,11 @@
       "title": "Clock drift audit and remediation across nodes and BMCs",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. Settings configured in production; no fix recorded."
+      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. 2.2.123: 'NTP active, not yet synchronised' was reported as NTP disabled; fixed. test_time_sync.py. Settings configured in production; no fix recorded."
     },
     {
       "id": "automation.scheduled-actions",
@@ -1093,10 +1134,11 @@
       "scope": "current",
       "implementation": "complete",
       "validation": [
+        "automated",
         "demo"
       ],
       "readiness": "not_ready",
-      "note": "api/topology.py graph, vis-network rendering and draw.io export (Topology.vue). Captured against the demo only."
+      "note": "api/topology.py graph, vis-network rendering and draw.io export (Topology.vue). 2.2.123: the network view never showed bonds or NICs and a node without VMs vanished from the graph; failed PBS syncs were not drawn red; fixed. test_topology.py. Captured against the demo."
     },
     {
       "id": "ux.notifications",
@@ -1117,9 +1159,11 @@
       "title": "Global task bar for long-running Proxmox tasks",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "services/task_tracker.py, api/tasks.py, GlobalTaskBar.vue. No recorded evidence beyond normal use."
+      "note": "services/task_tracker.py, api/tasks.py, GlobalTaskBar.vue. test_task_tracker.py (2.2.123). No recorded evidence beyond normal use."
     },
     {
       "id": "ux.gallery-video",
@@ -1185,9 +1229,11 @@
       "title": "install.sh on Debian",
       "scope": "current",
       "implementation": "complete",
-      "validation": [],
+      "validation": [
+        "automated"
+      ],
       "readiness": "not_ready",
-      "note": "install.sh accepts ubuntu and debian and uses only generic apt steps. Not tested on Debian since the 2025 fix for issue #3."
+      "note": "install.sh accepts ubuntu and debian and uses only generic apt steps. 2.2.123: it installed libgdk-pixbuf2.0-0, which Debian 13 no longer has (packages.debian.org), so the install would fail there; now libgdk-pixbuf-2.0-0. scripts/tests/test_installer_os.py runs the OS detection against Debian 12/13 and Ubuntu os-release files in CI. Not run on a real Debian machine."
     },
     {
       "id": "install.signed-releases",
@@ -1291,14 +1337,14 @@
       "category": "readiness",
       "title": "Frontend unit tests",
       "scope": "current",
-      "implementation": "substantial",
+      "implementation": "complete",
       "validation": [
         "production",
         "automated"
       ],
-      "readiness": "limited",
+      "readiness": "ready",
       "verified": "2026-12-01",
-      "note": "vitest suite (2.2.118): API client, auth store, router guards, utilities, Login (incl. TOTP and SSO button), confirmation dialogs and a dashboard widget, plus node:test files; 16 + 99 passed on main in CI (run 46543632312). Most of the 80+ views still have no tests."
+      "note": "vitest suite: API client, auth store, router guards, utilities, Login, dialogs, widgets; since 2.2.123 every view in src/views (82, found by import.meta.glob) mounts as admin and viewer with no Vue errors or warnings and every name its template uses exists; focused tests for Dashboard, VirtualMachines, CreateVM, VMDetail, Settings, Users and Backup. These found and fixed a blank Profile page (where mandatory 2FA sends users), dead Retry and task-row buttons, a disabled Save in Edit User and an unusable Run Backup Now. Runs in CI with the build."
     },
     {
       "id": "readiness.dev-status",

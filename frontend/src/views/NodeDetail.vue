@@ -1361,6 +1361,7 @@ import { useToast } from 'vue-toastification'
 import { formatBytes, formatUptime, formatTaskType } from '@/utils/proxmox'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import { copyToClipboard } from '@/utils/clipboard'
+import { taskOutcome } from '@/utils/taskOutcome'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Title, Filler)
 
@@ -2331,8 +2332,9 @@ const startUpgradeTaskPolling = (upid) => {
       }
       // Fetch task status
       const statusRes = await api.pveNode.taskStatus(hostId.value, node.value, encodeURIComponent(upid))
-      const taskStatus = statusRes.data?.status
-      if (taskStatus && taskStatus !== 'running') {
+      // Finished tasks report status 'stopped'; the result is in exitstatus.
+      const taskStatus = taskOutcome(statusRes.data)
+      if (taskStatus) {
         upgradeTaskStatus.value = taskStatus
         clearInterval(upgradeTaskPollInterval)
         upgradeTaskPollInterval = null

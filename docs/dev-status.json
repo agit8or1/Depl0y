@@ -27,35 +27,35 @@
   "overall": {
     "items": 93,
     "development": {
-      "percent": 99,
-      "points": 9275,
+      "percent": 100,
+      "points": 9300,
       "max": 9300,
       "counts": {
-        "complete": 92,
-        "substantial": 1,
+        "complete": 93,
+        "substantial": 0,
         "partial": 0,
         "early": 0,
         "not_started": 0
       }
     },
     "testing": {
-      "percent": 63,
-      "points": 5900,
+      "percent": 75,
+      "points": 7050,
       "max": 9300,
       "counts": {
         "production": 48,
-        "automated": 20,
-        "demo": 4,
-        "none": 21
+        "automated": 45,
+        "demo": 0,
+        "none": 0
       }
     },
     "readiness": {
-      "percent": 48,
-      "points": 4550,
+      "percent": 49,
+      "points": 4600,
       "max": 9300,
       "counts": {
-        "ready": 43,
-        "limited": 5,
+        "ready": 44,
+        "limited": 4,
         "not_ready": 45
       }
     }
@@ -79,14 +79,14 @@
         }
       },
       "testing": {
-        "percent": 52,
-        "points": 625,
+        "percent": 70,
+        "points": 850,
         "max": 1200,
         "counts": {
           "production": 5,
-          "automated": 2,
-          "demo": 1,
-          "none": 4
+          "automated": 7,
+          "demo": 0,
+          "none": 0
         }
       },
       "readiness": {
@@ -117,14 +117,14 @@
         }
       },
       "testing": {
-        "percent": 52,
-        "points": 525,
+        "percent": 75,
+        "points": 750,
         "max": 1000,
         "counts": {
           "production": 5,
-          "automated": 0,
-          "demo": 1,
-          "none": 4
+          "automated": 5,
+          "demo": 0,
+          "none": 0
         }
       },
       "readiness": {
@@ -155,14 +155,14 @@
         }
       },
       "testing": {
-        "percent": 50,
-        "points": 450,
+        "percent": 66,
+        "points": 600,
         "max": 900,
         "counts": {
           "production": 3,
-          "automated": 3,
+          "automated": 6,
           "demo": 0,
-          "none": 3
+          "none": 0
         }
       },
       "readiness": {
@@ -269,14 +269,14 @@
         }
       },
       "testing": {
-        "percent": 34,
-        "points": 275,
+        "percent": 62,
+        "points": 500,
         "max": 800,
         "counts": {
           "production": 2,
-          "automated": 1,
-          "demo": 1,
-          "none": 4
+          "automated": 6,
+          "demo": 0,
+          "none": 0
         }
       },
       "readiness": {
@@ -307,14 +307,14 @@
         }
       },
       "testing": {
-        "percent": 33,
-        "points": 300,
+        "percent": 55,
+        "points": 500,
         "max": 900,
         "counts": {
           "production": 1,
-          "automated": 4,
+          "automated": 8,
           "demo": 0,
-          "none": 4
+          "none": 0
         }
       },
       "readiness": {
@@ -421,14 +421,14 @@
         }
       },
       "testing": {
-        "percent": 70,
-        "points": 425,
+        "percent": 83,
+        "points": 500,
         "max": 600,
         "counts": {
           "production": 4,
-          "automated": 0,
-          "demo": 1,
-          "none": 1
+          "automated": 2,
+          "demo": 0,
+          "none": 0
         }
       },
       "readiness": {
@@ -459,14 +459,14 @@
         }
       },
       "testing": {
-        "percent": 70,
-        "points": 350,
+        "percent": 80,
+        "points": 400,
         "max": 500,
         "counts": {
           "production": 3,
-          "automated": 1,
+          "automated": 2,
           "demo": 0,
-          "none": 1
+          "none": 0
         }
       },
       "readiness": {
@@ -485,12 +485,12 @@
       "title": "Testing and production readiness",
       "items": 6,
       "development": {
-        "percent": 95,
-        "points": 575,
+        "percent": 100,
+        "points": 600,
         "max": 600,
         "counts": {
-          "complete": 5,
-          "substantial": 1,
+          "complete": 6,
+          "substantial": 0,
           "partial": 0,
           "early": 0,
           "not_started": 0
@@ -508,21 +508,24 @@
         }
       },
       "readiness": {
-        "percent": 91,
-        "points": 550,
+        "percent": 100,
+        "points": 600,
         "max": 600,
         "counts": {
-          "ready": 5,
-          "limited": 1,
+          "ready": 6,
+          "limited": 0,
           "not_ready": 0
         }
       }
     }
   ],
   "lists": {
-    "implementedAwaitingTesting": [
+    "implementedAwaitingTesting": [],
+    "implementedAwaitingProductionVerification": [
       "proxmox.multi-endpoint",
       "proxmox.os-power",
+      "proxmox.node-maintenance-preview",
+      "proxmox.node-evacuation",
       "proxmox.host-updates",
       "proxmox.pve-access",
       "proxmox.resource-pools",
@@ -531,35 +534,28 @@
       "guests.clone-template",
       "guests.lxc",
       "guests.bulk",
+      "provisioning.cloud-image-catalogue",
       "provisioning.iso-vm",
+      "provisioning.llm-other-engines",
+      "provisioning.llm-gpu",
       "provisioning.import-files",
       "provisioning.import-vmware",
+      "bmc.ilo",
+      "hardware.node-power-cost",
       "storage-network.storage-browser",
       "storage-network.network-config",
       "storage-network.sdn",
       "storage-network.pve-firewall",
       "storage-network.backup-schedules",
-      "automation.replication",
-      "automation.vm-os-updates",
-      "automation.vm-scans",
-      "automation.time-sync",
-      "ux.topology-map",
-      "ux.task-tracker",
-      "install.installer-debian"
-    ],
-    "implementedAwaitingProductionVerification": [
-      "proxmox.node-maintenance-preview",
-      "proxmox.node-evacuation",
-      "provisioning.cloud-image-catalogue",
-      "provisioning.llm-other-engines",
-      "provisioning.llm-gpu",
-      "bmc.ilo",
-      "hardware.node-power-cost",
       "storage-network.ceph",
       "automation.failover-wizard",
       "automation.ha-rules",
+      "automation.replication",
+      "automation.vm-os-updates",
+      "automation.vm-scans",
       "automation.vm-agent",
       "automation.ai-report-schedules",
+      "automation.time-sync",
       "security.accounts-roles",
       "security.host-scoping",
       "security.mandatory-2fa",
@@ -567,11 +563,12 @@
       "integrations.webhooks",
       "integrations.influxdb",
       "integrations.rest-api",
+      "ux.topology-map",
+      "ux.task-tracker",
+      "install.installer-debian",
       "install.updater-rollback"
     ],
-    "incomplete": [
-      "readiness.frontend-tests"
-    ],
+    "incomplete": [],
     "blocked": [
       "provisioning.llm-gpu",
       "provisioning.import-vmware",

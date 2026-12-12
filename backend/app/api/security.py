@@ -212,11 +212,17 @@ async def lookup_ip_country(
     """Look up the country for an IP address using ip-api.com."""
     import urllib.request, json as _json, ipaddress as _ip
     try:
-        _ip.ip_address(ip_address)
+        addr = _ip.ip_address(ip_address)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid IP address")
+    # An IPv6 scope id ("fe80::1%x?a=b") passes ip_address() but can carry "?", "&" or
+    # "#" into the URL. A zone is meaningless for a GeoIP lookup, so refuse it and put
+    # only the canonical address into the request.
+    if getattr(addr, "scope_id", None):
+        raise HTTPException(status_code=400, detail="Invalid IP address")
+    canonical = addr.compressed
     try:
-        url = f"http://ip-api.com/json/{ip_address}?fields=status,country,countryCode,city,isp,org"
+        url = f"http://ip-api.com/json/{canonical}?fields=status,country,countryCode,city,isp,org"
         req = urllib.request.Request(url, headers={"User-Agent": "depl0y/1.0"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = _json.loads(resp.read().decode())

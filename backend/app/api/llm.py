@@ -2496,6 +2496,8 @@ async def rag_delete_doc(
 ):
     """Delete a document from the VM's RAG knowledge base."""
     import urllib.request as _ur, urllib.error as _ue
+    from app.core.path_segments import MD5_HEX, path_segment
+    doc_id = path_segment(doc_id, "document id", MD5_HEX)  # RAG ids are md5 hex digests
     vm, ip, username, password = _get_vm_creds(vm_id, db)
     try:
         req = _ur.Request(f"http://{ip}:11501/docs/{doc_id}", method="DELETE")

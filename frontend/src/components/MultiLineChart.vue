@@ -141,6 +141,7 @@
 </template>
 
 <script setup>
+import { uniqueId } from '@/utils/uniqueId'
 import { ref, computed } from 'vue'
 
 const props = defineProps({
@@ -188,7 +189,7 @@ const totalH = computed(() => props.height)
 const innerW = computed(() => W - PAD_L - PAD_R)
 const innerH = computed(() => totalH.value - PAD_T - PAD_B)
 
-const uid = Math.random().toString(36).slice(2, 8)
+const uid = uniqueId('chart')
 const gradBase = `mg-${uid}`
 const clipId = `mc-${uid}`
 

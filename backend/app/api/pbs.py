@@ -364,6 +364,7 @@ def patch_pbs_network(server_id: int, iface_id: str, config: dict, current_user:
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.patch_network_interface(iface_id, config)
+    except HTTPException: raise
     except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
 @router.get("/{server_id}/idrac/processors")

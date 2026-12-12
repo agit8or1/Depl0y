@@ -424,7 +424,12 @@ async def download_iso_from_url(
     filename = os.path.basename(filename)
     if not filename or filename.startswith('.'):
         raise HTTPException(status_code=400, detail="Invalid filename")
-    storage_path = os.path.join(settings.ISO_STORAGE_PATH, filename)
+    # Resolve and confine to the storage directory (this also refuses an existing
+    # symlink in the directory that points elsewhere).
+    storage_root = os.path.realpath(settings.ISO_STORAGE_PATH)
+    storage_path = os.path.realpath(os.path.join(storage_root, filename))
+    if not storage_path.startswith(storage_root + os.sep):
+        raise HTTPException(status_code=400, detail="Invalid filename")
 
     # Check if file already exists
     if os.path.exists(storage_path):

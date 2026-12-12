@@ -13,6 +13,8 @@ import time
 from typing import Any, Dict, List, Optional
 
 import requests
+
+from app.core.path_segments import path_segment
 from app.services.tls_trust import install as _install_tls_pinning
 
 _install_tls_pinning()  # verify=False requests check the pinned certificate
@@ -250,7 +252,7 @@ class PBSService:
 
         Includes total/used/available bytes and GC/prune status.
         """
-        data = self._get(f"/admin/datastore/{datastore}/status")
+        data = self._get(f"/admin/datastore/{path_segment(datastore, 'datastore')}/status")
         return data or {}
 
     def get_groups(self, datastore: str) -> List[Dict[str, Any]]:
@@ -260,7 +262,7 @@ class PBSService:
         Each group entry contains: backup-type, backup-id, last-backup,
         backup-count, owner, etc.
         """
-        data = self._get(f"/admin/datastore/{datastore}/groups")
+        data = self._get(f"/admin/datastore/{path_segment(datastore, 'datastore')}/groups")
         if not data:
             return []
         return data
@@ -346,7 +348,7 @@ class PBSService:
         if backup_id:
             params["backup-id"] = backup_id
 
-        data = self._get(f"/admin/datastore/{datastore}/snapshots", params=params or None)
+        data = self._get(f"/admin/datastore/{path_segment(datastore, 'datastore')}/snapshots", params=params or None)
         if not data:
             return []
 
@@ -422,7 +424,7 @@ class PBSService:
         }
         if prune_options:
             payload.update(prune_options)
-        return self._post(f"/admin/datastore/{datastore}/prune", payload)
+        return self._post(f"/admin/datastore/{path_segment(datastore, 'datastore')}/prune", payload)
 
     def list_tasks(self, datastore: Optional[str] = None) -> List[Dict[str, Any]]:
         """
@@ -524,7 +526,7 @@ class PBSService:
         """Enumerate datastores on a configured remote PBS.
         PBS endpoint: /config/remote/{remote}/scan — returns list of stores."""
         try:
-            return self._get(f"/config/remote/{remote}/scan") or []
+            return self._get(f"/config/remote/{path_segment(remote, 'remote')}/scan") or []
         except Exception as exc:
             if not _is_outage(exc):
                 logger.warning("Could not scan remote '%s' on PBS '%s': %s", remote, self.server.name, exc)
@@ -544,7 +546,7 @@ class PBSService:
         return self._post("/config/sync", payload)
 
     def delete_sync_job(self, job_id: str) -> Any:
-        return self._delete(f"/config/sync/{job_id}")
+        return self._delete(f"/config/sync/{path_segment(job_id, 'job id')}")
 
     def run_sync_job(self, job_id: str, direction: str = "pull") -> Any:
         """Trigger a sync job to run immediately.
@@ -554,7 +556,7 @@ class PBSService:
         no sync-direction query param is accepted (returns 400). Direction
         kept in the signature for caller clarity only."""
         _ = direction  # not passed — PBS figures it out from the stored config
-        return self._post(f"/admin/sync/{job_id}/run")
+        return self._post(f"/admin/sync/{path_segment(job_id, 'job id')}/run")
 
     def get_tapes(self) -> Dict[str, Any]:
         """

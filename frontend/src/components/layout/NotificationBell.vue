@@ -235,17 +235,35 @@ export default {
       }
     }
 
+    // ── Keyboard shortcut: N toggles the panel, Escape closes it ──────────
+    // (ported from the unused components/NotificationBell.vue, which was removed)
+    const onKeydown = (e) => {
+      if (e.key === 'Escape' && open.value) {
+        open.value = false
+        return
+      }
+      if (e.key !== 'n' && e.key !== 'N') return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const el = document.activeElement
+      const tag = el?.tagName?.toLowerCase()
+      if (['input', 'textarea', 'select'].includes(tag) || el?.isContentEditable) return
+      e.preventDefault()
+      toggleDropdown()
+    }
+
     // ── Lifecycle ─────────────────────────────────────────────────────────
     let pollTimer = null
 
     onMounted(() => {
       document.addEventListener('mousedown', onClickOutside)
+      document.addEventListener('keydown', onKeydown)
       poll()
       pollTimer = setInterval(poll, POLL_INTERVAL)
     })
 
     onBeforeUnmount(() => {
       document.removeEventListener('mousedown', onClickOutside)
+      document.removeEventListener('keydown', onKeydown)
       if (pollTimer) clearInterval(pollTimer)
     })
 

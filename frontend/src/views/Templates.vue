@@ -815,14 +815,28 @@ const countBadgeText = computed(() => {
 })
 
 // ── Cloud Image Presets ───────────────────────────────────────────────────────
+// Same images as the backend catalogue (app/api/cloud_images.py CLOUD_IMAGE_CATALOGUE);
+// tests/test_cloud_image_os_families.py keeps them in sync.
 const CLOUD_IMAGE_PRESETS = [
-  { id: 'ubuntu-2404', name: 'Ubuntu 24.04 LTS', url: 'https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img', filename: 'noble-server-cloudimg-amd64.img' },
-  { id: 'ubuntu-2204', name: 'Ubuntu 22.04 LTS', url: 'https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img', filename: 'jammy-server-cloudimg-amd64.img' },
-  { id: 'debian-12',   name: 'Debian 12',         url: 'https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2', filename: 'debian-12-generic-amd64.qcow2' },
-  { id: 'rocky-9',     name: 'Rocky Linux 9',     url: 'https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2', filename: 'Rocky-9-GenericCloud.latest.x86_64.qcow2' },
-  { id: 'alma-9',      name: 'AlmaLinux 9',       url: 'https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2', filename: 'AlmaLinux-9-GenericCloud-latest.x86_64.qcow2' },
-  { id: 'centos-9',    name: 'CentOS Stream 9',   url: 'https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2', filename: 'CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2' },
-  { id: 'alpine-319',  name: 'Alpine 3.19',       url: 'https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/cloud/nocloud_alpine-3.19.0-x86_64-bios-cloudinit-r0.qcow2', filename: 'alpine-3.19-cloudimg.qcow2' },
+  { id: 'ubuntu-26-04', name: 'Ubuntu 26.04 LTS (Resolute)', url: 'https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img', filename: 'resolute-server-cloudimg-amd64.img' },
+  { id: 'ubuntu-24-04', name: 'Ubuntu 24.04 LTS (Noble)', url: 'https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img', filename: 'noble-server-cloudimg-amd64.img' },
+  { id: 'ubuntu-22-04', name: 'Ubuntu 22.04 LTS (Jammy)', url: 'https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img', filename: 'jammy-server-cloudimg-amd64.img' },
+  { id: 'debian-13', name: 'Debian 13 (Trixie)', url: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2', filename: 'debian-13-generic-amd64.qcow2' },
+  { id: 'debian-12', name: 'Debian 12 (Bookworm)', url: 'https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2', filename: 'debian-12-generic-amd64.qcow2' },
+  { id: 'rocky-10', name: 'Rocky Linux 10', url: 'https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2', filename: 'Rocky-10-GenericCloud-Base.latest.x86_64.qcow2' },
+  { id: 'rocky-9', name: 'Rocky Linux 9', url: 'https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2', filename: 'Rocky-9-GenericCloud-Base.latest.x86_64.qcow2' },
+  { id: 'rocky-8', name: 'Rocky Linux 8', url: 'https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2', filename: 'Rocky-8-GenericCloud-Base.latest.x86_64.qcow2' },
+  { id: 'alma-10-v2', name: 'AlmaLinux 10 (x86-64-v2)', url: 'https://repo.almalinux.org/almalinux/10/cloud/x86_64_v2/images/AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2', filename: 'AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2' },
+  { id: 'alma-9', name: 'AlmaLinux 9', url: 'https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2', filename: 'AlmaLinux-9-GenericCloud-latest.x86_64.qcow2' },
+  { id: 'alma-8', name: 'AlmaLinux 8', url: 'https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2', filename: 'AlmaLinux-8-GenericCloud-latest.x86_64.qcow2' },
+  { id: 'fedora-45', name: 'Fedora Cloud 45', url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2', filename: 'Fedora-Cloud-Base-45.qcow2' },
+  { id: 'fedora-44', name: 'Fedora Cloud 44', url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2', filename: 'Fedora-Cloud-Base-44.qcow2' },
+  { id: 'centos-10', name: 'CentOS Stream 10', url: 'https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2', filename: 'CentOS-Stream-GenericCloud-10.qcow2' },
+  { id: 'centos-9', name: 'CentOS Stream 9', url: 'https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2', filename: 'CentOS-Stream-GenericCloud-9.qcow2' },
+  { id: 'opensuse-16-0', name: 'openSUSE Leap 16.0', url: 'https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2', filename: 'openSUSE-Leap-16.0-Minimal-VM.qcow2' },
+  { id: 'arch-latest', name: 'Arch Linux', url: 'https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2', filename: 'Arch-Linux-x86_64-cloudimg.qcow2' },
+  { id: 'alpine-3-25', name: 'Alpine Linux 3.25', url: 'https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2', filename: 'alpine-3.25.0-x86_64-cloudinit-r0.qcow2' },
+  { id: 'flatcar-stable', name: 'Flatcar Container Linux', url: 'https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img', filename: 'flatcar_production_proxmoxve_image.img' }
 ]
 
 // ── Download Cloud Image Modal ────────────────────────────────────────────────

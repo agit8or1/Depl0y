@@ -9,6 +9,7 @@ and test_clone_template.py.
 import types
 
 import pytest
+from proxmoxer.core import ResourceException
 from fastapi.testclient import TestClient
 
 from app.core.cache import pve_cache
@@ -22,8 +23,11 @@ DENIED = "No access to this Proxmox host"
 UPID = "UPID:pve-a:0001:task:"
 
 
-class PveError(Exception):
-    """Stands in for proxmoxer's ResourceException."""
+class PveError(ResourceException):
+    """A proxmoxer ResourceException: Proxmox's reason is in status_message."""
+
+    def __init__(self, msg, status_code=500):
+        super().__init__(status_code, msg, "")
 
 
 class RecPVE:

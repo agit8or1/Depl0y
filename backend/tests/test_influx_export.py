@@ -133,7 +133,7 @@ def test_batching_and_errors_do_not_raise(monkeypatch):
     def boom(request):
         raise httpx.ConnectTimeout("timed out")
     r = ix.write_lines(s, ["m a=1i"], client=httpx.Client(transport=httpx.MockTransport(boom)))
-    assert r["sent"] == 0 and "ConnectTimeout" in r["errors"][0]
+    assert r["sent"] == 0 and r["errors"][0].startswith("connection timed out (ref ")
 
 
 def test_legacy_settings_are_read():

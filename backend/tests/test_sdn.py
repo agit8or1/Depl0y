@@ -91,7 +91,7 @@ def test_update_subnet_refuses_empty_missing_vnet_and_traversal(env):
 def test_update_subnet_proxmox_error_keeps_status(env):
     env.pve.reply("PUT", "cluster/sdn/vnets/v1/subnets/nope", PVEError("subnet 'nope' does not exist", 400))
     r = env.client.put(f"{SDN}/subnets/nope?vnet=v1", headers=ADMIN, json={"gateway": "10.0.0.1"})
-    assert r.status_code == 400 and r.json()["detail"] == "SDN update subnet failed: subnet 'nope' does not exist"
+    assert r.status_code == 400 and r.json()["detail"].startswith("SDN update subnet failed: 400 subnet 'nope' does not exist (ref ")
 
 
 def test_delete_subnet(env):
@@ -124,7 +124,7 @@ def test_apply_is_put_on_cluster_sdn(env):
 def test_errors_carry_proxmox_status(env):
     env.pve.reply("POST", "cluster/sdn/vnets", PVEError("vnet v1 already exists", 400))
     r = env.client.post(f"{SDN}/vnets", headers=ADMIN, json={"vnet": "v1", "zone": "z1"})
-    assert r.status_code == 400 and r.json()["detail"] == "SDN create vnet failed: vnet v1 already exists"
+    assert r.status_code == 400 and r.json()["detail"].startswith("SDN create vnet failed: 400 vnet v1 already exists (ref ")
     env.pve.reply("PUT", "cluster/sdn", RuntimeError("no quorum"))
     r = env.client.post(f"{SDN}/apply", headers=ADMIN)
     assert r.status_code == 500 and r.json()["detail"] == "SDN apply SDN failed: no quorum"

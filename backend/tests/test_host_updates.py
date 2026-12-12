@@ -8,6 +8,8 @@ audit entries, role rules (refresh: operator, apply: admin), per-host scoping
 and Proxmox failures. Nothing here touches a real server: SSH is faked.
 """
 import pytest
+import requests
+from tests.pve_errors import pve_error
 from fastapi.testclient import TestClient
 
 from app.core.database import SessionLocal, engine
@@ -109,7 +111,7 @@ def test_refresh_refuses_viewer(client, pve):
 
 
 def test_refresh_proxmox_failure_is_502_without_task(client, pve):
-    pve._replies[("POST", "nodes/pve1/apt/update")] = RuntimeError("500 apt lock held by another process")
+    pve._replies[("POST", "nodes/pve1/apt/update")] = pve_error("apt lock held by another process")
     r = client.post(f"{API}/{MINE}/pve1/refresh", headers=_h())
     assert r.status_code == 502 and "apt lock" in r.json()["detail"]
     assert pve.tasks == []
@@ -232,7 +234,7 @@ def test_apply_is_admin_only(client, pve, user):
 
 
 def test_apply_cluster_status_failure_is_502_without_audit_or_task(client, pve):
-    pve._replies[("GET", "cluster/status")] = RuntimeError("401 permission denied")
+    pve._replies[("GET", "cluster/status")] = pve_error("permission denied", 401)
     r = client.post(f"{API}/{MINE}/pve1/apply", headers=_h())
     assert r.status_code == 502 and "permission denied" in r.json()["detail"]
     assert pve.ssh == [] and pve.tasks == [] and _audit() == []
@@ -301,10 +303,10 @@ def test_list_and_task_status_proxy_to_proxmox(client, pve):
 
 
 def test_list_reports_proxmox_error_inline(client, pve):
-    pve._replies[("GET", "nodes/pve1/apt/update")] = RuntimeError("connection refused")
+    pve._replies[("GET", "nodes/pve1/apt/update")] = requests.exceptions.ConnectionError("connection refused")
     r = client.get(f"{API}/{MINE}/pve1", headers=_h())
     assert r.status_code == 200
-    assert r.json()["count"] == 0 and "connection refused" in r.json()["error"]
+    assert r.json()["count"] == 0 and "could not connect" in r.json()["error"]
 
 
 def test_overview_is_scoped_to_callers_hosts(client, pve):

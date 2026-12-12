@@ -4,7 +4,10 @@ import asyncio
 import inspect
 from datetime import datetime, timezone
 
+import errno
+
 import pytest
+import requests
 from fastapi import HTTPException
 
 import app.models.alert_models  # noqa: F401  (registers alert tables)
@@ -60,6 +63,18 @@ def linux_ssh(epoch, tdctl=TIMEDATECTL_SYNCED, sources=CHRONY_SOURCES, conf="", 
                     "chrony.conf": (conf,), "timesyncd.conf": (timesyncd,)})
 
 
+
+def _redfish_http_error(status, message_id, message):
+    """A requests.HTTPError carrying a Redfish error body, as a BMC returns it."""
+    resp = requests.Response()
+    resp.status_code = status
+    resp.reason = "Bad Request"
+    resp._content = (b'{"error": {"code": "Base.1.12.GeneralError", "message": "A general error has occurred.", '
+                     b'"@Message.ExtendedInfo": [{"MessageId": "' + message_id.encode() +
+                     b'", "Message": "' + message.encode() + b'"}]}}')
+    return requests.HTTPError(f"{status} Client Error", response=resp)
+
+
 @pytest.fixture
 def ssh(monkeypatch):
     """get_ssh_client(host, user, pw, port) -> the FakeSSH registered for that host."""
@@ -69,7 +84,7 @@ def ssh(monkeypatch):
         state["connects"].append((hostname, username, password))
         c = state["clients"].get(hostname)
         if c is None:
-            raise OSError(f"[Errno 113] No route to host: {hostname}")
+            raise OSError(errno.EHOSTUNREACH, "No route to host")
         return c
     monkeypatch.setattr(ssh_hw, "get_ssh_client", get)
     return state
@@ -305,7 +320,8 @@ def test_fix_refusals(db, ssh, redfish, kind, tid, message):
 def test_fix_reports_ssh_and_redfish_failures(db, ssh, redfish):
     assert "No route to host" in ts.fix_target(db, "pve_node", 1)["error"]
     redfish.replies = {("192.0.2.14", "PATCH /redfish/v1/Managers/iDRAC.Embedded.1/Attributes"):
-                       RuntimeError("400 SYS011: Pending configuration values are already committed")}
+                       _redfish_http_error(400, "IDRAC.2.8.SYS011",
+                                           "Pending configuration values are already committed.")}
     res = ts.fix_target(db, "bmc_pbs", 1)
     assert res["status"] == "error" and "SYS011" in res["error"]
 

@@ -4,6 +4,7 @@ import inspect
 import types
 
 import pytest
+from tests.pve_errors import pve_error
 from fastapi import HTTPException
 
 from app.api import cluster, vm_config
@@ -76,8 +77,8 @@ def test_create_rewrites_the_page_style_id_to_the_next_free_job_number(pve):
 
 
 def test_create_error_from_proxmox_is_a_500_with_its_message(pve):
-    pve._replies[("POST", "cluster/replication")] = RuntimeError(
-        "400 Bad Request: target: target node 'pve1' is the source node")
+    pve._replies[("POST", "cluster/replication")] = pve_error(
+        "Parameter verification failed.", 400, errors={"target": "target node 'pve1' is the source node"})
     with pytest.raises(HTTPException) as e:
         cluster.create_replication(1, {"id": "100-2", "type": "local", "target": "pve1", "guest": 100},
                                    db=None, current_user=USER)
@@ -89,7 +90,7 @@ def test_update_and_delete_address_the_job(pve):
     cluster.delete_replication(1, "100-1", db=None, current_user=USER)
     assert writes(pve) == [("PUT", "cluster/replication/100-0", {"schedule": "*/5", "rate": 10}),
                            ("DELETE", "cluster/replication/100-1", {})]
-    pve._replies[("DELETE", "cluster/replication/999-0")] = RuntimeError("no such replication job")
+    pve._replies[("DELETE", "cluster/replication/999-0")] = pve_error("no such replication job")
     with pytest.raises(HTTPException) as e:
         cluster.delete_replication(1, "999-0", db=None, current_user=USER)
     assert e.value.status_code == 500 and "no such replication job" in e.value.detail
@@ -130,7 +131,7 @@ def test_vm_list_filters_by_guest(pve):
     jobs = vm_config.list_vm_replication(1, "pve1", 100, db=None, current_user=USER)
     assert [j["id"] for j in jobs] == ["100-0", "100-1"]
     assert vm_config.list_vm_replication(1, "pve1", 999, db=None, current_user=USER) == []
-    pve._replies[("GET", "cluster/replication")] = RuntimeError("401 Unauthorized")
+    pve._replies[("GET", "cluster/replication")] = pve_error("Unauthorized", 401)
     with pytest.raises(HTTPException) as e:
         vm_config.list_vm_replication(1, "pve1", 100, db=None, current_user=USER)
     assert e.value.status_code == 500
@@ -178,7 +179,7 @@ def test_vm_delete_and_run_now(pve):
 
 
 def test_vm_run_now_error_is_a_500(pve):
-    pve._replies[("POST", "nodes/pve1/replication/100-0/schedule_now")] = RuntimeError("job is disabled")
+    pve._replies[("POST", "nodes/pve1/replication/100-0/schedule_now")] = pve_error("job is disabled")
     with pytest.raises(HTTPException) as e:
         vm_config.run_vm_replication(1, "pve1", 100, "100-0", db=None, current_user=USER)
     assert e.value.status_code == 500 and "disabled" in e.value.detail

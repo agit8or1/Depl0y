@@ -1,5 +1,7 @@
 """Node network configuration: interface CRUD plus apply/revert of pending
 changes, against a simulated Proxmox API."""
+import re
+
 import pytest
 
 from tests.pve_route_harness import ADMIN, DENIED, MINE, OPER, OTHER, VIEWER, PVEError, env  # noqa: F401
@@ -75,7 +77,7 @@ def test_proxmox_errors_become_500_with_message(env):
     assert r.status_code == 500 and "ifreload failed" in r.json()["detail"]
     env.pve.reply("POST", "nodes/pve1/network", PVEError("interface already exists"))
     r = env.client.post(NET, headers=ADMIN, json={"iface": "vmbr0", "type": "bridge"})
-    assert r.status_code == 500 and r.json()["detail"] == "interface already exists"
+    assert r.status_code == 500 and "interface already exists" in r.json()["detail"] and re.search(r"\(ref [0-9a-f]{8}\)$", r.json()["detail"])
 
 
 def test_host_scoping(env):

@@ -12,6 +12,7 @@ host 2 to nobody.
 import types
 
 import pytest
+from proxmoxer.core import ResourceException
 from fastapi.testclient import TestClient
 
 from app.core.cache import pve_cache
@@ -24,12 +25,11 @@ MINE, OTHER = 1, 2
 DENIED = "No access to this Proxmox host"
 
 
-class PVEError(Exception):
-    """Stands in for proxmoxer.ResourceException (carries status_code)."""
+class PVEError(ResourceException):
+    """A proxmoxer.ResourceException: Proxmox's reason is in status_message."""
 
     def __init__(self, msg, status_code=500):
-        super().__init__(msg)
-        self.status_code = status_code
+        super().__init__(status_code, msg, "")
 
 
 class FakePVE:

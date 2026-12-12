@@ -5,6 +5,7 @@ reads are open to every role on a granted host while create/update/delete
 are admin-only, per-host scoping, and Proxmox failures surfacing as 500.
 """
 import pytest
+from tests.pve_errors import pve_error
 from fastapi.testclient import TestClient
 
 from app.core.database import SessionLocal, engine
@@ -131,7 +132,7 @@ def test_create_requires_a_json_object_body(client, pve):
     ("DELETE", "/pools/web", ("DELETE", "pools/web"), None),
 ])
 def test_proxmox_errors_surface_as_500(client, pve, method, path, call, body):
-    pve._replies[call] = RuntimeError("500 Internal Server Error: pool 'web' is not empty")
+    pve._replies[call] = pve_error("pool 'web' is not empty")
     r = client.request(method, f"{API}/{MINE}{path}", headers=_h(), json=body)
     assert r.status_code == 500 and "is not empty" in r.json()["detail"]
 

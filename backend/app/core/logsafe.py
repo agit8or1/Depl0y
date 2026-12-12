@@ -15,7 +15,9 @@ import logging
 import re
 
 MAX_LOG_VALUE = 2000
-_OTHER_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u0085\u2028\u2029]")
+# Raw string: the class is written with escapes, so it lists control characters
+# explicitly rather than embedding them in the pattern.
+_OTHER_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u0085\u2028\u2029]")
 
 
 def _escape(match: "re.Match") -> str:

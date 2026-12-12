@@ -1,4 +1,5 @@
 """Virtual Machines API routes"""
+import re
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, field_validator
@@ -67,11 +68,30 @@ class VMCreate(BaseModel):
     gateway: Optional[str] = None
     netmask: Optional[str] = None
     dns_servers: Optional[str] = None
+    searchdomain: Optional[str] = None  # DNS search domain; also the FQDN suffix (default "local")
+
+    # Cloud-init behaviour
+    upgrade_packages: bool = True  # full package upgrade on first boot (cloud-image deploys)
 
     # Credentials
     username: str
     password: str
     ssh_key: Optional[str] = None
+
+    @field_validator("searchdomain")
+    @classmethod
+    def _valid_searchdomain(cls, v):
+        # Reaches the Proxmox searchdomain option and the cloud-init fqdn, so only a plain
+        # DNS name is accepted: dot-separated labels of letters, digits and inner hyphens.
+        if v is None:
+            return None
+        v = v.strip().rstrip(".").lower()
+        if not v:
+            return None
+        label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        if len(v) > 253 or not re.fullmatch(rf"{label}(?:\.{label})*", v):
+            raise ValueError("searchdomain must be a DNS name such as example.com")
+        return v
 
 
 class VMUpdate(BaseModel):
@@ -366,6 +386,10 @@ async def create_vm(
         gateway=vm_data.gateway,
         netmask=vm_data.netmask,
         dns_servers=vm_data.dns_servers,
+        cloud_init_config={
+            "searchdomain": vm_data.searchdomain,
+            "upgrade_packages": vm_data.upgrade_packages,
+        },
 
         # Credentials
         # SECURITY: Encrypt password before storing

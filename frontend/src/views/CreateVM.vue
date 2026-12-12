@@ -1205,7 +1205,7 @@ export default {
       // Cloud-init
       username: 'administrator', password: '', ssh_key: '',
       ip_address: '', gateway: '', netmask: '24', dns_servers: '8.8.8.8,8.8.4.4',
-      searchdomain: '', upgrade_packages: false,
+      searchdomain: '', upgrade_packages: true,
     })
 
     // Reset active preset when user manually changes CPU/memory (must be after formData declaration)
@@ -1615,6 +1615,8 @@ export default {
           username: formData.value.username,
           password: formData.value.password,
           ssh_key: formData.value.ssh_key || null,
+          searchdomain: formData.value.searchdomain?.trim() || null,
+          upgrade_packages: formData.value.upgrade_packages !== false,
           description: formData.value.description || null,
           tags: formData.value.tags || null,
         }

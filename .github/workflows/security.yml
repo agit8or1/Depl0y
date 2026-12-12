@@ -132,7 +132,9 @@ jobs:
   #   lockfile - every pin in backend/requirements.txt (all Python versions and platforms
   #              in the universal lock), i.e. exactly what installs get;
   #   minimums - the lowest versions backend/requirements.in allows for direct
-  #              dependencies, so a vulnerable floor cannot hide behind a newer lock.
+  #              dependencies, so a vulnerable floor cannot hide behind a newer lock;
+  #   installed - a fresh venv after a locked install (`pip freeze --all`), which also
+  #              covers pip and setuptools.
   # Any finding fails the job (this is stricter than high/critical only). A scanner
   # failure or a scan that checked fewer packages than expected also fails it, as a
   # scanner failure, never as clean.
@@ -171,6 +173,15 @@ jobs:
               --resolution lowest-direct --quiet -o ../minimums.txt) \
             || { echo "::error title=pip scanner failure::could not resolve declared minimums"; worst=2; }
           if [ -f minimums.txt ]; then audit minimums minimums.txt; fi
+          # installed: what a real install ends up with, including pip and setuptools,
+          # which the lockfile scans above cannot see unless they are locked.
+          python3 -m venv installed-venv
+          if installed-venv/bin/pip install -q --require-hashes -r backend/requirements.txt \
+              && installed-venv/bin/pip freeze --all > installed.txt; then
+            audit installed installed.txt
+          else
+            echo "::error title=pip scanner failure::could not build the installed environment"; worst=2
+          fi
           exit "$worst"
 
   frontend-audit:

@@ -394,6 +394,10 @@ def build_deploy_user_data(hostname: str, username: str, password: Optional[str]
 
     `os_family` is a key of OS_FAMILIES (see resolve_os_family). For "flatcar" the
     result is an Ignition JSON document instead of #cloud-config.
+
+    `extra` may also carry "searchdomain" (the FQDN becomes hostname.searchdomain instead
+    of hostname.local) and "upgrade_packages" (False skips the first-boot full upgrade;
+    absent or True keeps it).
     """
     fam = OS_FAMILIES[os_family]
     if fam["format"] == "ignition":
@@ -415,9 +419,10 @@ def build_deploy_user_data(hostname: str, username: str, password: Optional[str]
     packages = list(fam["packages"])
     packages += [p for p in extra.get("extra_packages", []) if p not in packages]
 
+    domain = (extra.get("searchdomain") or "").strip().strip(".")
     config: Dict[str, Any] = {
         "hostname": hostname,
-        "fqdn": f"{hostname}.local",
+        "fqdn": f"{hostname}.{domain or 'local'}",
         "manage_etc_hosts": True,
         "users": [user],
     }
@@ -444,7 +449,7 @@ def build_deploy_user_data(hostname: str, username: str, password: Optional[str]
             *fam["agent_runcmd"],
             fam["ssh_ensure"],
             *fam["ssh_auth_runcmd"],
-            fam["upgrade"],
+            *([fam["upgrade"]] if extra.get("upgrade_packages", True) is not False else []),
             *extra.get("extra_runcmd", []),
         ],
     })

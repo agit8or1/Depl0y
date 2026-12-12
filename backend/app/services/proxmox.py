@@ -715,12 +715,13 @@ class ProxmoxService:
         ssh_keys: Optional[str] = None,
         ip_config: Optional[str] = None,
         nameserver: Optional[str] = None,
+        searchdomain: Optional[str] = None,
     ) -> bool:
         """Configure cloud-init for a VM"""
         try:
             config = {
                 "ciuser": user,
-                "searchdomain": "local",
+                "searchdomain": searchdomain or "local",
             }
 
             if password:

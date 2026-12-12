@@ -1134,7 +1134,8 @@ class DeploymentService:
                 password=plain_password,
                 ssh_keys=vm.ssh_key if vm.ssh_key else None,
                 ip_config=ip_config,
-                nameserver=nameserver
+                nameserver=nameserver,
+                searchdomain=(vm.cloud_init_config or {}).get("searchdomain") or None,
             )
 
             # Create custom cloud-init user-data snippet to install packages and enable SSH password auth

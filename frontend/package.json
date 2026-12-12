@@ -24,7 +24,7 @@
     "vis-network": "^10.0.2",
     "vue": "^3.3.8",
     "vue-chartjs": "^5.2.0",
-    "vue-router": "^4.2.5",
+    "vue-router": "^5.6.1",
     "vue-toastification": "^2.0.0-rc.5"
   },
   "devDependencies": {

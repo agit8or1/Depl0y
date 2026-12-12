@@ -7,6 +7,7 @@ iDRAC/BMC references. Used by the frontend /topology view and for
 draw.io / PNG / SVG exports.
 """
 from __future__ import annotations
+from app.core.errors import error_brief
 
 import logging
 import re
@@ -158,7 +159,7 @@ def _collect_host_subtree(
         service = ProxmoxService(host)
     except Exception as e:
         logger.warning("topology: failed to init ProxmoxService for host %s: %s", host.name, e)
-        out["error"] = f"connection init failed: {e}"
+        out["error"] = f"connection init failed: {error_brief(e)}"
         return out
 
     host_node_id = f"host:{host.id}"
@@ -180,7 +181,7 @@ def _collect_host_subtree(
     try:
         pve_nodes = service.get_nodes()
     except Exception as e:
-        out["error"] = f"get_nodes failed: {e}"
+        out["error"] = f"get_nodes failed: {error_brief(e)}"
         return out
 
     def _process_node(node_entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -220,7 +221,7 @@ def _collect_host_subtree(
             vms = service.get_vms(node_name)
         except Exception as e:
             node_result["edges"].append(
-                {"from": host_node_id, "to": node_id, "kind": "error", "label": str(e)}
+                {"from": host_node_id, "to": node_id, "kind": "error", "label": error_brief(e)}
             )
             vms = []
         for vm in vms:
@@ -445,7 +446,7 @@ def _collect_host_subtree(
                 out["edges"].extend(partial.get("edges", []))
             except Exception as e:
                 logger.warning("topology: per-node worker failed on host %s: %s", host.name, e)
-                out.setdefault("errors", []).append(str(e))
+                out.setdefault("errors", []).append(error_brief(e))
 
     return out
 
@@ -463,7 +464,7 @@ def _collect_pbs_subtree(server: PBSServer) -> Dict[str, Any]:
     try:
         svc = PBSService(server)
     except Exception as e:
-        data["error"] = f"init failed: {e}"
+        data["error"] = f"init failed: {error_brief(e)}"
         out["nodes"].append(
             {"id": pbs_node_id, "type": "pbs", "label": server.name, "data": data}
         )
@@ -473,13 +474,13 @@ def _collect_pbs_subtree(server: PBSServer) -> Dict[str, Any]:
         datastores = svc.get_datastores()
     except Exception as e:
         datastores = []
-        data["datastore_error"] = str(e)
+        data["datastore_error"] = error_brief(e)
 
     try:
         sync_jobs = svc.get_sync_jobs()
     except Exception as e:
         sync_jobs = []
-        data["sync_error"] = str(e)
+        data["sync_error"] = error_brief(e)
 
     try:
         remotes = svc.get_remotes() or []
@@ -614,13 +615,13 @@ async def get_topology_graph(
                     partial = fut.result()
                 except Exception as e:
                     logger.warning("topology: host subtree failed for %s: %s", h.name, e)
-                    errors.append(f"host {h.name}: {e}")
+                    errors.append(f"host {h.name}: {error_brief(e)}")
                     nodes.append(
                         {
                             "id": f"host:{h.id}",
                             "type": "pve_host",
                             "label": h.name or h.hostname,
-                            "data": {"hostname": h.hostname, "error": str(e)},
+                            "data": {"hostname": h.hostname, "error": error_brief(e)},
                         }
                     )
                     continue
@@ -707,13 +708,13 @@ async def get_topology_graph(
                         partial = fut.result()
                     except Exception as e:
                         logger.warning("topology: pbs subtree failed for %s: %s", p.name, e)
-                        errors.append(f"pbs {p.name}: {e}")
+                        errors.append(f"pbs {p.name}: {error_brief(e)}")
                         nodes.append(
                             {
                                 "id": f"pbs:{p.id}",
                                 "type": "pbs",
                                 "label": p.name,
-                                "data": {"hostname": p.hostname, "error": str(e)},
+                                "data": {"hostname": p.hostname, "error": error_brief(e)},
                             }
                         )
                         continue

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 
 from app.core.database import get_db
+from app.core.errors import api_error
 from app.models import ProxmoxHost
 from app.api.auth import accessible_host_ids, get_current_user, host_visible, scope_to_hosts, require_operator
 from app.services.proxmox import ProxmoxService
@@ -307,7 +308,7 @@ def get_task_status(
             result["progress"] = task_tracker.estimate_progress(tracked)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get task status', e)
 
 
 # ── Task log ──────────────────────────────────────────────────────────────────
@@ -332,7 +333,7 @@ def get_task_log(
         lines = _pve(host).nodes(node).tasks(upid).log.get(start=start, limit=limit)
         return {"lines": [ln.get("t", "") for ln in lines]}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get task log', e)
 
 
 # ── Stop / cancel task ────────────────────────────────────────────────────────
@@ -356,4 +357,4 @@ def stop_task(
         task_tracker.update_status(upid, "stopped", "stopped")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not stop task', e)

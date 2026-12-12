@@ -40,9 +40,17 @@ import uuid
 from datetime import datetime, timezone
 
 from app.services import ha_failover as hf
+from app.core.errors import PublicError
 from app.services.hazfs import STORAGE as HAZFS_STORAGE
 
 logger = logging.getLogger(__name__)
+
+
+class EvacuationConflict(PublicError, RuntimeError):
+    """Another evacuation is running on this cluster (HTTP 409, our own message)."""
+
+    def __init__(self, message: str):
+        super().__init__(message, 409)
 
 MEM_RESERVE_FRACTION = 0.10      # keep 10% of a target's RAM free
 MIGRATE_TIMEOUT = 6 * 3600       # a live migration with large local disks can take hours
@@ -772,7 +780,7 @@ def start_job(host_id, node, plan_id, user_id, entries, pve, target=None) -> Job
         for jid in [j for j, v in _jobs.items() if v.status != "running" and now - v.created > JOB_TTL]:
             del _jobs[jid]
         if host_id in _active and _jobs.get(_active[host_id]) and _jobs[_active[host_id]].status == "running":
-            raise RuntimeError(f"evacuation {_active[host_id]} is still running on this cluster")
+            raise EvacuationConflict(f"evacuation {_active[host_id]} is still running on this cluster")
         job = Job(host_id, node, plan_id, user_id, entries)
         _jobs[job.id] = job
         _active[host_id] = job.id

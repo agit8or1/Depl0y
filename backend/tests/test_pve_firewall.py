@@ -79,7 +79,7 @@ def test_remove_ipset_cidr_with_mask(env):
 def test_cluster_errors_are_500_with_message(env):
     env.pve.reply("DELETE", "cluster/firewall/ipset/trusted", PVEError("IPSet 'trusted' is not empty"))
     r = env.client.delete(f"{FW}/ipsets/trusted", headers=ADMIN)
-    assert r.status_code == 500 and r.json()["detail"] == "IPSet 'trusted' is not empty"
+    assert r.status_code == 500 and "IPSet 'trusted' is not empty" in r.json()["detail"]
 
 
 def test_positions_must_be_integers(env):
@@ -176,10 +176,10 @@ def test_ct_rule_crud_and_options(env):
 def test_guest_rule_errors_are_500(env):
     env.pve.reply("POST", "nodes/pve1/lxc/201/firewall/rules", PVEError("invalid port '99999'"))
     r = env.client.post(f"{CT}/firewall/rules", headers=OPER, json={**RULE, "dport": "99999"})
-    assert r.status_code == 500 and r.json()["detail"] == "invalid port '99999'"
+    assert r.status_code == 500 and "invalid port '99999'" in r.json()["detail"]
     env.pve.reply("POST", "nodes/pve1/qemu/101/firewall/rules", PVEError("no such VM"))
     r = env.client.post(f"{VM}/firewall/rules", headers=OPER, json=RULE)
-    assert r.status_code == 500 and r.json()["detail"] == "no such VM"
+    assert r.status_code == 500 and "no such VM" in r.json()["detail"]
 
 
 @pytest.mark.parametrize("url", [

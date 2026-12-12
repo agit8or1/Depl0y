@@ -1,5 +1,7 @@
 """Storage browser: node storage, content listing/deletion, upload, download-url,
 and cluster storage definitions, against a simulated Proxmox API."""
+import re
+
 import pytest
 
 from tests.pve_route_harness import ADMIN, DENIED, MINE, OPER, OTHER, VIEWER, PVEError, env  # noqa: F401
@@ -29,9 +31,9 @@ def test_storage_content_passes_content_filter(env):
 def test_storage_content_unreachable_storage_is_empty_other_errors_500(env):
     env.pve.reply("GET", "nodes/pve1/storage/nfs/content", PVEError("storage 'nfs' is not online"))
     assert env.client.get(f"{N}/storage/nfs/content", headers=VIEWER).json() == []
-    env.pve.reply("GET", "nodes/pve1/storage/nfs/content", PVEError("boom"))
+    env.pve.reply("GET", "nodes/pve1/storage/nfs/content", RuntimeError("boom /opt/depl0y/x.py"))
     r = env.client.get(f"{N}/storage/nfs/content", headers=VIEWER)
-    assert r.status_code == 500 and r.json()["detail"] == "boom"
+    assert r.status_code == 500 and "boom" not in r.json()["detail"] and re.search(r"\(ref [0-9a-f]{8}\)$", r.json()["detail"])
 
 
 def test_delete_volume_admin_only_and_exact_path(env):
@@ -120,7 +122,7 @@ def test_upload_needs_operator_and_host_access(env):
 def test_upload_proxmox_error_is_500(env):
     env.pve.reply("POST", "nodes/pve1/storage/local/upload", PVEError("storage full"))
     r = _upload(env)
-    assert r.status_code == 500 and r.json()["detail"] == "storage full"
+    assert r.status_code == 500 and "storage full" in r.json()["detail"]
 
 
 def test_download_url_forwards_body(env):

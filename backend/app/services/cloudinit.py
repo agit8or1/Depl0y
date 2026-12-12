@@ -1,5 +1,6 @@
 """Cloud-init configuration service"""
 import json
+from app.core.errors import PublicError
 import re
 import yaml
 from typing import Optional, List, Dict, Any
@@ -98,7 +99,7 @@ class UnsupportedOSError(ValueError):
     """The image's OS cannot be provisioned by depl0y's cloud-image deploy."""
 
 
-class CPUBaselineError(UnsupportedOSError):
+class CPUBaselineError(PublicError, UnsupportedOSError):
     """The image needs a newer x86-64 microarchitecture level than the VM's CPU type."""
 
 

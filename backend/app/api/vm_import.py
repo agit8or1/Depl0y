@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from typing import Optional, List
 
 from app.api.auth import ensure_host_access, require_operator
+from app.core.errors import api_error, error_message, error_brief
 from app.core.database import SessionLocal, get_db
 from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.services import vm_import_service as svc
@@ -61,7 +62,7 @@ def vmware_test_connection(
         )
         return {"success": True, **info}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Connection failed: {str(e)}")
+        raise api_error(400, 'Connection failed', e)
 
 
 @router.post("/vmware/vms")
@@ -77,7 +78,7 @@ def vmware_list_vms(
         )
         return {"vms": vms}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to list VMs: {str(e)}")
+        raise api_error(400, 'Failed to list VMs', e)
 
 
 @router.post("/vmware/prepare", status_code=status.HTTP_201_CREATED)
@@ -152,8 +153,8 @@ async def _run_vmware_download(
     except Exception as e:
         logger.error(f"VMware download job {job_id} failed: {e}", exc_info=True)
         job["status"] = "error"
-        job["error"] = str(e)
-        job["status_message"] = f"Download failed: {str(e)}"
+        job["error"] = error_brief(e)
+        job["status_message"] = f"Download failed: {error_brief(e)}"
         try:
             shutil.rmtree(import_dir, ignore_errors=True)
         except Exception:
@@ -323,7 +324,7 @@ async def upload_import_file(
         logger.error(f"Upload failed: {e}", exc_info=True)
         shutil.rmtree(import_dir, ignore_errors=True)
         svc.delete_import_job(job_id)
-        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+        raise api_error(500, 'Upload failed', e)
 
 
 @router.post("/{job_id}/deploy")
@@ -670,8 +671,8 @@ async def _run_from_url_import(job_id: str, req: dict, host_id: int):
     except Exception as e:
         logger.error(f"from-url import job {job_id} failed: {e}", exc_info=True)
         job["status"] = "error"
-        job["error"] = str(e)
-        job["status_message"] = f"Import failed: {str(e)}"
+        job["error"] = error_brief(e)
+        job["status_message"] = f"Import failed: {error_brief(e)}"
     finally:
         release_vmid(reserved_vmid)
         db.close()
@@ -789,7 +790,7 @@ def import_from_ovf(
         upid = pve.nodes(req.node).qemu.post(**create_params)
         return {"vmid": vmid, "upid": str(upid), "vm_name": vm_name}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"VM creation failed: {str(e)}")
+        raise api_error(500, 'VM creation failed', e)
     finally:
         release_vmid(reserved_vmid)   # the VM config exists once qemu.post returns
 
@@ -890,6 +891,6 @@ def convert_disk(
         return {
             "success": False,
             "command": cmd,
-            "error": str(e),
+            "error": error_message('Request failed: convert disk', e),
             "note": "Could not reach Proxmox node via SSH. Run the command manually.",
         }

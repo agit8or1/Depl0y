@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
+from app.core.errors import InvalidInput
 from app.models.database import AuditLog, ReportRun, User
 from . import ai_provider, data_collector, hardware_advisor, power_cost, prompt_builder, renderer, rules_engine
 
@@ -173,9 +174,9 @@ def generate_report(
 ) -> ReportRun:
     """Queue a report run. Returns the ReportRun row in `running` or `queued` state."""
     if report_type not in _VALID_REPORT_TYPES:
-        raise ValueError(f"Unknown report_type: {report_type}")
+        raise InvalidInput(f"Unknown report_type: {report_type}", 400)
     if scope_type not in _VALID_SCOPE_TYPES:
-        raise ValueError(f"Unknown scope_type: {scope_type}")
+        raise InvalidInput(f"Unknown scope_type: {scope_type}", 400)
 
     run = ReportRun(
         title=title or _default_title(report_type, scope_type, scope_ref),

@@ -14,6 +14,12 @@ from fastapi.responses import JSONResponse
 sys.path.insert(0, __import__("os").path.dirname(__file__))
 import fixtures as F  # noqa: E402
 
+
+def log_safe(value) -> str:
+    """Escape CR/LF so request data cannot forge log lines. These mocks start before
+    the backend is on PYTHONPATH, so this mirrors app.core.logsafe.log_safe locally."""
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
 logging.basicConfig(level=logging.INFO, format="mock-redfish %(levelname)s %(message)s")
 log = logging.getLogger("mock-redfish")
 UNMATCHED = set()
@@ -460,13 +466,13 @@ def redfish(rest: str, request: Request):
 
     if p not in UNMATCHED:
         UNMATCHED.add(p)
-        log.info("unmatched GET %s (%s)", p, name)
+        log.info('unmatched GET %s (%s)', log_safe(p), log_safe(name))
     return JSONResponse({"error": {"code": "Base.1.0.ResourceMissing"}}, status_code=404)
 
 
 @app.api_route("/redfish/v1{rest:path}", methods=["POST", "PUT", "PATCH", "DELETE"])
 def refuse(rest: str, request: Request):
-    log.warning("refused %s %s", request.method, rest)
+    log.warning('refused %s %s', log_safe(request.method), log_safe(rest))
     return JSONResponse(
         {"error": {"code": "Base.1.0.ActionNotSupported",
                    "@Message.ExtendedInfo": [{"Message": "read-only demo fixture"}]}},

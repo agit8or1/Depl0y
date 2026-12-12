@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import accessible_host_ids, get_current_user, require_admin, require_operator
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.models import User
 from app.services import time_sync as time_sync_service
@@ -163,7 +164,7 @@ async def get_status(
         return _status_for_user(_cached_status(db, force=refresh), current_user, db)
     except Exception as e:
         logger.exception("time-sync status failed: %s", e)
-        raise HTTPException(status_code=500, detail=f"Probe error: {e}")
+        raise api_error(500, 'Probe error', e)
 
 
 @router.post("/fix")

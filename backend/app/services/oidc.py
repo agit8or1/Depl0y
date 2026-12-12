@@ -21,6 +21,7 @@ Security decisions:
 from __future__ import annotations
 
 import base64
+from app.core.errors import InvalidInput
 import hashlib
 import hmac
 import json
@@ -123,7 +124,7 @@ def validate_issuer_url(url: str) -> str:
     url = (url or "").strip()
     p = urlparse(url)
     if p.scheme != "https" or not p.hostname or p.query or p.fragment or p.username or p.password:
-        raise ValueError("Issuer URL must be an https:// URL without query, fragment or credentials")
+        raise InvalidInput("Issuer URL must be an https:// URL without query, fragment or credentials", 400)
     return url
 
 
@@ -133,9 +134,9 @@ def validate_callback_url(url: str) -> str:
     url = (url or "").strip()
     p = urlparse(url)
     if p.scheme not in ("https", "http") or not p.hostname or p.username or p.password:
-        raise ValueError("Callback URL must be an absolute http(s):// URL")
+        raise InvalidInput("Callback URL must be an absolute http(s):// URL", 400)
     if p.path != CALLBACK_PATH or p.query or p.fragment or p.params:
-        raise ValueError(f"Callback URL must end in {CALLBACK_PATH} (no query or fragment)")
+        raise InvalidInput(f"Callback URL must end in {CALLBACK_PATH} (no query or fragment)", 400)
     return url
 
 
@@ -145,7 +146,7 @@ def validate_scopes(scopes: str) -> str:
         tokens = ["openid"]
     for t in tokens:
         if not _SCOPE_RE.match(t):
-            raise ValueError(f"Invalid scope: {t!r}")
+            raise InvalidInput(f"Invalid scope: {t!r}", 400)
     if "openid" not in tokens:
         tokens.insert(0, "openid")
     return " ".join(dict.fromkeys(tokens))

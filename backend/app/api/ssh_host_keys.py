@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_admin
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.models.database import SshHostKey, SystemSettings, User
 from app.services import ssh_trust
@@ -71,7 +72,7 @@ def scan_host_key(body: ScanRequest, db: Session = Depends(get_db),
     try:
         row = ssh_trust.enroll_host_key(db, body.host, body.port, current_user.id)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not read the SSH host key: {exc}")
+        raise api_error(502, 'Could not read the SSH host key', exc)
     return _out(row)
 
 

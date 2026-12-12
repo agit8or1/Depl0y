@@ -1,6 +1,7 @@
 """iDRAC / iLO out-of-band management via Redfish API."""
 import ssl
 from app.core.path_segments import REDFISH_ID, path_segment
+from app.core.errors import PublicError
 import requests
 from app.services.tls_trust import LegacyPinningAdapter, install as _install_tls_pinning
 import logging
@@ -92,7 +93,7 @@ _RESET_TYPES = {
 }
 
 
-class BmcNotSupported(Exception):
+class BmcNotSupported(PublicError):
     """The BMC type has no equivalent for the requested capability. The API
     turns this into a 400 with the message, instead of a failing call."""
 

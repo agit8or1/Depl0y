@@ -1,4 +1,5 @@
 """VM deployment service"""
+from app.core.logsafe import log_safe
 from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 from app.models import (
@@ -391,7 +392,7 @@ class DeploymentService:
             # Get VM record
             vm = self.db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
             if not vm:
-                logger.error(f"VM {vm_id} not found")
+                logger.error('VM %s not found', log_safe(vm_id))
                 return False
 
             logger.info(f"Starting Linux VM deployment for VM ID {vm_id}, Name: {vm.name}, OS: {vm.os_type.value}")
@@ -568,7 +569,7 @@ class DeploymentService:
             # Get VM record
             vm = self.db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
             if not vm:
-                logger.error(f"VM {vm_id} not found")
+                logger.error('VM %s not found', log_safe(vm_id))
                 return False
 
             logger.info(f"Starting Windows VM deployment for VM ID {vm_id}, Name: {vm.name}, OS: {vm.os_type.value}")
@@ -1776,7 +1777,7 @@ echo "Template {template_vmid} created successfully"
         try:
             vm = self.db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
             if not vm:
-                logger.error(f"VM {vm_id} not found")
+                logger.error('VM %s not found', log_safe(vm_id))
                 return False
 
             if vm.vmid:
@@ -1812,7 +1813,7 @@ echo "Template {template_vmid} created successfully"
             self.db.delete(vm)
             self.db.commit()
 
-            logger.info(f"Successfully deleted VM {vm_id}")
+            logger.info('Successfully deleted VM %s', log_safe(vm_id))
             return True
 
         except Exception as e:

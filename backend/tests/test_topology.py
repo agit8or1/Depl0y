@@ -265,7 +265,7 @@ def test_a_failing_host_or_pbs_is_marked_not_fatal(monkeypatch):
     n = by_id(get())
     assert "get_nodes failed" in n["host:2"]["data"]["error"] and "node:2:pve9" not in n
     assert "vm:1:pve1:100" in n
-    assert n["pbs:3"]["data"]["error"] == "init failed: no credentials"
+    assert n["pbs:3"]["data"]["error"].startswith("init failed: internal error (ref ")
 
 
 def test_login_required():

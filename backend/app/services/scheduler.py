@@ -1,4 +1,5 @@
 """Background scheduler for automated VM checks"""
+from app.core.logsafe import log_safe
 import json
 import logging
 import time
@@ -988,7 +989,7 @@ def reschedule(update_hours: int = 24, scan_hours: int = 24):
         id="auto_security_scans",
         max_instances=1,
     )
-    logger.info(f"Rescheduled — update checks every {update_hours}h, security scans every {scan_hours}h")
+    logger.info('Rescheduled — update checks every %sh, security scans every %sh', log_safe(update_hours), log_safe(scan_hours))
 
 
 # Allowed BMC poll intervals in minutes — keep in sync with the frontend selector.

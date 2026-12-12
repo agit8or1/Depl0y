@@ -7,6 +7,7 @@ import inspect
 import types
 
 import pytest
+from tests.pve_errors import pve_error
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -88,7 +89,7 @@ def test_create_reports_every_bad_field_at_once(pve):
 
 
 def test_create_proxmox_error_is_500_with_message(pve):
-    pve._replies[("POST", CT)] = RuntimeError("500 Internal Server Error: CT 150 already exists")
+    pve._replies[("POST", CT)] = pve_error("CT 150 already exists")
     with pytest.raises(HTTPException) as e:
         node.create_lxc(1, "pve1", dict(GOOD), db=None, current_user=OPER)
     assert e.value.status_code == 500 and "already exists" in e.value.detail
@@ -115,7 +116,7 @@ def test_power_action_rejects_anything_else(pve, action):
 
 
 def test_power_action_proxmox_error(pve):
-    pve._replies[("POST", f"{CT}/150/status/start")] = RuntimeError("CT 150 is locked (backup)")
+    pve._replies[("POST", f"{CT}/150/status/start")] = pve_error("CT 150 is locked (backup)")
     with pytest.raises(HTTPException) as e:
         node.ct_action(1, "pve1", 150, "start", db=None, current_user=OPER)
     assert e.value.status_code == 500 and "locked" in e.value.detail
@@ -150,8 +151,8 @@ def test_config_update_puts_exact_fields(pve):
 
 
 def test_config_errors_are_500(pve):
-    pve._replies[("GET", f"{CT}/150/config")] = RuntimeError("Configuration file 'nodes/pve1/lxc/150.conf' does not exist")
-    pve._replies[("PUT", f"{CT}/150/config")] = RuntimeError("400 Parameter verification failed: memory")
+    pve._replies[("GET", f"{CT}/150/config")] = pve_error("Configuration file 'nodes/pve1/lxc/150.conf' does not exist")
+    pve._replies[("PUT", f"{CT}/150/config")] = pve_error("Parameter verification failed: memory", 400)
     with pytest.raises(HTTPException) as e:
         node.get_ct_config(1, "pve1", 150, db=None, current_user=OPER)
     assert e.value.status_code == 500 and "does not exist" in e.value.detail
@@ -171,7 +172,7 @@ def test_delete_destroys_and_registers_task(pve):
 
 
 def test_delete_proxmox_error(pve):
-    pve._replies[("DELETE", f"{CT}/150")] = RuntimeError("CT 150 is running - stop it first")
+    pve._replies[("DELETE", f"{CT}/150")] = pve_error("CT 150 is running - stop it first")
     with pytest.raises(HTTPException) as e:
         node.delete_ct(1, "pve1", 150, db=None, current_user=OPER)
     assert e.value.status_code == 500 and "running" in e.value.detail and pve.tasks == []
@@ -183,7 +184,7 @@ def test_list_offline_node_is_empty_and_other_errors_500(pve):
     node.pve_cache.clear_prefix("pve:1:")
     pve._replies[("GET", CT)] = RuntimeError("Max retries exceeded: No route to host")
     assert node.list_containers(1, "pve1", db=None, current_user=OPER) == []
-    pve._replies[("GET", CT)] = RuntimeError("403 Forbidden: Permission check failed")
+    pve._replies[("GET", CT)] = pve_error("Permission check failed", 403)
     with pytest.raises(HTTPException) as e:
         node.list_containers(1, "pve1", db=None, current_user=OPER)
     assert e.value.status_code == 500

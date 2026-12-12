@@ -11,13 +11,17 @@ from typing import Any, Dict, Optional
 from sqlalchemy.orm import Session
 
 from app.core.security import decrypt_data
+from app.core.errors import PublicError
 from app.models.database import AIProviderSettings
 
 logger = logging.getLogger(__name__)
 
 
-class AIProviderError(Exception):
-    """Raised when the AI provider cannot produce a report."""
+class AIProviderError(PublicError):
+    """Raised when the AI provider cannot produce a report (our own message text)."""
+
+    def __init__(self, message: str, status_code: int = 500):
+        super().__init__(message, status_code)
 
 
 class AIProvider(ABC):

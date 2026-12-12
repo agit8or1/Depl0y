@@ -27,6 +27,8 @@ from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user, require_admin, require_operator, scope_to_hosts
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_message, error_brief
 from app.core.database import get_db
 from app.models import ProxmoxHost, PBSServer, User
 from app.models.database import AuditLog
@@ -146,7 +148,7 @@ def updates_overview(
                 "host_id": h.id,
                 "host_name": h.name,
                 "node": "",
-                "error": str(exc),
+                "error": error_brief(exc),
             })
 
     def _pve_one(target):
@@ -184,7 +186,7 @@ def updates_overview(
                 "count": 0,
                 "updates": [],
                 "last_checked": None,
-                "error": str(exc),
+                "error": error_message('Request failed: pve one', exc),
             }
 
     def _pbs_one(s: PBSServer):
@@ -220,7 +222,7 @@ def updates_overview(
                 "count": 0,
                 "updates": [],
                 "last_checked": None,
-                "error": str(exc),
+                "error": error_message('Request failed: pbs one', exc),
             }
 
     results: List[Dict[str, Any]] = []
@@ -258,13 +260,13 @@ def pve_list_updates(
             "last_checked": int(time.time()),
         }
     except Exception as exc:
-        logger.error("pve_list_updates(%s, %s) failed: %s", host_id, node, exc)
+        logger.error('pve_list_updates(%s, %s) failed: %s', log_safe(host_id), log_safe(node), log_safe(exc))
         return {
             "host_id": host_id,
             "node": node,
             "count": 0,
             "updates": [],
-            "error": str(exc),
+            "error": error_message('Request failed: pve list updates', exc),
         }
 
 
@@ -280,8 +282,8 @@ def pve_refresh_updates(
     try:
         upid = _pve(host).nodes(node).apt.update.post()
     except Exception as exc:
-        logger.error("pve_refresh_updates(%s, %s) failed: %s", host_id, node, exc)
-        raise HTTPException(status_code=502, detail=str(exc))
+        logger.error('pve_refresh_updates(%s, %s) failed: %s', log_safe(host_id), log_safe(node), log_safe(exc))
+        raise api_error(502, 'Request failed: pve refresh updates', exc)
     try:
         task_tracker.register(
             upid, host_id, node,
@@ -315,7 +317,7 @@ def pve_apply_updates(
             payload.get("packages") if isinstance(payload, dict) else None)
         host_upgrade.check_not_running(host_upgrade.pve_key(host_id, node))
     except host_upgrade.UpgradeError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+        raise api_error(exc.status_code, 'Request failed: pve apply updates', exc)
     if not _rate_limit_ok(f"pve-apply:{host_id}:{node}", seconds=300):
         raise HTTPException(
             status_code=429,
@@ -326,10 +328,10 @@ def pve_apply_updates(
         job = host_upgrade.start_pve_upgrade(
             _pve(host), host, node, packages, user_id=getattr(current_user, "id", None))
     except host_upgrade.UpgradeError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+        raise api_error(exc.status_code, 'Request failed: pve apply updates', exc)
     except Exception as exc:
-        logger.error("pve_apply_updates(%s, %s) failed: %s", host_id, node, exc)
-        raise HTTPException(status_code=502, detail=str(exc))
+        logger.error('pve_apply_updates(%s, %s) failed: %s', log_safe(host_id), log_safe(node), log_safe(exc))
+        raise api_error(502, 'Request failed: pve apply updates', exc)
     upid = job["id"]
 
     _audit(
@@ -371,13 +373,13 @@ def pbs_list_updates(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("pbs_list_updates(%s) failed: %s", server_id, exc)
+        logger.error('pbs_list_updates(%s) failed: %s', log_safe(server_id), log_safe(exc))
         return {
             "server_id": server_id,
             "name": server.name,
             "count": 0,
             "updates": [],
-            "error": str(exc),
+            "error": error_message('Request failed: pbs list updates', exc),
         }
 
 
@@ -395,8 +397,8 @@ def pbs_refresh_updates(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("pbs_refresh_updates(%s) failed: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=str(exc))
+        logger.error('pbs_refresh_updates(%s) failed: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'Request failed: pbs refresh updates', exc)
 
     try:
         task_tracker.register(
@@ -432,7 +434,7 @@ def pbs_apply_updates(
         host_upgrade.pbs_ssh_credentials(server)
         host_upgrade.check_not_running(host_upgrade.pbs_key(server_id))
     except host_upgrade.UpgradeError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+        raise api_error(exc.status_code, 'Request failed: pbs apply updates', exc)
     if not _rate_limit_ok(f"pbs-apply:{server_id}", seconds=300):
         raise HTTPException(
             status_code=429,
@@ -442,10 +444,10 @@ def pbs_apply_updates(
     try:
         job = host_upgrade.start_pbs_upgrade(server, packages, user_id=getattr(current_user, "id", None))
     except host_upgrade.UpgradeError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+        raise api_error(exc.status_code, 'Request failed: pbs apply updates', exc)
     except Exception as exc:
-        logger.error("pbs_apply_updates(%s) failed: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=str(exc))
+        logger.error('pbs_apply_updates(%s) failed: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'Request failed: pbs apply updates', exc)
     upid = job["id"]
 
     _audit(
@@ -480,7 +482,7 @@ def pbs_task_status(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/pve/{host_id}/{node}/task/{upid}")
@@ -502,4 +504,4 @@ def pve_task_status(
         result = _pve(host).nodes(node).tasks(upid).status.get()
         return result or {}
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        raise api_error(502, 'Request failed: pve task status', exc)

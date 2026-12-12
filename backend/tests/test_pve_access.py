@@ -6,6 +6,7 @@ except the role list is admin-only, per-host scoping for the one
 non-admin route, and that Proxmox failures surface as 500 with the message.
 """
 import pytest
+from tests.pve_errors import pve_error
 from fastapi.testclient import TestClient
 
 from app.core.database import SessionLocal, engine
@@ -145,7 +146,7 @@ def test_unknown_or_inactive_host_is_404(client, pve, host_id):
 
 @pytest.mark.parametrize("method,path,body,call,expected", CASES, ids=IDS)
 def test_proxmox_errors_surface_as_500(client, pve, method, path, body, call, expected):
-    pve._replies[(call[0], call[1])] = RuntimeError("400 Bad Request: parameter verification failed")
+    pve._replies[(call[0], call[1])] = pve_error("parameter verification failed", 400)
     r = client.request(method, API + "/" + str(MINE) + path, headers=_h(), json=body)
     assert r.status_code == 500
     assert "parameter verification failed" in r.json()["detail"]

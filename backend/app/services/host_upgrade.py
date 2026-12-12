@@ -28,6 +28,7 @@ from collections import deque
 from typing import Any, Callable, Dict, List, Optional
 
 from app.services.hazfs import run_on_node
+from app.core.errors import PublicError
 from app.services.host_ssh import ssh_address
 
 logger = logging.getLogger(__name__)
@@ -50,12 +51,11 @@ _APT_OPTS = ("-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-c
 _ENV = "export DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none; "
 
 
-class UpgradeError(Exception):
+class UpgradeError(PublicError):
     """A refusal the caller should report to the user; `status_code` is the HTTP status."""
 
     def __init__(self, message: str, status_code: int = 400):
-        super().__init__(message)
-        self.status_code = status_code
+        super().__init__(message, status_code)
 
 
 # ── Command building ─────────────────────────────────────────────────────────

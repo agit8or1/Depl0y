@@ -1,5 +1,7 @@
 """Backups: ad-hoc vzdump, backup job CRUD, run-now and task history, against a
 simulated Proxmox API."""
+import re
+
 import pytest
 
 from tests.pve_route_harness import ADMIN, DENIED, MINE, OPER, OTHER, VIEWER, PVEError, env  # noqa: F401
@@ -33,7 +35,7 @@ def test_vzdump_needs_operator_and_reports_errors(env):
     assert env.pve.calls == []
     env.pve.reply("POST", "nodes/pve1/vzdump", PVEError("storage 'pbs' is not online"))
     r = env.client.post(f"{API}/nodes/pve1/vzdump", headers=OPER, json={"vmid": "101"})
-    assert r.status_code == 500 and r.json()["detail"] == "storage 'pbs' is not online"
+    assert r.status_code == 500 and "storage 'pbs' is not online" in r.json()["detail"] and re.search(r"\(ref [0-9a-f]{8}\)$", r.json()["detail"])
     assert env.tracked == []
 
 
@@ -65,7 +67,7 @@ def test_job_changes_are_admin_only(env, method, path, body):
 def test_job_error_is_500(env):
     env.pve.reply("POST", "cluster/backup", PVEError("invalid schedule"))
     r = env.client.post(f"{API}/cluster/backup", headers=ADMIN, json={"schedule": "never"})
-    assert r.status_code == 500 and r.json()["detail"] == "invalid schedule"
+    assert r.status_code == 500 and "invalid schedule" in r.json()["detail"] and re.search(r"\(ref [0-9a-f]{8}\)$", r.json()["detail"])
 
 
 def test_run_now_builds_vzdump_from_job_with_overrides(env):
@@ -121,7 +123,7 @@ def test_history_single_node_skips_failing_node(env):
     assert env.client.get(f"{API}/backup/history?node=pve1", headers=VIEWER).json() == []
     env.pve.reply("GET", "cluster/resources", PVEError("no quorum"))
     r = env.client.get(f"{API}/backup/history", headers=VIEWER)
-    assert r.status_code == 500 and r.json()["detail"] == "no quorum"
+    assert r.status_code == 500 and "no quorum" in r.json()["detail"] and re.search(r"\(ref [0-9a-f]{8}\)$", r.json()["detail"])
 
 
 @pytest.mark.parametrize("method,path", [

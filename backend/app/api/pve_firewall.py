@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.core.errors import api_error
 from app.models import ProxmoxHost
 from app.api.auth import get_current_user, require_operator, require_admin
 from app.services.proxmox import ProxmoxService
@@ -32,7 +33,7 @@ def list_ipsets(host_id: int, db: Session = Depends(get_db),
     try:
         return _pve(host).cluster.firewall.ipset.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list ipsets', e)
 
 
 @router.post("/{host_id}/ipsets")
@@ -44,7 +45,7 @@ def create_ipset(host_id: int, data: dict, db: Session = Depends(get_db),
         _pve(host).cluster.firewall.ipset.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create ipset', e)
 
 
 @router.delete("/{host_id}/ipsets/{name}")
@@ -56,7 +57,7 @@ def delete_ipset(host_id: int, name: str, db: Session = Depends(get_db),
         _pve(host).cluster.firewall.ipset(name).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete ipset', e)
 
 
 @router.get("/{host_id}/ipsets/{name}")
@@ -67,7 +68,7 @@ def list_ipset_entries(host_id: int, name: str, db: Session = Depends(get_db),
     try:
         return _pve(host).cluster.firewall.ipset(name).get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list ipset entries', e)
 
 
 @router.post("/{host_id}/ipsets/{name}")
@@ -79,7 +80,7 @@ def add_ipset_entry(host_id: int, name: str, data: dict, db: Session = Depends(g
         _pve(host).cluster.firewall.ipset(name).post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not add ipset entry', e)
 
 
 @router.delete("/{host_id}/ipsets/{name}/{cidr:path}")
@@ -94,7 +95,7 @@ def remove_ipset_entry(host_id: int, name: str, cidr: str, db: Session = Depends
         _pve(host).cluster.firewall.ipset(name)(cidr.replace("/", "%2F")).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not remove ipset entry', e)
 
 
 # ── Aliases ───────────────────────────────────────────────────────────────────
@@ -107,7 +108,7 @@ def list_aliases(host_id: int, db: Session = Depends(get_db),
     try:
         return _pve(host).cluster.firewall.aliases.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list aliases', e)
 
 
 @router.post("/{host_id}/aliases")
@@ -119,7 +120,7 @@ def create_alias(host_id: int, data: dict, db: Session = Depends(get_db),
         _pve(host).cluster.firewall.aliases.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create alias', e)
 
 
 @router.put("/{host_id}/aliases/{name}")
@@ -131,7 +132,7 @@ def update_alias(host_id: int, name: str, data: dict, db: Session = Depends(get_
         _pve(host).cluster.firewall.aliases(name).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update alias', e)
 
 
 @router.delete("/{host_id}/aliases/{name}")
@@ -143,7 +144,7 @@ def delete_alias(host_id: int, name: str, db: Session = Depends(get_db),
         _pve(host).cluster.firewall.aliases(name).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete alias', e)
 
 
 # ── Cluster firewall rule update (enable/disable, reorder) ───────────────────
@@ -158,7 +159,7 @@ def update_cluster_firewall_rule(host_id: int, pos: int, data: dict,
         _pve(host).cluster.firewall.rules(pos).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update cluster firewall rule', e)
 
 
 # ── Cluster firewall options ──────────────────────────────────────────────────
@@ -171,7 +172,7 @@ def get_cluster_firewall_options(host_id: int, db: Session = Depends(get_db),
     try:
         return _pve(host).cluster.firewall.options.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get cluster firewall options', e)
 
 
 @router.put("/{host_id}/cluster/firewall/options")
@@ -184,7 +185,7 @@ def set_cluster_firewall_options(host_id: int, data: dict,
         _pve(host).cluster.firewall.options.put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not set cluster firewall options', e)
 
 
 # ── Security Groups ───────────────────────────────────────────────────────────
@@ -197,7 +198,7 @@ def list_security_groups(host_id: int, db: Session = Depends(get_db),
     try:
         return _pve(host).cluster.firewall.groups.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list security groups', e)
 
 
 @router.post("/{host_id}/security-groups")
@@ -209,7 +210,7 @@ def create_security_group(host_id: int, data: dict, db: Session = Depends(get_db
         _pve(host).cluster.firewall.groups.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create security group', e)
 
 
 @router.delete("/{host_id}/security-groups/{name}")
@@ -221,7 +222,7 @@ def delete_security_group(host_id: int, name: str, db: Session = Depends(get_db)
         _pve(host).cluster.firewall.groups(name).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete security group', e)
 
 
 @router.get("/{host_id}/security-groups/{name}")
@@ -232,7 +233,7 @@ def list_security_group_rules(host_id: int, name: str, db: Session = Depends(get
     try:
         return _pve(host).cluster.firewall.groups(name).get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list security group rules', e)
 
 
 @router.post("/{host_id}/security-groups/{name}")
@@ -245,7 +246,7 @@ def add_security_group_rule(host_id: int, name: str, data: dict,
         _pve(host).cluster.firewall.groups(name).post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not add security group rule', e)
 
 
 @router.put("/{host_id}/security-groups/{name}/{pos}")
@@ -258,7 +259,7 @@ def update_security_group_rule(host_id: int, name: str, pos: int, data: dict,
         _pve(host).cluster.firewall.groups(name)(pos).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update security group rule', e)
 
 
 @router.delete("/{host_id}/security-groups/{name}/{pos}")
@@ -271,7 +272,7 @@ def delete_security_group_rule(host_id: int, name: str, pos: int,
         _pve(host).cluster.firewall.groups(name)(pos).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete security group rule', e)
 
 
 # ── Node-level firewall ───────────────────────────────────────────────────────
@@ -284,7 +285,7 @@ def list_node_firewall_rules(host_id: int, node: str, db: Session = Depends(get_
     try:
         return _pve(host).nodes(node).firewall.rules.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list node firewall rules', e)
 
 
 @router.post("/{host_id}/nodes/{node}/firewall/rules")
@@ -297,7 +298,7 @@ def add_node_firewall_rule(host_id: int, node: str, data: dict,
         _pve(host).nodes(node).firewall.rules.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not add node firewall rule', e)
 
 
 @router.put("/{host_id}/nodes/{node}/firewall/rules/{pos}")
@@ -310,7 +311,7 @@ def update_node_firewall_rule(host_id: int, node: str, pos: int, data: dict,
         _pve(host).nodes(node).firewall.rules(pos).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update node firewall rule', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/firewall/rules/{pos}")
@@ -323,7 +324,7 @@ def delete_node_firewall_rule(host_id: int, node: str, pos: int,
         _pve(host).nodes(node).firewall.rules(pos).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete node firewall rule', e)
 
 
 @router.get("/{host_id}/nodes/{node}/firewall/options")
@@ -334,7 +335,7 @@ def get_node_firewall_options(host_id: int, node: str, db: Session = Depends(get
     try:
         return _pve(host).nodes(node).firewall.options.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get node firewall options', e)
 
 
 @router.put("/{host_id}/nodes/{node}/firewall/options")
@@ -347,4 +348,4 @@ def set_node_firewall_options(host_id: int, node: str, data: dict,
         _pve(host).nodes(node).firewall.options.put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not set node firewall options', e)

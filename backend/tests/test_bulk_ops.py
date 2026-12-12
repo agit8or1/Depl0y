@@ -7,7 +7,11 @@ fails, validation, role requirements and per-host scoping. No network, no sleeps
 import time
 import types
 
+import re
+
 import pytest
+import requests
+from tests.pve_errors import pve_error
 from fastapi.testclient import TestClient
 
 from app.api import bulk_ops
@@ -110,13 +114,13 @@ def test_bulk_power_rejects_unknown_action_before_any_call(client, pves):
 
 
 def test_bulk_power_reports_per_vm_failures_and_keeps_going(client, pves, db):
-    pves[MINE]._replies[("POST", "nodes/pve-a/qemu/101/status/start")] = RuntimeError("500: VM 101 locked")
+    pves[MINE]._replies[("POST", "nodes/pve-a/qemu/101/status/start")] = pve_error("VM 101 locked")
     pves[MINE]._replies[("POST", "nodes/pve-a/qemu/103/status/start")] = "UPID:103"
     r = post(client, "/bulk/power", {"vms": [vm(101), vm(9, host=DOWN), vm(103)], "action": "start"},
              user="admin")
     res = r.json()["results"]
     assert r.status_code == 200
-    assert res[0]["error"] == "500: VM 101 locked" and res[0]["upid"] is None
+    assert "VM 101 locked" in res[0]["error"] and re.search(r"\(ref [0-9a-f]{8}\)$", res[0]["error"]) and res[0]["upid"] is None
     assert res[1]["error"] == f"Proxmox host {DOWN} not found"
     assert res[2] == {"host_id": MINE, "node": "pve-a", "vmid": 103, "upid": "UPID:103", "error": None}
 
@@ -176,12 +180,12 @@ def test_rolling_restart_force_uses_stop_and_gives_up_waiting_after_120s(client,
 
 def test_rolling_restart_failure_marks_vm_failed_and_continues(client, pves, sleeps):
     pves[MINE]._replies.update({
-        ("POST", "nodes/pve-a/qemu/101/status/shutdown"): RuntimeError("500: no such VM"),
+        ("POST", "nodes/pve-a/qemu/101/status/shutdown"): pve_error("no such VM"),
         ("GET", "nodes/pve-a/qemu/102/status/current"): {"status": "stopped"},
     })
     r = post(client, "/bulk/rolling-restart", {"vms": [vm(101), vm(102)], "delay_seconds": 0})
     res = r.json()["results"]
-    assert res[0]["status"] == "failed" and res[0]["error"] == "500: no such VM"
+    assert res[0]["status"] == "failed" and "no such VM" in res[0]["error"]
     assert res[0]["start_upid"] is None
     assert res[1]["status"] == "restarted"
     assert ("POST", "nodes/pve-a/qemu/101/status/start", {}) not in pves[MINE]._calls
@@ -208,12 +212,12 @@ def test_bulk_snapshot_expands_template_and_sends_params(client, pves):
 
 def test_bulk_snapshot_defaults_truncation_and_errors(client, pves):
     pves[MINE]._replies[("GET", "nodes/pve-a/qemu/101/config")] = {"name": "x" * 60}
-    pves[MINE]._replies[("POST", "nodes/pve-a/qemu/102/snapshot")] = RuntimeError("snapshot feature not available")
+    pves[MINE]._replies[("POST", "nodes/pve-a/qemu/102/snapshot")] = pve_error("snapshot feature not available")
     r = post(client, "/bulk/snapshot", {"vms": [vm(101), vm(102)], "snapname_template": "{name}"})
     first, second = r.json()["results"]
     assert first["snapname"] == "x" * 40 and first["error"] is None
     assert writes(pves[MINE])[0][2] == {"snapname": "x" * 40, "description": "Bulk snapshot", "vmstate": 0}
-    assert second["error"] == "snapshot feature not available" and second["upid"] is None
+    assert "snapshot feature not available" in second["error"] and second["upid"] is None
 
 
 def test_bulk_delete_snapshots_removes_only_old_ones(client, pves):
@@ -225,14 +229,15 @@ def test_bulk_delete_snapshots_removes_only_old_ones(client, pves):
         {"name": "nodate"},
         {"name": "current"},
     ]
-    pves[MINE]._replies[("DELETE", "nodes/pve-a/qemu/101/snapshot/stuck")] = RuntimeError("locked")
-    pves[MINE]._replies[("GET", "nodes/pve-a/qemu/102/snapshot")] = RuntimeError("no such VM")
+    pves[MINE]._replies[("DELETE", "nodes/pve-a/qemu/101/snapshot/stuck")] = pve_error("locked")
+    pves[MINE]._replies[("GET", "nodes/pve-a/qemu/102/snapshot")] = pve_error("no such VM")
     r = post(client, "/bulk/delete-snapshots", {"vms": [vm(101), vm(102)], "older_than_days": 7})
     assert writes(pves[MINE]) == [("DELETE", "nodes/pve-a/qemu/101/snapshot/old", {}),
                                   ("DELETE", "nodes/pve-a/qemu/101/snapshot/stuck", {})]
     a, b = r.json()["results"]
-    assert a["deleted"] == ["old"] and a["errors"] == [{"snap": "stuck", "error": "locked"}]
-    assert b["deleted"] == [] and b["errors"] == [{"snap": "*", "error": "no such VM"}]
+    assert a["deleted"] == ["old"] and [e["snap"] for e in a["errors"]] == ["stuck"]
+    assert "locked" in a["errors"][0]["error"] and re.search(r"\(ref [0-9a-f]{8}\)$", a["errors"][0]["error"])
+    assert b["deleted"] == [] and [e["snap"] for e in b["errors"]] == ["*"] and "no such VM" in b["errors"][0]["error"]
 
 
 # ── bulk config ───────────────────────────────────────────────────────────
@@ -266,7 +271,7 @@ def test_bulk_config_preview_diffs_only_changes(client, pves):
 # ── bulk migrate ──────────────────────────────────────────────────────────
 
 def test_bulk_migrate_sends_target_and_flags(client, pves):
-    pves[MINE]._replies[("POST", "nodes/pve-b/qemu/102/migrate")] = RuntimeError("storage 'local-lvm' not available")
+    pves[MINE]._replies[("POST", "nodes/pve-b/qemu/102/migrate")] = pve_error("storage 'local-lvm' not available")
     r = post(client, "/bulk/migrate", {"vms": [vm(101), vm(102, node="pve-b")], "target_node": "pve-c",
                                        "with_local_disks": True})
     assert writes(pves[MINE]) == [
@@ -274,7 +279,7 @@ def test_bulk_migrate_sends_target_and_flags(client, pves):
         ("POST", "nodes/pve-b/qemu/102/migrate", {"target": "pve-c", "online": 1, "with_local_disks": 1}),
     ]
     a, b = r.json()["results"]
-    assert a["error"] is None and b["error"] == "storage 'local-lvm' not available"
+    assert a["error"] is None and "storage 'local-lvm' not available" in b["error"]
     post(client, "/bulk/migrate", {"vms": [vm(103)], "target_node": "pve-c", "online": False})
     assert writes(pves[MINE])[-1][2] == {"target": "pve-c", "online": 0, "with_local_disks": 0}
 
@@ -375,7 +380,7 @@ def test_script_nightly_snapshot_only_running_and_counts(client, pves):
     _cluster(pves[MINE], [{"vmid": 101, "node": "pve-a", "name": "web", "status": "running"},
                           {"vmid": 102, "node": "pve-a", "name": "off", "status": "stopped"},
                           {"vmid": 201, "node": "pve-b", "name": "db", "status": "running"}])
-    pves[MINE]._replies[("POST", "nodes/pve-b/qemu/201/snapshot")] = RuntimeError("locked")
+    pves[MINE]._replies[("POST", "nodes/pve-b/qemu/201/snapshot")] = pve_error("locked")
     today = time.strftime("%Y%m%d", time.gmtime())
     r = post(client, "/scripts/nightly-snapshot", {"host_id": MINE, "dry_run": False,
                                                    "snapname_template": "n_{name}_{date}"})
@@ -449,10 +454,10 @@ def test_script_health_check_audit_and_rebalancer(client, pves):
 
 
 def test_script_proxmox_listing_failure_is_500(client, pves):
-    pves[MINE]._replies[("GET", "cluster/resources")] = RuntimeError("401 Unauthorized")
+    pves[MINE]._replies[("GET", "cluster/resources")] = pve_error("Unauthorized", 401)
     r = post(client, "/scripts/vm-health-check", {"host_id": MINE})
-    assert r.status_code == 500 and r.json()["detail"] == "401 Unauthorized"
-    pves[MINE]._replies[("GET", "nodes")] = RuntimeError("connection refused")
+    assert r.status_code == 500 and "401 Unauthorized" in r.json()["detail"]
+    pves[MINE]._replies[("GET", "nodes")] = requests.exceptions.ConnectionError("connection refused")
     r = post(client, "/scripts/nightly-snapshot", {"host_id": MINE, "dry_run": False})
     assert r.status_code == 500 and writes(pves[MINE]) == []
 

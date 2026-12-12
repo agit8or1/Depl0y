@@ -6,6 +6,8 @@ from typing import Optional, Dict
 from datetime import datetime
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_message
 from app.core.security import encrypt_data, decrypt_data
 from app.api.auth import (
     accessible_host_ids, ensure_host_access, get_current_user, require_admin, require_operator,
@@ -267,7 +269,7 @@ def test_idrac_connection(
             return {"status": "success", "message": f"Connected to {host.idrac_type or 'BMC'} successfully"}
         return {"status": "error", "message": "Connection established but Redfish response invalid"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test idrac connection', e)}
 
 
 @router.get("/{host_id}/info")
@@ -281,7 +283,7 @@ def get_server_info(
     try:
         return client.get_system_info()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/power")
@@ -296,7 +298,7 @@ def get_power_state(
         state = client.get_power_state()
         return {"host_id": host_id, "power_state": state}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/{host_id}/power/{action}")
@@ -313,12 +315,12 @@ def power_action(
     client = _build_client(host)
     try:
         result = client.power_action(action)
-        logger.info(f"Power action '{action}' on host {host_id} by {current_user.username}")
+        logger.info("Power action '%s' on host %s by %s", log_safe(action), log_safe(host_id), log_safe(current_user.username))
         return {"status": "success", "action": action, "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: power action', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/logs")
@@ -334,7 +336,7 @@ def get_event_log(
         entries = client.get_event_log(limit=limit)
         return {"host_id": host_id, "entries": entries}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/thermal")
@@ -348,7 +350,7 @@ def get_thermal(
     try:
         return client.get_thermal()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/power-usage")
@@ -362,7 +364,7 @@ def get_power_usage(
     try:
         return client.get_power_usage()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/manager")
@@ -376,7 +378,7 @@ def get_manager_info(
     try:
         return client.get_manager_info()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/network")
@@ -390,7 +392,7 @@ def get_network_interfaces(
     try:
         return client.get_network_interfaces()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.patch("/{host_id}/network/{iface_id}")
@@ -408,7 +410,7 @@ def patch_network_interface(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/processors")
@@ -422,7 +424,7 @@ def get_processors(
     try:
         return client.get_processors()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/memory")
@@ -436,7 +438,7 @@ def get_memory_modules(
     try:
         return client.get_memory_modules()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/storage")
@@ -450,7 +452,7 @@ def get_storage(
     try:
         return client.get_storage()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/firmware")
@@ -464,7 +466,7 @@ def get_firmware_inventory(
     try:
         return client.get_firmware_inventory()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{host_id}/sensors")
@@ -479,7 +481,7 @@ def get_sensors(
     try:
         return client.get_sensors()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -498,8 +500,8 @@ def _ssh_ok(fn, *args, empty, label="ssh", **kwargs):
         return fn(*args, **kwargs)
     except Exception as e:
         import logging as _log
-        _log.getLogger(__name__).info(f"{label}: SSH unavailable: {e}")
-        return {**empty, "_ssh_error": str(e)}
+        _log.getLogger(__name__).info('%s: SSH unavailable: %s', log_safe(label), log_safe(e))
+        return {**empty, "_ssh_error": error_message('Request failed: ssh ok', e)}
 
 
 def _get_ssh_creds(obj, hostname_attr: str = "hostname"):
@@ -527,7 +529,7 @@ def run_ssh_update(host_id: int, current_user: User = Depends(require_admin), db
         from app.services.ssh_hw import run_system_update
         return run_system_update(ssh_host, username, password)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+        raise api_error(502, 'SSH error', e)
 
 @router.post("/standalone/{bmc_id}/ssh/update")
 def run_standalone_ssh_update(bmc_id: int, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -538,7 +540,7 @@ def run_standalone_ssh_update(bmc_id: int, current_user: User = Depends(require_
         from app.services.ssh_hw import run_system_update
         return run_system_update(ssh_host, username, password)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+        raise api_error(502, 'SSH error', e)
 
 @router.get("/{host_id}/ssh/test")
 def test_ssh_connection(host_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -549,7 +551,7 @@ def test_ssh_connection(host_id: int, current_user: User = Depends(get_current_u
         test_ssh(ssh_host, username, password)
         return {"status": "success", "message": f"SSH connection to {ssh_host} successful"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test ssh connection', e)}
 
 
 @router.get("/{host_id}/ssh/hardware")
@@ -572,7 +574,7 @@ def get_ssh_network(host_id: int, current_user: User = Depends(get_current_user)
         from app.services.ssh_hw import get_network_info
         return get_network_info(ssh_host, username, password)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+        raise api_error(502, 'SSH error', e)
 
 @router.get("/{host_id}/ssh/firmware")
 def get_ssh_firmware(host_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -582,7 +584,7 @@ def get_ssh_firmware(host_id: int, current_user: User = Depends(get_current_user
         from app.services.ssh_hw import get_firmware_info
         return get_firmware_info(ssh_host, username, password)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+        raise api_error(502, 'SSH error', e)
 
 @router.get("/{host_id}/ssh/logs")
 def get_ssh_logs(host_id: int, limit: int = 100, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -640,7 +642,7 @@ def test_node_idrac(node_id: int, current_user: User = Depends(get_current_user)
         msg = f"Connected to {node.idrac_type or 'BMC'} successfully" if success else "Connection established but Redfish response invalid"
         return {"status": "success" if success else "error", "message": msg}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test node idrac', e)}
 
 
 @router.get("/node/{node_id}/info")
@@ -650,7 +652,7 @@ def get_node_idrac_info(node_id: int, current_user: User = Depends(get_current_u
     try:
         return client.get_system_info()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/node/{node_id}/power")
@@ -660,7 +662,7 @@ def get_node_power_state(node_id: int, current_user: User = Depends(get_current_
     try:
         return {"node_id": node_id, "power_state": client.get_power_state()}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/node/{node_id}/clear-sel")
@@ -669,12 +671,12 @@ def node_clear_sel(node_id: int, current_user: User = Depends(require_admin), db
     try:
         result = _build_client_from_obj(node).clear_sel()
         _bust_node_sel_cache(node_id)
-        logger.info(f"SEL cleared on node {node_id} by {current_user.username}")
+        logger.info('SEL cleared on node %s by %s', log_safe(node_id), log_safe(current_user.username))
         return {"status": "success", "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: node clear sel', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/{host_id}/clear-sel")
@@ -682,12 +684,12 @@ def host_clear_sel(host_id: int, current_user: User = Depends(require_admin), db
     host = _get_host_or_404(db, host_id)
     try:
         result = _build_client_from_obj(host).clear_sel()
-        logger.info(f"SEL cleared on host {host_id} by {current_user.username}")
+        logger.info('SEL cleared on host %s by %s', log_safe(host_id), log_safe(current_user.username))
         return {"status": "success", "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: host clear sel', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/standalone/{bmc_id}/clear-sel")
@@ -697,12 +699,12 @@ def standalone_clear_sel(bmc_id: int, current_user: User = Depends(require_admin
         raise HTTPException(status_code=404, detail="Standalone BMC not found")
     try:
         result = _build_client_from_obj(bmc).clear_sel()
-        logger.info(f"SEL cleared on standalone BMC {bmc_id} by {current_user.username}")
+        logger.info('SEL cleared on standalone BMC %s by %s', log_safe(bmc_id), log_safe(current_user.username))
         return {"status": "success", "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: standalone clear sel', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/node/{node_id}/power/{action}")
@@ -714,12 +716,12 @@ def node_power_action(node_id: int, action: str = Path(...), current_user: User 
     client = _build_client_from_obj(node)
     try:
         result = client.power_action(action)
-        logger.info(f"Power action '{action}' on node {node_id} by {current_user.username}")
+        logger.info("Power action '%s' on node %s by %s", log_safe(action), log_safe(node_id), log_safe(current_user.username))
         return {"status": "success", "action": action, "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: node power action', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 _node_sel_cache: dict[tuple, tuple[float, list]] = {}
@@ -741,7 +743,7 @@ def get_node_event_log(node_id: int, limit: int = 50, current_user: User = Depen
         _node_sel_cache[key] = (now, entries)
         return {"node_id": node_id, "entries": entries}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 def _bust_node_sel_cache(node_id: int):
@@ -819,7 +821,7 @@ def test_node_ssh(node_id: int, current_user: User = Depends(get_current_user), 
         test_ssh(ssh_host, username, password)
         return {"status": "success", "message": f"SSH connection to {ssh_host} successful"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test node ssh', e)}
 
 
 @router.get("/node/{node_id}/ssh/hardware")
@@ -966,7 +968,7 @@ def test_standalone_bmc(
             return {"status": "success", "message": f"Connected to {bmc.idrac_type} successfully"}
         return {"status": "error", "message": "Connection established but Redfish response invalid"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test standalone bmc', e)}
 
 
 @router.get("/standalone/{bmc_id}/info")
@@ -982,7 +984,7 @@ def get_standalone_info(
     try:
         return client.get_system_info()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/standalone/{bmc_id}/power/{action}")
@@ -1003,9 +1005,9 @@ def standalone_power_action(
         result = client.power_action(action)
         return {"status": "success", "action": action, "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: standalone power action', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/standalone/{bmc_id}/logs")
@@ -1023,7 +1025,7 @@ def get_standalone_logs(
         entries = client.get_event_log(limit=limit)
         return {"bmc_id": bmc_id, "entries": entries}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/standalone/{bmc_id}/thermal")
@@ -1039,7 +1041,7 @@ def get_standalone_thermal(
     try:
         return client.get_thermal()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/standalone/{bmc_id}/power-usage")
@@ -1055,7 +1057,7 @@ def get_standalone_power_usage(
     try:
         return client.get_power_usage()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/standalone/{bmc_id}/manager")
@@ -1064,7 +1066,7 @@ def get_standalone_manager(bmc_id: int, current_user: User = Depends(get_current
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_manager_info()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/network")
 def get_standalone_network(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1072,7 +1074,7 @@ def get_standalone_network(bmc_id: int, current_user: User = Depends(get_current
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_network_interfaces()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.patch("/standalone/{bmc_id}/network/{iface_id}")
 def patch_standalone_network(bmc_id: int, iface_id: str, config: dict, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -1081,7 +1083,7 @@ def patch_standalone_network(bmc_id: int, iface_id: str, config: dict, current_u
     client = _build_client_from_obj(bmc)
     try: return client.patch_network_interface(iface_id, config)
     except HTTPException: raise
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/processors")
 def get_standalone_processors(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1089,7 +1091,7 @@ def get_standalone_processors(bmc_id: int, current_user: User = Depends(get_curr
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_processors()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/memory")
 def get_standalone_memory(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1097,7 +1099,7 @@ def get_standalone_memory(bmc_id: int, current_user: User = Depends(get_current_
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_memory_modules()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/storage")
 def get_standalone_storage(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1105,7 +1107,7 @@ def get_standalone_storage(bmc_id: int, current_user: User = Depends(get_current
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_storage()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/firmware")
 def get_standalone_firmware(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1113,7 +1115,7 @@ def get_standalone_firmware(bmc_id: int, current_user: User = Depends(get_curren
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_firmware_inventory()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/sensors")
 def get_standalone_sensors(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1122,7 +1124,7 @@ def get_standalone_sensors(bmc_id: int, current_user: User = Depends(get_current
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.get_sensors()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/standalone/{bmc_id}/ssh/test")
 def test_standalone_ssh(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1134,7 +1136,7 @@ def test_standalone_ssh(bmc_id: int, current_user: User = Depends(get_current_us
         test_ssh(ssh_host, username, password)
         return {"status": "success", "message": f"SSH connection to {ssh_host} successful"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test standalone ssh', e)}
 
 @router.get("/standalone/{bmc_id}/ssh/hardware")
 def get_standalone_ssh_hardware(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1144,7 +1146,7 @@ def get_standalone_ssh_hardware(bmc_id: int, current_user: User = Depends(get_cu
     try:
         from app.services.ssh_hw import get_hardware_info
         return get_hardware_info(ssh_host, username, password)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)
 
 @router.get("/standalone/{bmc_id}/ssh/network")
 def get_standalone_ssh_network(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1154,7 +1156,7 @@ def get_standalone_ssh_network(bmc_id: int, current_user: User = Depends(get_cur
     try:
         from app.services.ssh_hw import get_network_info
         return get_network_info(ssh_host, username, password)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)
 
 @router.get("/standalone/{bmc_id}/ssh/firmware")
 def get_standalone_ssh_firmware(bmc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1164,7 +1166,7 @@ def get_standalone_ssh_firmware(bmc_id: int, current_user: User = Depends(get_cu
     try:
         from app.services.ssh_hw import get_firmware_info
         return get_firmware_info(ssh_host, username, password)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)
 
 @router.get("/standalone/{bmc_id}/ssh/logs")
 def get_standalone_ssh_logs(bmc_id: int, limit: int = 100, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1174,4 +1176,4 @@ def get_standalone_ssh_logs(bmc_id: int, limit: int = 100, current_user: User = 
     try:
         from app.services.ssh_hw import get_log_entries
         return get_log_entries(ssh_host, username, password, limit=limit)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)

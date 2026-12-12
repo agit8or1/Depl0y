@@ -1,4 +1,5 @@
 """Proxmox VE API integration service"""
+from app.core.logsafe import log_safe
 from typing import List, Dict, Optional, Any
 from proxmoxer import ProxmoxAPI
 from proxmoxer.core import ResourceException
@@ -749,7 +750,7 @@ class ProxmoxService:
         """Start a VM"""
         try:
             self.proxmox.nodes(node_name).qemu(vmid).status.start.post()
-            logger.info(f"Started VM {vmid}")
+            logger.info('Started VM %s', log_safe(vmid))
             return True
         except ResourceException as e:
             logger.error(f"Failed to start VM: {e}")
@@ -759,7 +760,7 @@ class ProxmoxService:
         """Stop a VM (graceful shutdown)"""
         try:
             self.proxmox.nodes(node_name).qemu(vmid).status.shutdown.post()
-            logger.info(f"Stopped VM {vmid}")
+            logger.info('Stopped VM %s', log_safe(vmid))
             return True
         except ResourceException as e:
             logger.error(f"Failed to stop VM: {e}")
@@ -769,7 +770,7 @@ class ProxmoxService:
         """Shutdown a VM (force power off)"""
         try:
             self.proxmox.nodes(node_name).qemu(vmid).status.stop.post()
-            logger.info(f"Powered off VM {vmid}")
+            logger.info('Powered off VM %s', log_safe(vmid))
             return True
         except ResourceException as e:
             logger.error(f"Failed to power off VM: {e}")
@@ -779,7 +780,7 @@ class ProxmoxService:
         """Restart a VM"""
         try:
             self.proxmox.nodes(node_name).qemu(vmid).status.reboot.post()
-            logger.info(f"Restarted VM {vmid}")
+            logger.info('Restarted VM %s', log_safe(vmid))
             return True
         except ResourceException as e:
             logger.error(f"Failed to restart VM: {e}")

@@ -7,6 +7,8 @@ from datetime import datetime
 import re
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_message, error_brief
 from app.core.security import encrypt_data, decrypt_data
 from app.models import ProxmoxHost, ProxmoxNode
 from app.api.auth import (
@@ -308,7 +310,7 @@ async def test_new_connection(
         }
 
     except Exception as e:
-        error_msg = str(e)
+        error_msg = error_brief(e)
         # Simplify common SSL errors
         if "SSL" in error_msg or "certificate" in error_msg.lower():
             error_msg = "SSL certificate error — try disabling SSL verification"
@@ -342,7 +344,7 @@ async def create_proxmox_host(
     """Create a new Proxmox host (admin only)"""
     import logging
     logger = logging.getLogger(__name__)
-    logger.info(f"Received Proxmox host create request: name={host_data.name}, hostname={host_data.hostname}, username={host_data.username}, has_password={bool(host_data.password)}, has_token_id={bool(host_data.api_token_id)}, has_token_secret={bool(host_data.api_token_secret)}")
+    logger.info('Received Proxmox host create request: name=%s, hostname=%s, username=%s, has_password=%s, has_token_id=%s, has_token_secret=%s', log_safe(host_data.name), log_safe(host_data.hostname), log_safe(host_data.username), log_safe(bool(host_data.password)), log_safe(bool(host_data.api_token_id)), log_safe(bool(host_data.api_token_secret)))
 
     # Check if name already exists
     existing_host = db.query(ProxmoxHost).filter(ProxmoxHost.name == host_data.name).first()
@@ -388,8 +390,8 @@ async def create_proxmox_host(
         db.refresh(new_host)
     except Exception as e:
         db.rollback()
-        logger.error(f"Database error creating host '{host_data.name}': {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}. The database schema may be out of date — restart the backend to apply migrations.")
+        logger.error("Database error creating host '%s': %s", log_safe(host_data.name), log_safe(e), exc_info=True)
+        raise api_error(500, 'Database error', e)
 
     # Test connection
     try:
@@ -401,7 +403,7 @@ async def create_proxmox_host(
     except Exception as e:
         db.delete(new_host)
         db.commit()
-        raise HTTPException(status_code=400, detail=f"Failed to connect: {str(e)}")
+        raise api_error(400, 'Failed to connect', e)
 
     return new_host
 
@@ -683,7 +685,7 @@ async def test_proxmox_connection(
         else:
             return {"status": "error", "message": "Connection failed"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test proxmox connection', e)}
 
 
 @router.post("/{host_id}/poll")
@@ -813,7 +815,7 @@ async def get_node_storage(
         return {"storage": storage_list}
     except Exception as e:
         logger.error(f"Failed to get storage for node {node.node_name}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to get storage: {str(e)}")
+        raise api_error(500, 'Failed to get storage', e)
 
 
 @router.get("/nodes/{node_id}/network")
@@ -838,7 +840,7 @@ async def get_node_network(
         return {"network": network_list}
     except Exception as e:
         logger.error(f"Failed to get network for node {node.node_name}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to get network: {str(e)}")
+        raise api_error(500, 'Failed to get network', e)
 
 
 @router.patch("/nodes/{node_id}/idrac", response_model=ProxmoxNodeResponse)
@@ -910,8 +912,8 @@ async def get_host_version(
         pve_cache.set(cache_key, response, ttl=300)
         return response
     except Exception as e:
-        logger.warning(f"Failed to fetch version for host {host_id}: {e}")
-        raise HTTPException(status_code=502, detail=f"Could not reach host: {str(e)}")
+        logger.warning('Failed to fetch version for host %s: %s', log_safe(host_id), log_safe(e))
+        raise api_error(502, 'Could not reach host', e)
 
 
 @router.post("/{host_id}/reconnect")
@@ -960,7 +962,7 @@ async def reconnect_proxmox_host(
         else:
             return {"status": "error", "message": "Connection test failed", "latency_ms": latency_ms}
     except Exception as e:
-        return {"status": "error", "message": str(e), "latency_ms": None}
+        return {"status": "error", "message": error_message('Request failed: reconnect proxmox host', e), "latency_ms": None}
 
 
 @router.get("/{host_id}/datacenter/summary")
@@ -1160,5 +1162,5 @@ async def get_datacenter_summary(
         return response
 
     except Exception as e:
-        logger.error(f"Failed to get datacenter summary for host {host_id}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to fetch datacenter summary: {str(e)}")
+        logger.error('Failed to get datacenter summary for host %s: %s', log_safe(host_id), log_safe(e))
+        raise api_error(500, 'Failed to fetch datacenter summary', e)

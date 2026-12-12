@@ -5,6 +5,7 @@ nodes/{node}/status with command=<shutdown|reboot>, refuse anything else
 before reaching Proxmox, be admin-only, and turn Proxmox failures into 502.
 """
 import pytest
+from tests.pve_errors import pve_error
 from fastapi.testclient import TestClient
 
 from app.core.database import SessionLocal, engine
@@ -105,7 +106,7 @@ def test_admin_reaches_any_host(client, pve):
 
 
 def test_proxmox_failure_is_502(client, pve):
-    pve._replies[("POST", "nodes/pve2/status")] = RuntimeError("403 Forbidden: Permission check failed (Sys.PowerMgmt)")
+    pve._replies[("POST", "nodes/pve2/status")] = pve_error("Permission check failed (/nodes/pve2, Sys.PowerMgmt)", 403)
     r = client.post(f"{API}/{MINE}/nodes/pve2/status/shutdown", headers=_h())
     assert r.status_code == 502
     assert r.json()["detail"].startswith("Proxmox error:") and "Sys.PowerMgmt" in r.json()["detail"]

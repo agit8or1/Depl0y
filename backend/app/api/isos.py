@@ -15,6 +15,8 @@ import bz2
 import subprocess
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_brief
 from app.core.config import settings
 from app.models import ISOImage, OSType, User
 from app.api.auth import get_current_user, require_admin, require_operator
@@ -275,7 +277,7 @@ def process_iso_file(
         upload_progress[upload_id] = {
             "status": "error",
             "progress": 0,
-            "message": f"Error: {str(e)}"
+            "message": f"Error: {error_brief(e)}"
         }
         # Clean up on error
         if os.path.exists(storage_path):
@@ -390,7 +392,7 @@ async def upload_iso(
         # Clean up temp file if database operation fails
         if 'temp_path' in locals() and os.path.exists(temp_path):
             os.remove(temp_path)
-        raise HTTPException(status_code=500, detail=f"Failed to upload ISO: {str(e)}")
+        raise api_error(500, 'Failed to upload ISO', e)
 
 
 @router.post("/download", response_model=ISOImageResponse, status_code=status.HTTP_201_CREATED)
@@ -459,7 +461,7 @@ async def download_iso_from_url(
         db.commit()
         db.refresh(new_iso)
 
-        logger.info(f"Queued ISO download for '{download_request.name}' (ID: {new_iso.id}) from {download_request.url}")
+        logger.info("Queued ISO download for '%s' (ID: %s) from %s", log_safe(download_request.name), log_safe(new_iso.id), log_safe(download_request.url))
 
         # Spawn download in completely separate process using standalone script
         # This ensures it doesn't block the FastAPI worker at all
@@ -486,7 +488,7 @@ async def download_iso_from_url(
         return new_iso
 
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to queue ISO download: {str(e)}")
+        raise api_error(500, 'Failed to queue ISO download', e)
 
 
 @router.get("/{iso_id}", response_model=ISOImageResponse)
@@ -518,7 +520,7 @@ async def delete_iso(
         try:
             os.remove(iso.storage_path)
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to delete file: {str(e)}")
+            raise api_error(500, 'Failed to delete file', e)
 
     # Delete from database
     db.delete(iso)

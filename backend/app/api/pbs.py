@@ -6,6 +6,8 @@ from typing import Optional
 from datetime import datetime
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_message
 from app.core.security import encrypt_data, decrypt_data
 from app.api.auth import get_current_user, require_admin
 from app.models.database import PBSServer, User
@@ -231,7 +233,7 @@ def test_pbs_idrac(
             return {"status": "success", "message": f"Connected to {server.idrac_type or 'BMC'} successfully"}
         return {"status": "error", "message": "Connection established but Redfish response invalid"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test pbs idrac', e)}
 
 
 @router.get("/{server_id}/idrac/info")
@@ -245,7 +247,7 @@ def get_pbs_idrac_info(
     try:
         return client.get_system_info()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{server_id}/idrac/power")
@@ -260,7 +262,7 @@ def get_pbs_power_state(
         state = client.get_power_state()
         return {"server_id": server_id, "power_state": state}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.post("/{server_id}/idrac/power/{action}")
@@ -279,9 +281,9 @@ def pbs_power_action(
         result = client.power_action(action)
         return {"status": "success", "action": action, "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: pbs power action', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 _sel_cache: dict[tuple, tuple[float, list]] = {}
@@ -308,7 +310,7 @@ def get_pbs_event_log(
         _sel_cache[cache_key] = (now, entries)
         return {"server_id": server_id, "entries": entries}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 def _bust_pbs_sel_cache(server_id: int):
@@ -328,7 +330,7 @@ def get_pbs_thermal(
     try:
         return client.get_thermal()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{server_id}/idrac/power-usage")
@@ -342,7 +344,7 @@ def get_pbs_power_usage(
     try:
         return client.get_power_usage()
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{server_id}/idrac/manager")
@@ -350,14 +352,14 @@ def get_pbs_manager_info(server_id: int, current_user: User = Depends(get_curren
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_manager_info()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/{server_id}/idrac/network")
 def get_pbs_network(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_network_interfaces()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.patch("/{server_id}/idrac/network/{iface_id}")
 def patch_pbs_network(server_id: int, iface_id: str, config: dict, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -365,35 +367,35 @@ def patch_pbs_network(server_id: int, iface_id: str, config: dict, current_user:
     client = _build_client(server)
     try: return client.patch_network_interface(iface_id, config)
     except HTTPException: raise
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/{server_id}/idrac/processors")
 def get_pbs_processors(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_processors()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/{server_id}/idrac/memory")
 def get_pbs_memory(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_memory_modules()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/{server_id}/idrac/storage")
 def get_pbs_storage(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_storage()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.get("/{server_id}/idrac/firmware")
 def get_pbs_firmware(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_firmware_inventory()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.post("/{server_id}/idrac/clear-sel")
 def clear_pbs_sel(server_id: int, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -402,12 +404,12 @@ def clear_pbs_sel(server_id: int, current_user: User = Depends(require_admin), d
     try:
         result = client.clear_sel()
         _bust_pbs_sel_cache(server_id)
-        logger.info(f"SEL cleared on PBS {server_id} by {current_user.username}")
+        logger.info('SEL cleared on PBS %s by %s', log_safe(server_id), log_safe(current_user.username))
         return {"status": "success", "result": result}
     except BmcNotSupported as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: clear pbs sel', e)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+        raise api_error(502, 'Redfish error', e)
 
 
 @router.get("/{server_id}/idrac/sensors")
@@ -416,7 +418,7 @@ def get_pbs_sensors(server_id: int, current_user: User = Depends(get_current_use
     server = _get_or_404(db, server_id)
     client = _build_client(server)
     try: return client.get_sensors()
-    except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
+    except Exception as e: raise api_error(502, 'Redfish error', e)
 
 @router.post("/{server_id}/idrac/ssh/update")
 def run_pbs_ssh_update(server_id: int, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
@@ -425,7 +427,7 @@ def run_pbs_ssh_update(server_id: int, current_user: User = Depends(require_admi
     try:
         from app.services.ssh_hw import run_system_update
         return run_system_update(host, user, pw)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)
 
 @router.get("/{server_id}/idrac/ssh/test")
 def test_pbs_ssh(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -437,7 +439,7 @@ def test_pbs_ssh(server_id: int, current_user: User = Depends(get_current_user),
         test_ssh(host, user, pw)
         return {"status": "success", "message": f"SSH connection to {host} successful"}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return {"status": "error", "message": error_message('Could not test pbs ssh', e)}
 
 @router.get("/{server_id}/idrac/ssh/hardware")
 def get_pbs_ssh_hardware(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -450,10 +452,10 @@ def get_pbs_ssh_hardware(server_id: int, current_user: User = Depends(get_curren
         # SSH may not be usable on some BMCs (iDRAC CLI doesn't run Linux
         # commands). Return empty shape so the frontend falls back to Redfish
         # cleanly instead of erroring.
-        logger.info(f"SSH hardware unavailable for pbs:{server_id} ({host}): {e}")
+        logger.info('SSH hardware unavailable for pbs:%s (%s): %s', log_safe(server_id), log_safe(host), log_safe(e))
         return {"processors": [], "modules": [], "controllers": [], "system": {},
                 "max_temp_c": None, "consumed_watts": None, "raid_arrays": [],
-                "_ssh_error": str(e)}
+                "_ssh_error": error_message('Could not get pbs ssh hardware', e)}
 
 @router.get("/{server_id}/idrac/ssh/network")
 def get_pbs_ssh_network(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -462,7 +464,7 @@ def get_pbs_ssh_network(server_id: int, current_user: User = Depends(get_current
     try:
         from app.services.ssh_hw import get_network_info
         return get_network_info(host, user, pw)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)
 
 @router.get("/{server_id}/idrac/ssh/firmware")
 def get_pbs_ssh_firmware(server_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -471,7 +473,7 @@ def get_pbs_ssh_firmware(server_id: int, current_user: User = Depends(get_curren
     try:
         from app.services.ssh_hw import get_firmware_info
         return get_firmware_info(host, user, pw)
-    except Exception as e: raise HTTPException(status_code=502, detail=f"SSH error: {str(e)}")
+    except Exception as e: raise api_error(502, 'SSH error', e)
 
 @router.get("/{server_id}/idrac/ssh/logs")
 def get_pbs_ssh_logs(server_id: int, limit: int = 100, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -481,5 +483,5 @@ def get_pbs_ssh_logs(server_id: int, limit: int = 100, current_user: User = Depe
         from app.services.ssh_hw import get_log_entries
         return get_log_entries(host, user, pw, limit=limit)
     except Exception as e:
-        logger.info(f"SSH logs unavailable for pbs:{server_id} ({host}): {e}")
-        return {"entries": [], "_ssh_error": str(e)}
+        logger.info('SSH logs unavailable for pbs:%s (%s): %s', log_safe(server_id), log_safe(host), log_safe(e))
+        return {"entries": [], "_ssh_error": error_message('Could not get pbs ssh logs', e)}

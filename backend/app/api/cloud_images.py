@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from typing import List
 from pydantic import BaseModel, field_validator
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_message, error_brief
 from app.models import CloudImage
 from app.api.auth import ensure_host_access, get_current_user, require_admin, require_operator, scope_to_hosts
 import logging
@@ -63,7 +65,7 @@ def list_cloud_images(
         return images
     except Exception as e:
         logger.error(f"Failed to list cloud images: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list cloud images', e)
 
 
 def _img(name, filename, os_type, version, url):
@@ -256,7 +258,7 @@ def populate_default_cloud_images(db: Session):
     except Exception as e:
         db.rollback()
         logger.error(f"populate_default_cloud_images failed: {e}", exc_info=True)
-        return {"added": [], "errors": [str(e)]}
+        return {"added": [], "errors": [error_message('Request failed: populate default cloud images', e)]}
 
 
 @router.post("/fetch-latest")
@@ -356,10 +358,10 @@ def fetch_latest_cloud_images(
                         "old_url": old_url,
                         "new_url": image.download_url
                     })
-                    logger.info(f"Updated cloud image: {image.name}")
+                    logger.info('Updated cloud image: %s', log_safe(image.name))
 
             except Exception as e:
-                error_msg = f"Failed to update {image.name}: {str(e)}"
+                error_msg = f"Failed to update {image.name}: {error_brief(e)}"
                 logger.error(error_msg)
                 errors.append(error_msg)
                 continue
@@ -373,7 +375,7 @@ def fetch_latest_cloud_images(
 
     except Exception as e:
         logger.error(f"Failed to fetch latest cloud images: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not fetch latest cloud images', e)
 
 @router.post("/{image_id}/download")
 def download_cloud_image(
@@ -402,7 +404,7 @@ def download_cloud_image(
         raise
     except Exception as e:
         logger.error(f"Failed to start download: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not download cloud image', e)
 
 
 @router.get("/{image_id}/progress")
@@ -428,7 +430,7 @@ def get_download_progress(
         raise
     except Exception as e:
         logger.error(f"Failed to get download progress: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get download progress', e)
 
 
 class CloudImageCreate(BaseModel):
@@ -524,7 +526,7 @@ def create_cloud_image(
     except Exception as e:
         logger.error(f"Failed to create cloud image: {e}")
         db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create cloud image', e)
 
 
 @router.put("/{image_id}", response_model=CloudImageResponse)
@@ -561,14 +563,14 @@ def update_cloud_image(
         db.commit()
         db.refresh(image)
 
-        logger.info(f"Updated cloud image: {image.name}")
+        logger.info('Updated cloud image: %s', log_safe(image.name))
         return image
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Failed to update cloud image: {e}")
         db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update cloud image', e)
 
 
 @router.delete("/{image_id}")
@@ -601,7 +603,7 @@ def delete_cloud_image(
     except Exception as e:
         logger.error(f"Failed to delete cloud image: {e}")
         db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete cloud image', e)
 
 
 @router.get("/setup-script")
@@ -699,7 +701,7 @@ def check_templates_on_node(
         raise
     except Exception as e:
         logger.error(f"Failed to check templates: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not check templates on node', e)
 
 
 class SetupTemplatesRequest(BaseModel):
@@ -756,7 +758,7 @@ def setup_templates_automated(
         raise
     except Exception as e:
         logger.error(f"Failed to start template setup: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: setup templates automated', e)
 
 
 @router.get("/ssh-status")
@@ -815,7 +817,7 @@ def check_ssh_status(
         except HostKeyError as key_error:
             return {
                 "configured": False,
-                "message": str(key_error),
+                "message": error_message('Could not check ssh status', key_error),
                 "host": host.hostname
             }
         except Exception as ssh_error:
@@ -827,6 +829,6 @@ def check_ssh_status(
             }
     except Exception as e:
         logger.error(f"Failed to check SSH status: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not check ssh status', e)
 
 

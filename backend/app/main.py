@@ -33,6 +33,8 @@ from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.ip_filter import IPFilterMiddleware
 import logging
 from logging.handlers import RotatingFileHandler
+
+from app.core.logsafe import ControlCharFilter
 import os
 import time
 
@@ -42,13 +44,17 @@ _app_start_time = time.time()
 
 # Configure logging
 os.makedirs(os.path.dirname(settings.LOG_FILE), exist_ok=True)
+_log_handlers = [
+    RotatingFileHandler(settings.LOG_FILE, maxBytes=10485760, backupCount=5),
+    logging.StreamHandler(),
+]
+for _h in _log_handlers:
+    # Escape CR/LF in every record (defence in depth; call sites use log_safe()).
+    _h.addFilter(ControlCharFilter())
 logging.basicConfig(
     level=settings.LOG_LEVEL,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[
-        RotatingFileHandler(settings.LOG_FILE, maxBytes=10485760, backupCount=5),
-        logging.StreamHandler(),
-    ],
+    handlers=_log_handlers,
 )
 
 logger = logging.getLogger(__name__)

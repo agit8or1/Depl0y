@@ -1,4 +1,5 @@
 """Proxmox SDN (Software-Defined Networking) API routes"""
+from app.core.errors import api_error
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import Optional, Any, Dict
@@ -112,12 +113,10 @@ def _check_subnet_id(subnet: str) -> None:
 
 
 def _sdn_error(action: str, e: Exception) -> HTTPException:
-    msg = str(e)
-    status = 500
-    if hasattr(e, 'status_code'):
-        status = e.status_code
-    logger.error(f"SDN {action} failed: {msg}")
-    return HTTPException(status_code=status, detail=f"SDN {action} failed: {msg}")
+    """Proxmox's status code and structured reason, never the exception text."""
+    status = getattr(e, "status_code", None)
+    return api_error(status if isinstance(status, int) and 400 <= status < 600 else 500,
+                     f"SDN {action} failed", e)
 
 
 # ── VNet endpoints ─────────────────────────────────────────────────────────────

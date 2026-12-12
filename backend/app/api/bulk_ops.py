@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List, Any, Dict
 from app.core.database import get_db
+from app.core.errors import api_error, error_brief
 from app.models import ProxmoxHost
 from app.api.auth import ensure_hosts_access, get_current_user, require_operator
 from app.services.proxmox import ProxmoxService
@@ -143,7 +144,7 @@ def bulk_power(req: BulkPowerRequest, db: Session = Depends(get_db),
         except HTTPException as e:
             entry["error"] = e.detail
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
 
         results.append(entry)
 
@@ -213,7 +214,7 @@ def bulk_rolling_restart(req: RollingRestartRequest, db: Session = Depends(get_d
             entry["error"] = e.detail
             entry["status"] = "failed"
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
             entry["status"] = "failed"
 
         results.append(entry)
@@ -277,7 +278,7 @@ def bulk_snapshot(req: BulkSnapshotRequest, db: Session = Depends(get_db),
         except HTTPException as e:
             entry["error"] = e.detail
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
 
         results.append(entry)
 
@@ -320,13 +321,13 @@ def bulk_delete_old_snapshots(req: BulkDeleteSnapshotsRequest,
                         pve.nodes(vm.node).qemu(vm.vmid).snapshot(name).delete()
                         entry["deleted"].append(name)
                     except Exception as e:
-                        entry["errors"].append({"snap": name, "error": str(e)})
+                        entry["errors"].append({"snap": name, "error": error_brief(e)})
 
             pve_cache.clear_prefix(f"pve:{vm.host_id}:")
         except HTTPException as e:
             entry["errors"].append({"snap": "*", "error": e.detail})
         except Exception as e:
-            entry["errors"].append({"snap": "*", "error": str(e)})
+            entry["errors"].append({"snap": "*", "error": error_brief(e)})
 
         results.append(entry)
 
@@ -388,7 +389,7 @@ def bulk_config_update(req: BulkConfigRequest, db: Session = Depends(get_db),
                         tags = [t for t in tags if t not in remove_set]
                     payload["tags"] = ";".join(tags)
                 except Exception as e:
-                    entry["error"] = f"Tag fetch failed: {e}"
+                    entry["error"] = f"Tag fetch failed: {error_brief(e)}"
                     results.append(entry)
                     continue
 
@@ -405,7 +406,7 @@ def bulk_config_update(req: BulkConfigRequest, db: Session = Depends(get_db),
         except HTTPException as e:
             entry["error"] = e.detail
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
 
         results.append(entry)
 
@@ -483,7 +484,7 @@ def bulk_config_preview(req: BulkConfigRequest, db: Session = Depends(get_db),
         except HTTPException as e:
             entry["error"] = e.detail
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
 
         results.append(entry)
 
@@ -523,7 +524,7 @@ def bulk_migrate(req: BulkMigrateRequest, db: Session = Depends(get_db),
         except HTTPException as e:
             entry["error"] = e.detail
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
 
         results.append(entry)
 
@@ -545,7 +546,7 @@ def get_orphaned_disks(host_id: int, db: Session = Depends(get_db),
     try:
         nodes_list = pve.nodes.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list nodes: {e}")
+        raise api_error(500, 'Failed to list nodes', e)
 
     # Build the set of all volids referenced by any VM config
     referenced: set = set()
@@ -725,7 +726,7 @@ def script_cleanup_snapshots(req: ScriptCleanupSnapsRequest,
     try:
         nodes_list = pve.nodes.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script cleanup snapshots', e)
 
     findings = []
 
@@ -765,7 +766,7 @@ def script_cleanup_snapshots(req: ScriptCleanupSnapsRequest,
                             finding["deleted"] = True
                             pve_cache.clear_prefix(f"pve:{req.host_id}:")
                         except Exception as e:
-                            finding["error"] = str(e)
+                            finding["error"] = error_brief(e)
                     findings.append(finding)
 
     return {
@@ -788,7 +789,7 @@ def script_tag_compliance(req: ScriptTagComplianceRequest,
     try:
         resources = pve.cluster.resources.get(type="vm")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script tag compliance', e)
 
     required = {t.strip().lower() for t in req.required_tags if t.strip()}
     findings = []
@@ -823,7 +824,7 @@ def script_tag_compliance(req: ScriptTagComplianceRequest,
                 finding["fixed"] = True
                 pve_cache.clear_prefix(f"pve:{req.host_id}:")
             except Exception as e:
-                finding["error"] = str(e)
+                finding["error"] = error_brief(e)
 
         findings.append(finding)
 
@@ -847,7 +848,7 @@ def script_resource_audit(req: ScriptResourceAuditRequest,
     try:
         resources = pve.cluster.resources.get(type="vm")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script resource audit', e)
 
     report = []
 
@@ -918,7 +919,7 @@ def script_nightly_snapshot(req: ScriptNightlySnapshotRequest,
     try:
         nodes_list = pve.nodes.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script nightly snapshot', e)
 
     results = []
 
@@ -967,7 +968,7 @@ def script_nightly_snapshot(req: ScriptNightlySnapshotRequest,
                     entry["upid"] = upid
                     pve_cache.clear_prefix(f"pve:{req.host_id}:")
                 except Exception as e:
-                    entry["error"] = str(e)
+                    entry["error"] = error_brief(e)
 
             results.append(entry)
 
@@ -999,7 +1000,7 @@ def script_vm_health_check(req: ScriptVmHealthCheckRequest,
     try:
         resources = pve.cluster.resources.get(type="vm")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script vm health check', e)
 
     all_vms = []
     alerts = []
@@ -1071,7 +1072,7 @@ def script_resource_rebalancer(req: ScriptResourceRebalancerRequest,
         nodes_list = pve.nodes.get()
         resources = pve.cluster.resources.get(type="vm")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script resource rebalancer', e)
 
     # Build per-node stats
     node_stats: Dict[str, Dict] = {}
@@ -1181,7 +1182,7 @@ def script_bulk_tag_updater(req: ScriptBulkTagUpdaterRequest,
     try:
         resources = pve.cluster.resources.get(type="vm")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script bulk tag updater', e)
 
     tags_add = [t.strip().lower() for t in (req.tags_add or []) if t.strip()]
     tags_remove = {t.strip().lower() for t in (req.tags_remove or []) if t.strip()}
@@ -1229,7 +1230,7 @@ def script_bulk_tag_updater(req: ScriptBulkTagUpdaterRequest,
                 pve.nodes(node).qemu(vmid).config.put(tags=";".join(updated))
                 pve_cache.clear_prefix(f"pve:{req.host_id}:")
         except Exception as e:
-            entry["error"] = str(e)
+            entry["error"] = error_brief(e)
 
         results.append(entry)
 
@@ -1254,7 +1255,7 @@ def script_config_standardizer(req: ScriptConfigStandardizerRequest,
     try:
         nodes_list = pve.nodes.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: script config standardizer', e)
 
     results = []
 
@@ -1318,7 +1319,7 @@ def script_config_standardizer(req: ScriptConfigStandardizerRequest,
                     pve_cache.clear_prefix(f"pve:{req.host_id}:")
 
             except Exception as e:
-                entry["error"] = str(e)
+                entry["error"] = error_brief(e)
 
             results.append(entry)
 

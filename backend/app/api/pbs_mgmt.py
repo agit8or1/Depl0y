@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Body
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user, require_admin, require_operator
+from app.core.path_segments import path_segment
 from app.core.database import get_db
 from app.models import PBSServer, User
 from app.services.pbs import PBSService
@@ -494,11 +495,12 @@ def run_job(
             return {"upid": upid, "job_id": job_id, "job_type": "sync", "direction": direction}
         # PBS run actions live under /admin/<type>/{id}/run — the /config/ path
         # is for configuration CRUD only and 404s for run.
+        safe_id = path_segment(job_id, "job id")
         run_paths = {
-            "verify": f"/admin/verify/{job_id}/run",
-            "prune": f"/admin/prune/{job_id}/run",
+            "verify": f"/admin/verify/{safe_id}/run",
+            "prune": f"/admin/prune/{safe_id}/run",
         }
-        path = run_paths.get(job_type, f"/admin/sync/{job_id}/run")
+        path = run_paths.get(job_type, f"/admin/sync/{safe_id}/run")
         upid = svc._post(path)
         return {"upid": upid, "job_id": job_id, "job_type": job_type}
     except HTTPException:

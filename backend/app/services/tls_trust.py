@@ -168,6 +168,9 @@ def probe(host: str, port: int, legacy: bool = False, timeout: float = 10) -> Pr
 
 def _no_verify_context() -> ssl.SSLContext:
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    # Explicit floor: the default is MINIMUM_SUPPORTED, i.e. whatever the system
+    # OpenSSL allows. Only _legacy_context() (pinned old BMCs) goes below TLS 1.2.
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     return ctx
@@ -481,6 +484,7 @@ def websocket_ssl_context(host: str, port: int) -> ssl.SSLContext:
     if trust.mode == "ca":
         return ssl.create_default_context()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_REQUIRED
     ctx.load_verify_locations(cadata=trust.pem)

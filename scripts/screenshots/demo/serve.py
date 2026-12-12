@@ -6,7 +6,7 @@ import urllib.request
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from socketserver import ThreadingMixIn
 
-DIST = sys.argv[1]
+DIST = os.path.realpath(sys.argv[1])
 BACKEND = sys.argv[2]
 PORT = int(sys.argv[3])
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length"}
@@ -20,6 +20,10 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
     def _proxy(self, method):
+        # Only the API is proxied, for every method; the path stays relative to BACKEND.
+        if not self.path.startswith("/api/") or "/../" in self.path or "\\" in self.path:
+            self.send_error(404)
+            return
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
@@ -44,8 +48,10 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/"):
             return self._proxy("GET")
         path = self.path.split("?")[0]
-        candidate = os.path.join(DIST, path.lstrip("/"))
-        if path != "/" and not os.path.exists(candidate):
+        # Confine the existence check to DIST; anything outside it gets the SPA page.
+        candidate = os.path.realpath(os.path.join(DIST, path.lstrip("/")))
+        inside = os.path.commonpath([DIST, candidate]) == DIST
+        if path != "/" and (not inside or not os.path.exists(candidate)):
             self.path = "/index.html"      # SPA fallback
         return super().do_GET()
 

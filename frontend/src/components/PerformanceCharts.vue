@@ -100,6 +100,7 @@
 </template>
 
 <script setup>
+import { uniqueId } from '@/utils/uniqueId'
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 
 const props = defineProps({
@@ -145,7 +146,7 @@ const innerW = computed(() => W - PAD_L - PAD_R)
 const innerH = computed(() => totalH.value - PAD_T - PAD_B)
 
 // Unique IDs for gradient/clip (avoids collisions when multiple charts on page)
-const uid = Math.random().toString(36).slice(2, 8)
+const uid = uniqueId('chart')
 const gradId = `pg-${uid}`
 const clipId = `pc-${uid}`
 

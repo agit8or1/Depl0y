@@ -66,7 +66,6 @@ try:
             print(f"  Username: admin")
             print(f"  Password: admin")
             print(f"  2FA Enabled: {admin_user.totp_enabled}")
-            print(f"  2FA Secret: {admin_user.totp_secret}")
             print(f"  Active: {admin_user.is_active}")
             print(f"  Role: {admin_user.role}")
 

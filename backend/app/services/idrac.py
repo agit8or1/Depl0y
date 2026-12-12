@@ -1,5 +1,6 @@
 """iDRAC / iLO out-of-band management via Redfish API."""
 import ssl
+from app.core.path_segments import REDFISH_ID, path_segment
 import requests
 from app.services.tls_trust import LegacyPinningAdapter, install as _install_tls_pinning
 import logging
@@ -927,7 +928,7 @@ class RedfishClient:
 
     def patch_network_interface(self, iface_id: str, config: dict) -> Dict[str, Any]:
         """Update a BMC network interface (IP, gateway, DNS, DHCP)."""
-        path = self.paths["manager"] + f"/EthernetInterfaces/{iface_id}"
+        path = self.paths["manager"] + "/EthernetInterfaces/" + path_segment(iface_id, "interface id", REDFISH_ID)
         return self._patch(path, config)
 
     def get_processors(self) -> Dict[str, Any]:

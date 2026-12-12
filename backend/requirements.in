@@ -79,5 +79,14 @@ markdown==3.11.4
 apscheduler>=3.10.4
 geoip2==5.4.0
 
+# pip and setuptools are not imported by the app, but every venv has them (pip runs every
+# install and update; older venvs were seeded with setuptools), and a lockfile install
+# never upgrades a package the lock does not list. Locking them makes every install and
+# update replace vulnerable copies: pip < 26.2 has ten advisories (PYSEC-2026-1796,
+# -196, -2875, -2876, -3721, ...); setuptools < 84.1.0 has PYSEC-2026-3447 and
+# GHSA-xmj3-9gf7-h52w.
+pip>=26.2
+setuptools>=84.1.0
+
 # AI Reports subsystem
 openai>=1.35.0

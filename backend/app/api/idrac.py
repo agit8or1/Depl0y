@@ -405,6 +405,8 @@ def patch_network_interface(
     client = _build_client(host)
     try:
         return client.patch_network_interface(iface_id, config)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
@@ -1078,6 +1080,7 @@ def patch_standalone_network(bmc_id: int, iface_id: str, config: dict, current_u
     if not bmc: raise HTTPException(status_code=404, detail="Standalone BMC not found")
     client = _build_client_from_obj(bmc)
     try: return client.patch_network_interface(iface_id, config)
+    except HTTPException: raise
     except Exception as e: raise HTTPException(status_code=502, detail=f"Redfish error: {str(e)}")
 
 @router.get("/standalone/{bmc_id}/processors")

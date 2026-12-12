@@ -1,0 +1,184 @@
+"""Request-supplied identifiers cannot rewrite Depl0y's outbound requests (CodeQL py/partial-ssrf).
+
+PBS datastore, remote and job names, Redfish interface ids and RAG document ids
+come from the request path and were put into the URL of a request Depl0y sends
+with stored credentials. A value such as ".." or "x?y" changed which endpoint
+was called (for run_job, an operator could POST to any PBS API path).
+"""
+import ssl
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.database import SessionLocal, engine
+from app.core.path_segments import MD5_HEX, REDFISH_ID, InvalidPathSegment, path_segment
+from app.models.database import Base, PBSServer, User, UserRole
+from tests.auth_headers import BearerHeaders
+
+API = "/api/v1"
+BAD = ["..", ".", "../x", "a/b", "x?y=z", "x#f", "x&y", "%2e%2e", "a b", "", "-x", ".hidden", "a" * 200, "a\nb"]
+
+
+# ── the validator ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("value", ["store1", "backup_2026", "s3-cold.tier", "job-0001"])
+def test_safe_ids_pass_unchanged(value):
+    assert path_segment(value, "x") == value
+
+
+@pytest.mark.parametrize("value", BAD + [None, 7])
+def test_unsafe_ids_rejected_with_400(value):
+    with pytest.raises(InvalidPathSegment) as exc:
+        path_segment(value, "datastore")
+    assert exc.value.status_code == 400 and exc.value.detail == "Invalid datastore"
+    assert isinstance(exc.value, ValueError)
+
+
+def test_redfish_and_md5_patterns():
+    assert path_segment("NIC.Integrated.1-1:1", "iface", REDFISH_ID) == "NIC.Integrated.1-1:1"
+    assert path_segment("0123456789abcdef0123456789abcdef", "doc", MD5_HEX)
+    for v in ("../Systems/1", "1?x", "0123456789ABCDEF0123456789ABCDEF"):
+        with pytest.raises(InvalidPathSegment):
+            path_segment(v, "id", MD5_HEX if len(v) == 32 else REDFISH_ID)
+
+
+# ── services never send a request for a bad id ────────────────────────────────
+
+def _pbs():
+    from app.services.pbs import PBSService
+    svc = PBSService.__new__(PBSService)
+    svc.base_url = "https://pbs.invalid:8007/api2/json"
+    svc.server = SimpleNamespace(name="pbs", hostname="pbs.invalid")
+    svc.session = MagicMock()
+    return svc
+
+
+@pytest.mark.parametrize("call", [
+    lambda s, v: s.get_datastore_usage(v),
+    lambda s, v: s.get_groups(v),
+    lambda s, v: s.get_snapshots(v),
+    lambda s, v: s.delete_sync_job(v),
+    lambda s, v: s.run_sync_job(v),
+])
+def test_pbs_service_refuses_unsafe_ids(call, monkeypatch):
+    from app.services import pbs as pbs_mod
+    monkeypatch.setattr(pbs_mod, "_check_reachable", lambda server: None)
+    svc = _pbs()
+    for bad in ("../../nodes/localhost/status", "x?y=1", ".."):
+        with pytest.raises(InvalidPathSegment):
+            call(svc, bad)
+    svc.session.get.assert_not_called()
+    svc.session.post.assert_not_called()
+    svc.session.delete.assert_not_called()
+
+
+def test_redfish_patch_refuses_unsafe_interface_id():
+    from app.services.idrac import RedfishClient
+    c = RedfishClient("bmc.invalid", "u", "p")
+    c.session = MagicMock()
+    with pytest.raises(InvalidPathSegment):
+        c.patch_network_interface("../../Systems/System.Embedded.1", {"x": 1})
+    c.session.patch.assert_not_called()
+    c.session.patch.return_value.json.return_value = {}
+    c.patch_network_interface("NIC.1", {"x": 1})
+    assert c.session.patch.call_args.args[0].endswith("/EthernetInterfaces/NIC.1")
+
+
+# ── API: 400, and no request made ─────────────────────────────────────────────
+
+@pytest.fixture
+def db(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    s = SessionLocal()
+    for uid, name, role in ((1, "admin", UserRole.ADMIN), (2, "oper", UserRole.OPERATOR)):
+        s.add(User(id=uid, username=name, email=f"{name}@example.com", hashed_password="x", role=role))
+    s.add(PBSServer(id=1, name="pbs", hostname="pbs.invalid", username="root@pam",
+                    api_token_id="root@pam!t", api_token_secret="s", is_active=True))
+    s.commit()
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def client(db):
+    from app.main import app
+    return TestClient(app)
+
+
+def test_run_job_refuses_unsafe_job_id(client, monkeypatch):
+    from app.services.pbs import PBSService
+    sent = []
+    monkeypatch.setattr(PBSService, "_post", lambda self, path, data=None: sent.append(path))
+    monkeypatch.setattr(PBSService, "get_sync_jobs", lambda self: [])
+    # Encoded so the client does not normalise them away; the app decodes them to "..", "x?y=1".
+    for bad, jt in (("%2E%2E", "prune"), ("x%3Fy%3D1", "verify"), ("%2E%2E", "sync")):
+        r = client.post(f"{API}/pbs-mgmt/1/jobs/{bad}/run?job_type={jt}", headers=BearerHeaders("oper"))
+        assert r.status_code == 400, (bad, jt, r.status_code, r.text)
+    assert sent == []
+    r = client.post(f"{API}/pbs-mgmt/1/jobs/nightly-1/run?job_type=prune", headers=BearerHeaders("oper"))
+    assert r.status_code == 200 and sent == ["/admin/prune/nightly-1/run"]
+
+
+def test_rag_delete_requires_md5_doc_id(client, monkeypatch):
+    from app.api import llm
+    monkeypatch.setattr(llm, "_get_vm_creds", lambda vm_id, db: pytest.fail("must validate before any lookup"))
+    for bad in ("%2E%2E", "abc", "x%3Fy", "0123456789ABCDEF0123456789ABCDEF"):
+        r = client.delete(f"{API}/llm/ai-tune/1/rag/docs/{bad}", headers=BearerHeaders("oper"))
+        assert r.status_code == 400, (bad, r.status_code)
+
+
+@pytest.mark.parametrize("ip", ["fe80::1%25x%3Ffields%3Dall", "fe80::1%25eth0", "not-an-ip"])
+def test_geoip_lookup_rejects_scoped_or_invalid_addresses(client, ip, monkeypatch):
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: pytest.fail("no request expected"))
+    r = client.get(f"{API}/security/lookup-ip/{ip}", headers=BearerHeaders("admin"))
+    assert r.status_code == 400
+
+
+def test_geoip_lookup_uses_canonical_address(client, monkeypatch):
+    import io, json, urllib.request
+    seen = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake(req, timeout=None):
+        seen.append(req.full_url)
+        return _Resp(json.dumps({"status": "success", "country": "X", "countryCode": "XX"}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    r = client.get(f"{API}/security/lookup-ip/2001:0db8:0000:0000:0000:0000:0000:0001", headers=BearerHeaders("admin"))
+    assert r.status_code == 200
+    assert seen == ["http://ip-api.com/json/2001:db8::1?fields=status,country,countryCode,city,isp,org"]
+
+
+# ── TLS floors (CodeQL py/insecure-protocol) ──────────────────────────────────
+
+def test_non_legacy_contexts_require_tls12(monkeypatch):
+    from app.services import tls_trust
+    assert tls_trust._no_verify_context().minimum_version == ssl.TLSVersion.TLSv1_2
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "h")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+            .sign(key, hashes.SHA256()))
+    trust = tls_trust.Trust(mode="pin", fingerprint="x", pem=cert.public_bytes(serialization.Encoding.PEM).decode())
+    monkeypatch.setattr(tls_trust, "resolve", lambda host, port, **kw: trust)
+    assert tls_trust.websocket_ssl_context("h", 443).minimum_version == ssl.TLSVersion.TLSv1_2
+    # The legacy context for old BMCs (pinned) is deliberately unchanged.
+    assert tls_trust._legacy_context().minimum_version == ssl.TLSVersion.TLSv1

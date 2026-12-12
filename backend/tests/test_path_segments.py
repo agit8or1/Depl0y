@@ -182,3 +182,30 @@ def test_non_legacy_contexts_require_tls12(monkeypatch):
     assert tls_trust.websocket_ssl_context("h", 443).minimum_version == ssl.TLSVersion.TLSv1_2
     # The legacy context for old BMCs (pinned) is deliberately unchanged.
     assert tls_trust._legacy_context().minimum_version == ssl.TLSVersion.TLSv1
+
+
+# ── ISO download target stays inside the storage directory (py/path-injection) ─
+
+def test_iso_download_refuses_symlink_escaping_storage(client, tmp_path, monkeypatch):
+    import subprocess
+    from app.core.config import settings
+    store = tmp_path / "isos"
+    store.mkdir()
+    outside = tmp_path / "outside.iso"   # does not exist: os.path.exists() on the link is False
+    monkeypatch.setattr(settings, "ISO_STORAGE_PATH", str(store))
+    started = []
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(a))
+    body = {"name": "t", "os_type": "ubuntu"}
+
+    # A (dangling) symlink in the directory that points elsewhere is refused; before,
+    # exists() was False for it and the download would have written through it.
+    (store / "evil.iso").symlink_to(outside)
+    r = client.post(f"{API}/isos/download", headers=BearerHeaders("oper"),
+                    json={**body, "url": "https://example.invalid/evil.iso"})
+    assert r.status_code == 400 and started == []
+
+    # Traversal in the URL or the name is reduced to a file inside the directory.
+    r = client.post(f"{API}/isos/download", headers=BearerHeaders("oper"),
+                    json={**body, "url": "https://example.invalid/a/../../ok.iso"})
+    assert r.status_code == 201, r.text
+    assert r.json()["storage_path"] == str(store / "ok.iso")

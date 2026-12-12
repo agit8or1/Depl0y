@@ -131,6 +131,54 @@ RETIRED_CLOUD_IMAGES = {
 
 _CATALOGUE_FIELDS = ("name", "os_type", "version", "architecture", "download_url")
 
+# Download URLs earlier releases shipped for catalogue filenames (2.2.127 catalogue).
+# The sync only changes or removes a row whose URL is one Depl0y shipped: an admin can
+# edit a catalogue row (PUT /cloud-images/{id}), e.g. to point it at a local mirror,
+# and such an edit must survive restarts and upgrades.
+_PREVIOUSLY_SHIPPED_URLS = (
+    ("noble-server-cloudimg-amd64.img",
+     "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"),
+    ("jammy-server-cloudimg-amd64.img",
+     "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img"),
+    ("focal-server-cloudimg-amd64.img",
+     "https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img"),
+    ("debian-12-generic-amd64.qcow2",
+     "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"),
+    ("debian-11-generic-amd64.qcow2",
+     "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2"),
+    ("Rocky-9-GenericCloud-Base.latest.x86_64.qcow2",
+     "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"),
+    ("Rocky-8-GenericCloud-Base.latest.x86_64.qcow2",
+     "https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2"),
+    ("AlmaLinux-9-GenericCloud-latest.x86_64.qcow2",
+     "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"),
+    ("AlmaLinux-8-GenericCloud-latest.x86_64.qcow2",
+     "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"),
+    ("Fedora-Cloud-Base-45.qcow2",
+     "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"),
+    ("CentOS-Stream-GenericCloud-9.qcow2",
+     "https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2"),
+    ("openSUSE-Leap-15.6-Minimal-VM.qcow2",
+     "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2"),
+    ("Arch-Linux-x86_64-cloudimg.qcow2",
+     "https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"),
+    ("alpine-virt-3.21.0-x86_64.qcow2",
+     "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2"),
+    ("flatcar_production_proxmoxve_image.img",
+     "https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img"),
+)
+
+
+def _shipped_urls(filename: str) -> set:
+    urls = {u for f, u in _PREVIOUSLY_SHIPPED_URLS if f == filename}
+    urls |= {i["download_url"] for i in CLOUD_IMAGE_CATALOGUE if i["filename"] == filename}
+    return urls
+
+
+def _user_modified(row) -> bool:
+    """A catalogue row whose URL Depl0y never shipped was edited by an admin."""
+    return bool(row.download_url) and row.download_url not in _shipped_urls(row.filename)
+
 
 def _image_in_use(db: Session, image: CloudImage) -> bool:
     """Downloaded, downloading, or referenced by a VM: never changed by the sync."""
@@ -166,6 +214,9 @@ def sync_cloud_image_catalogue(db: Session) -> dict:
         if _image_in_use(db, row):
             result["kept_in_use"].append(row.name)
             continue
+        if _user_modified(row):
+            result.setdefault("kept_user_modified", []).append(row.name)
+            continue
         for k in changed:
             setattr(row, k, entry[k])
         result["updated"].append(entry["name"])
@@ -175,6 +226,9 @@ def sync_cloud_image_catalogue(db: Session) -> dict:
             continue
         if _image_in_use(db, row):
             result["kept_in_use"].append(row.name)
+            continue
+        if _user_modified(row):
+            result.setdefault("kept_user_modified", []).append(row.name)
             continue
         db.delete(row)
         result["removed"].append(row.name)

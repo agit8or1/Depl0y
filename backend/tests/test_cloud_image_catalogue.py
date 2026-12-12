@@ -106,9 +106,16 @@ def db(monkeypatch):
     s.close()
 
 
+def _shipped(filename):
+    """A URL Depl0y shipped for this filename (previous catalogue first)."""
+    from app.api.cloud_images import _PREVIOUSLY_SHIPPED_URLS
+    prev = [u for f, u in _PREVIOUSLY_SHIPPED_URLS if f == filename]
+    return prev[0] if prev else (CAT[filename]["download_url"] if filename in CAT else "https://example.invalid/old")
+
+
 def _row(db, filename, **kw):
     base = dict(name="old", os_type="other", version="0", architecture="amd64",
-                download_url="https://example.invalid/old", download_status="pending",
+                download_url=_shipped(filename), download_status="pending",
                 is_downloaded=False, is_available=True)
     base.update(kw)
     r = CloudImage(filename=filename, **base)
@@ -128,8 +135,7 @@ def test_sync_fills_an_empty_table_and_is_idempotent(db):
 
 
 def test_sync_updates_unused_catalogue_rows_only(db):
-    fresh = _row(db, "debian-12-generic-amd64.qcow2", name="Debian 12", version="12",
-                 download_url="https://old.mirror/debian-12.qcow2", os_type="other")
+    fresh = _row(db, "debian-12-generic-amd64.qcow2", name="Debian 12", version="12", os_type="other")
     busy = _row(db, "noble-server-cloudimg-amd64.img", download_url="https://old.mirror/noble.img",
                 is_downloaded=True, download_status="completed", storage_path="/x")
     sync_cloud_image_catalogue(db)
@@ -151,7 +157,7 @@ def test_sync_keeps_rows_that_are_downloading_or_used_by_a_vm(db):
     assert {"old"} == set(out["kept_in_use"])
     db.refresh(dl)
     db.refresh(used)
-    assert dl.download_url == used.download_url == "https://example.invalid/old"
+    assert dl.name == used.name == "old"   # untouched
 
 
 def test_sync_removes_unused_retired_rows_and_keeps_used_or_custom_ones(db):
@@ -194,3 +200,32 @@ def test_create_vm_refuses_v3_image_on_low_cpu_type(db, monkeypatch):
     assert r.status_code == 400 and "x86-64-v3" in r.json()["detail"]
     r = client.post("/api/v1/vms/", headers=BearerHeaders("admin"), json={**body, "cpu_type": "host"})
     assert r.status_code in (200, 201), r.text
+
+
+def test_sync_never_overwrites_an_admin_edited_url(db):
+    # An admin pointed a catalogue image at a local mirror (PUT /cloud-images/{id}).
+    mirror = _row(db, "debian-12-generic-amd64.qcow2", name="Debian 12 (local mirror)",
+                  download_url="http://mirror.lan/debian-12-generic-amd64.qcow2")
+    out = sync_cloud_image_catalogue(db)
+    db.refresh(mirror)
+    assert mirror.download_url == "http://mirror.lan/debian-12-generic-amd64.qcow2"
+    assert mirror.name == "Debian 12 (local mirror)"
+    assert out["kept_user_modified"] == ["Debian 12 (local mirror)"]
+    again = sync_cloud_image_catalogue(db)       # and on every later start
+    db.refresh(mirror)
+    assert mirror.download_url == "http://mirror.lan/debian-12-generic-amd64.qcow2"
+    assert again["updated"] == []
+
+
+def test_sync_keeps_a_retired_row_an_admin_repointed(db):
+    _row(db, "focal-server-cloudimg-amd64.img", download_url="http://mirror.lan/focal.img")
+    out = sync_cloud_image_catalogue(db)
+    assert "focal-server-cloudimg-amd64.img" in {r.filename for r in db.query(CloudImage).all()}
+    assert out["removed"] == []
+
+
+def test_previously_shipped_urls_cover_every_old_catalogue_filename():
+    from app.api.cloud_images import _PREVIOUSLY_SHIPPED_URLS, RETIRED_CLOUD_IMAGES
+    shipped = {f for f, _ in _PREVIOUSLY_SHIPPED_URLS}
+    assert RETIRED_CLOUD_IMAGES <= shipped        # every retired image was shipped before
+    assert all(u.startswith("https://") for _, u in _PREVIOUSLY_SHIPPED_URLS)

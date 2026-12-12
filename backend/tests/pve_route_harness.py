@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from app.core.cache import pve_cache
 from app.core.database import SessionLocal, engine
 from app.core.security import create_access_token
+from tests.auth_headers import BearerHeaders
 from app.models.database import Base, ProxmoxHost, User, UserHostPermission, UserRole
 
 MINE, OTHER = 1, 2
@@ -135,4 +136,5 @@ def auth(username):
     return {"Authorization": "Bearer " + create_access_token({"sub": username, "tv": 0})}
 
 
-ADMIN, OPER, VIEWER = auth("admin"), auth("oper"), auth("viewer")
+# Minted when used, not at import: a token from collection time expires in long runs.
+ADMIN, OPER, VIEWER = BearerHeaders("admin"), BearerHeaders("oper"), BearerHeaders("viewer")

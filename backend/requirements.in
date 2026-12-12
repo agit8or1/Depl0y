@@ -61,7 +61,7 @@ defusedxml==0.7.1
 python-json-logger==2.0.7
 
 # File handling
-aiofiles==24.1.0
+aiofiles==25.1.0
 
 # Validation
 email-validator==2.2.0

@@ -186,6 +186,36 @@ describe('CreateVM', () => {
     }))
   })
 
+  it('sends the search domain and the first-boot upgrade choice', async () => {
+    let w = await open()
+    await fillGeneral(w)
+    await w.find('input[type="password"]').setValue('s3cretpass')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    // Defaults match what the backend did before these fields were wired: upgrade, no domain.
+    expect(api.fn('vms.create').mock.calls[0][0]).toEqual(expect.objectContaining({
+      searchdomain: null, upgrade_packages: true
+    }))
+    view.wrapper.unmount()
+
+    api.fn('vms.create').mockClear()
+    w = await open()
+    await fillGeneral(w)
+    await w.find('input[type="password"]').setValue('s3cretpass')
+    const dhcp = w.findAll('input[type="checkbox"]').find(c => c.element.parentElement.textContent.includes('Use DHCP'))
+    await dhcp.setValue(false)
+    await w.find('input[placeholder="192.168.1.100"]').setValue('10.0.0.5')
+    await w.find('input[placeholder="192.168.1.1"]').setValue('10.0.0.1')
+    await w.find('input[placeholder="example.com"]').setValue('  lab.example.com ')
+    const upgrade = w.findAll('input[type="checkbox"]').find(c => c.element.parentElement.textContent.includes('Upgrade packages on first boot'))
+    await upgrade.setValue(false)
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.fn('vms.create').mock.calls[0][0]).toEqual(expect.objectContaining({
+      searchdomain: 'lab.example.com', upgrade_packages: false
+    }))
+  })
+
   it('does not submit with a short password and marks the step', async () => {
     const w = await open()
     await fillGeneral(w)

@@ -58,7 +58,7 @@ pyyaml==6.0.4
 defusedxml==0.7.1
 
 # Logging
-python-json-logger==2.0.7
+python-json-logger==4.2.0
 
 # File handling
 aiofiles==24.1.0

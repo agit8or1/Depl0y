@@ -5,6 +5,84 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.128] - 2026-12-12 🗂️ Current OS images and AI models, CodeQL code scanning, security fixes
+
+### Security
+
+- **CodeQL code scanning** now runs on every push, pull request and weekly, with the `security-extended` queries,
+  for Python, JavaScript/Vue and the GitHub Actions workflows. The first full scan found 199 alerts. All
+  critical and high alerts are resolved: 12 were real and are fixed (below), and 11 are intended behaviour or
+  test code and were dismissed in GitHub with a reason for each.
+- **Unvalidated identifiers in outbound request URLs (partial SSRF).** Some values from a request went into the
+  path of a request Depl0y sends with stored credentials:
+  - PBS datastore, remote, job and task (UPID) ids. With the worst of these, an operator could make Depl0y send
+    POST or DELETE requests to other Proxmox Backup Server API paths as the stored PBS user.
+  - A Redfish interface id.
+  - A RAG document id.
+  - A GeoIP address with an IPv6 scope id.
+
+  These values are now validated before they are used.
+- **ISO downloads** could write outside the ISO directory through a dangling symlink. The target path is now
+  resolved and confined.
+- **`create_admin.py`** no longer prints the admin's TOTP secret.
+- **TLS:** every non-legacy TLS context requires TLS 1.2 or newer. TLS 1.0 remains only for iDRAC 7/8 BMCs whose
+  certificate an admin has pinned.
+- **Error responses no longer include exception text or tracebacks.** That was 441 responses, and the JSON and
+  job-status fields as well.
+  - The response shows our own message plus a reference id. The server log has the full exception under the
+    same id, so a user report can be matched to the log.
+  - Proxmox and BMC refusal reasons are still shown, read from the structured error fields.
+  - Validation messages are unchanged.
+  - An error raised inside a broad handler, for example a 404, keeps its real status code. Before, it came back
+    as a 500.
+- **Log injection:** untrusted values written to the log have control characters removed. Every log handler
+  also escapes CR/LF as a second safeguard.
+
+### OS images, ISOs and cloud-init
+
+- **Cloud images added:** Ubuntu 26.04, Debian 13, Rocky Linux 10, AlmaLinux 10 (the x86-64-v2 build),
+  CentOS Stream 10, openSUSE Leap 16.0, Fedora 44 and Alpine 3.25.
+- **Cloud images removed (end of life):** Ubuntu 20.04, Debian 11, openSUSE Leap 15.6 and Alpine 3.21.
+- **Existing installs now get catalogue changes.** The catalogue is synced at startup and from Fetch Latest.
+  The sync leaves alone any image that is downloaded, in use by a VM, added by a user, or whose URL an admin
+  changed (for example, to point at a local mirror).
+- **CPU type for Rocky Linux 10 and CentOS Stream 10.** These images need an x86-64-v3 CPU type or newer. Create
+  VM shows a warning, and creating or deploying such a VM with a lower CPU type is refused with an explanation.
+  A CPU type of `host` is now set explicitly on these VMs; before, it fell back to the template's default.
+- **ISO presets refreshed:** Ubuntu 26.04.1, 24.04.5 and 22.04.5; Debian 13.8; Rocky and AlmaLinux 10, 9 and 8;
+  Fedora Server 45; CentOS Stream 10 and 9; openSUSE Leap 16.0; Proxmox VE 9.3; FreeBSD 15.1 and 14.5;
+  OPNsense 26.7; TrueNAS Community 25.10; Alpine 3.25; Zentyal 8.1.
+  - End-of-life entries and entries with dead links were removed.
+  - pfSense and Untangle were removed: neither publishes a current public ISO.
+- **Cloud-init:** the new releases map to the right cloud-init family.
+
+### AI / LLM deployment
+
+- **Runtimes:**
+  - llama.cpp b12977 (each release asset checked against its SHA-256).
+  - Ollama pinned to 0.40.22 and installed from ollama.com.
+  - ComfyUI pinned to v0.48.2 from Comfy-Org.
+  - Open WebUI v0.14.0.
+  - PyTorch from the CUDA 12.6 and ROCm 7.2 wheel indexes. The CUDA 12.1 index stops at torch 2.5.1.
+- **Stable Diffusion checkpoints** are pinned to a Hugging Face commit and checked against their SHA-256. A
+  mismatch stops the setup. SD 1.5 now downloads from its new repository; runwayml removed the old one.
+- **Models:**
+  - New models: Qwen 3, gpt-oss, Ministral 3, Granite 4.2, Gemma 3/4 and Phi-4 Mini.
+  - Every Ollama tag was checked against the registry, and models of 2.5 GB or less are the defaults.
+  - The nonexistent `llama3.2:8b` was removed, along with obsolete models.
+- **Fixed:** Deploy LLM simple mode sent model names the API rejected.
+- **Unchanged:** vLLM 0.33.0 (no advisories; 0.35 needs a CUDA 13.2 driver), LocalAI v4.12.1, and the ROCm and
+  NVIDIA driver stacks. The GPU paths are covered by unit tests only.
+
+### Docs and media
+
+- **Updated:** the installation, dependency, cloud image and LLM documentation, and the in-app documentation
+  page.
+- **Screenshots and preview:** the gallery screenshots and the social preview card were recaptured from the
+  isolated demo stack.
+- **New walkthrough video** (3:45, 55-second highlight, captions), attached to this release.
+- **README badges:** CI, CodeQL and Python 3.11+.
+
 ## [2.2.127] - 2026-12-12 🧩 Frontend framework upgrades, Create VM fields fixed, pip and setuptools locked
 
 ### Fixed

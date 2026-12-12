@@ -1,7 +1,7 @@
 # OSS Scanner build for Depl0y (https://github.com/anthropics/oss-scanner).
 # Built with the repository as the build context. Network is available during this build only; the
 # security audit afterwards runs offline, so every dependency is installed here.
-FROM python:3.12-bookworm
+FROM python:3.13-bookworm
 
 # Node 22 for the Vue/Vite frontend (vite 8 needs Node >= 20.19).
 COPY --from=node:22-bookworm /usr/local/bin/node /usr/local/bin/node

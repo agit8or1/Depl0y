@@ -17,7 +17,7 @@
     "chart.js": "^4.4.0",
     "dompurify": "^3.5.1",
     "leaflet": "^1.9.4",
-    "marked": "^17.0.0",
+    "marked": "^18.4.1",
     "pinia": "^2.1.7",
     "qrcode.vue": "^3.4.1",
     "vis-data": "^8.0.3",

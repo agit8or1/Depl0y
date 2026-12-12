@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.api import vm_agent
 from app.core.database import SessionLocal, engine
 from app.core.security import create_access_token
+from tests.auth_headers import BearerHeaders
 from app.models.database import (
     AuditLog, Base, OSType, ProxmoxHost, SystemSettings, User, UserHostPermission, UserRole,
     VirtualMachine, VmAgent, VmAgentAction, VmAgentEnrollment,
@@ -71,7 +72,8 @@ def _agent_h(token=TOKEN_MINE):
     return {"Authorization": f"Bearer {token}"}
 
 
-ADMIN = _h("admin")
+# Minted when used, not at import: a token from collection time expires in long runs.
+ADMIN = BearerHeaders("admin")
 
 
 def _enable(client, agent_id=AGENT_MINE):

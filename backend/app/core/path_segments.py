@@ -21,6 +21,10 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
 REDFISH_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}")
 # depl0y RAG service document ids: md5 hex digests.
 MD5_HEX = re.compile(r"[0-9a-f]{32}")
+# PBS task ids, "UPID:<node>:<pid>:<pstart>:<task>:<start>:<type>:<id>:<user>:". The
+# worker id may carry systemd escapes such as "\x2d". Starting with "UPID:" means the
+# value can never be "." or "..", and callers still URL-encode it (quote(safe="")).
+PBS_UPID = re.compile(r"UPID:[A-Za-z0-9_.:@!\\=-]{1,512}")
 
 
 class InvalidPathSegment(HTTPException, ValueError):

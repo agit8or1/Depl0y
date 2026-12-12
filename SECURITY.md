@@ -131,8 +131,10 @@ protection on. To run the same checks locally before opening a pull request:
 gitleaks dir . --config .gitleaks.toml
 gitleaks git . --config .gitleaks.toml
 
-# Known vulnerabilities in the pinned Python dependencies.
-pip-audit -r backend/requirements.txt
+# Known vulnerabilities in the hash-pinned Python lockfile (what installs get).
+pip-audit -r backend/requirements.txt --require-hashes --disable-pip
+# CI also audits every pin for every Python version in the universal lock, and the
+# lowest versions backend/requirements.in allows; see .github/workflows/security.yml.
 
 # Frontend dependencies.
 cd frontend && npm audit

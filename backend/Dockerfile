@@ -11,11 +11,12 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements file
+# Copy the hash-pinned lockfile (generated from requirements.in by scripts/lock-deps.sh)
 COPY requirements.txt .
 
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Install Python dependencies; every package must match a locked sha256
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
+ && pip check
 
 # Copy application code
 COPY . .

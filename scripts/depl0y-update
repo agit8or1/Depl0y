@@ -295,6 +295,15 @@ done < <(find "$SRC" -type l -print0)
 [ -f "$SRC/backend/requirements.txt" ] || die "release has no backend/"
 [ -f "$SRC/frontend/dist/index.html" ] || die "release has no pre-built frontend/dist"
 grep -q "return \"$NEW\"" "$SRC/backend/app/core/config.py" || die "release $TAG does not contain version $NEW"
+# backend/requirements.txt is a hash-pinned lockfile for Python >= 3.11 (Pillow 13,
+# the first release without critical advisories, needs 3.11). An older venv cannot
+# install it, so stop here, before anything has been changed. Run as the service
+# user: the venv is theirs, and root never executes it.
+VENV_PY_OK=$(as_user "$SVC_USER" "$INSTALL_DIR/backend/venv/bin/python" -c \
+    'import sys; print("ok" if sys.version_info >= (3, 11) else "%d.%d" % sys.version_info[:2])' 2>/dev/null || echo unknown)
+if [ "$VENV_PY_OK" != ok ]; then
+    die "the backend venv runs Python $VENV_PY_OK; $NEW needs Python >= 3.11. Nothing was changed. Re-run install.sh from $TAG (it creates a Python 3.11+ venv and keeps your data), then update."
+fi
 # The service users read the release from here; make it world-readable, root-owned.
 chmod 0711 "$WORK"
 chmod -R a+rX,go-w "$SRC"
@@ -377,8 +386,12 @@ as_user "$SVC_USER" rsync -a --no-links \
     "$SRC/backend/" "$INSTALL_DIR/backend/"
 
 log "📦 Installing Python dependencies..."
-if ! as_user "$SVC_USER" "$INSTALL_DIR/backend/venv/bin/pip" install -q --no-input -r "$INSTALL_DIR/backend/requirements.txt"; then
+# --require-hashes: every package, direct or transitive, must match a sha256 in the lockfile.
+if ! as_user "$SVC_USER" "$INSTALL_DIR/backend/venv/bin/pip" install -q --no-input --require-hashes -r "$INSTALL_DIR/backend/requirements.txt"; then
     restore; die "pip install failed; restored $CUR"
+fi
+if ! as_user "$SVC_USER" "$INSTALL_DIR/backend/venv/bin/pip" check; then
+    restore; die "pip check found inconsistent dependencies; restored $CUR"
 fi
 
 log "📦 Installing frontend..."

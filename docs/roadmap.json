@@ -1356,7 +1356,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-11-30",
-      "note": "Scheduled audit passing daily on main."
+      "note": "Scheduled audit passing daily on main. 2.2.124 widens it: pip-audit covers every pin in the hash-pinned lockfile (all Python versions) and the declared minimums of requirements.in, incomplete scans fail as scanner failures, PRs get GitHub dependency review (high/critical), the lockfile must match requirements.in, and Dependabot proposes weekly updates. Run locally on 2026-12-12 (97 locked pins and declared minimums: no findings); the widened jobs have not yet run in CI."
     },
     {
       "id": "readiness.frontend-tests",

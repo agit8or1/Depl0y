@@ -1,0 +1,83 @@
+# Direct dependency declarations for the depl0y backend.
+#
+# Edit THIS file, then regenerate the hash-pinned lockfile with
+#     scripts/lock-deps.sh
+# requirements.txt is the generated lockfile (exact versions + sha256 hashes for
+# every direct and transitive dependency, valid for Python >= 3.11). Installers,
+# the updater, deploy.sh, Dockerfiles and CI all install from requirements.txt.
+#
+# Python >= 3.11 is required: Pillow 13.0.0, the first release without known
+# critical advisories, dropped Python 3.10.
+
+# FastAPI and web framework
+fastapi==0.141.1
+uvicorn[standard]==0.34.3
+python-multipart==0.0.31
+starlette==1.3.1
+
+# Database
+sqlalchemy==2.0.40
+pymysql>=1.1.1
+# >=49.0.0 fixes GHSA-jwv3-5hgf-82ww / GHSA-m2h6-j472-rp4c (X.509 verifier);
+# 48.0.1 fixed the bundled-OpenSSL advisory GHSA-537c-gmf6-5ccf.
+cryptography>=50.0.0
+alembic==1.15.2
+
+# Authentication and security
+# 3.4.0 capped pyasn1 at <0.5.0, which pinned us to a version carrying four DoS
+# advisories in the BER/DER decoder. 3.5.0 relaxes that to >=0.5.0.
+PyJWT==2.15.1
+# >=0.6.5 fixes four quadratic-time BER/DER decoder DoS advisories (CVE-2026-119194..119197).
+pyasn1>=0.6.5
+passlib[bcrypt]==1.7.4
+pyotp==2.9.0
+qrcode==8.2
+# >=13.0.0: every earlier release carries critical advisories (e.g. GHSA-8g5g-8vmr-9782,
+# GHSA-w889-685w-c8fh). 13.0.0 requires Python >= 3.11.
+pillow>=13.0.0
+
+# Proxmox
+proxmoxer==2.3.0
+# >=2.33.0 fixes PYSEC-2026-2275.
+requests>=2.33.0
+websockets>=12.0
+
+# VMware import
+pyvmomi
+
+# SSH and remote management
+paramiko==5.0.0
+
+# Configuration and environment
+pydantic==2.11.3
+pydantic-settings==2.8.1
+python-dotenv==1.2.2
+
+# YAML processing for cloud-init
+pyyaml==6.0.2
+defusedxml==0.7.1
+
+# Logging
+python-json-logger==2.0.7
+
+# File handling
+aiofiles==24.1.0
+
+# Validation
+email-validator==2.2.0
+
+# Rate limiting
+slowapi==0.1.9
+
+# Testing (optional)
+pytest==9.0.3
+# 0.26.0 capped pytest at <9, blocking the pytest advisory fix. 1.4.0 allows <10.
+pytest-asyncio==1.4.0
+httpx==0.28.1
+weasyprint==70.0
+markdown==3.10
+apscheduler>=3.10.4
+geoip2==4.8.1
+
+# AI Reports subsystem
+openai>=1.35.0

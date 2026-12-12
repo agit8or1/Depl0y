@@ -340,14 +340,38 @@ chmod -R 755 /opt/depl0y/backend
 
 # Create Python virtual environment
 echo "🐍 Setting up Python environment..."
+# backend/requirements.txt is a hash-pinned lockfile for Python >= 3.11 (Pillow 13, the
+# first release without critical advisories, dropped 3.10). Debian 12/13 and Ubuntu 24.04
+# ship 3.11+; Ubuntu 22.04 ships 3.10 but has python3.11 in its own archive.
+py_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; }
+BACKEND_PY=""
+for cand in python3 python3.13 python3.12 python3.11; do
+    if command -v "$cand" >/dev/null 2>&1 && py_ok "$(command -v "$cand")"; then
+        BACKEND_PY=$(command -v "$cand"); break
+    fi
+done
+if [ -z "$BACKEND_PY" ]; then
+    echo "   python3 is $(python3 -V 2>&1); installing python3.11 for the backend..."
+    apt-get install -y -qq python3.11 python3.11-venv python3.11-dev || true
+    if command -v python3.11 >/dev/null 2>&1 && py_ok "$(command -v python3.11)"; then
+        BACKEND_PY=$(command -v python3.11)
+    else
+        echo "❌ Depl0y needs Python 3.11 or newer and none could be installed." >&2
+        exit 1
+    fi
+fi
+echo "   Using $BACKEND_PY ($("$BACKEND_PY" -V 2>&1))"
 cd /opt/depl0y/backend
-sudo -u depl0y python3 -m venv venv
+# A venv from an older install may run Python 3.10, which cannot install the lockfile.
+if [ -x venv/bin/python ] && ! py_ok venv/bin/python; then
+    echo "   Existing venv runs $(venv/bin/python -V 2>&1); rebuilding it with $("$BACKEND_PY" -V 2>&1)..."
+    rm -rf venv
+fi
+sudo -u depl0y "$BACKEND_PY" -m venv venv
 sudo -u depl0y venv/bin/pip install --upgrade pip -q
-sudo -u depl0y venv/bin/pip install -r requirements.txt -q
-
-# Install additional Python packages for features
-echo "   Installing additional Python packages..."
-sudo -u depl0y venv/bin/pip install -q weasyprint markdown requests
+# --require-hashes: every package, direct or transitive, must match a sha256 in the lockfile.
+sudo -u depl0y venv/bin/pip install --require-hashes -r requirements.txt -q
+sudo -u depl0y venv/bin/pip check
 
 echo "✓ Backend installed"
 

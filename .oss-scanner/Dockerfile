@@ -27,7 +27,8 @@ WORKDIR /src
 # `python`, `pytest` and `uvicorn` resolve to it in the scanner shell.
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
- && /opt/venv/bin/pip install -r backend/requirements.txt
+ && /opt/venv/bin/pip install --require-hashes -r backend/requirements.txt \
+ && /opt/venv/bin/pip check
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/src/backend
 

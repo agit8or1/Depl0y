@@ -72,10 +72,16 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 2. **Backend setup**:
    ```bash
    cd backend
-   python3 -m venv venv
+   python3 -m venv venv          # Python 3.11 or newer
    source venv/bin/activate
-   pip install -r requirements.txt
+   pip install --require-hashes -r requirements.txt
    ```
+
+   **Python dependencies** are declared in `backend/requirements.in`. `backend/requirements.txt`
+   is a generated, hash-pinned lockfile used by every installer, the updater, the Dockerfiles
+   and CI. To add or change a dependency, edit `requirements.in` and run
+   `scripts/lock-deps.sh` (`--upgrade-package NAME` to bump one package, `--upgrade` for all),
+   then commit both files. CI fails if the lockfile is out of date.
 
 3. **Frontend setup**:
    ```bash

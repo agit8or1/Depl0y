@@ -1,0 +1,45 @@
+# Automated dependency update proposals. Security updates (Dependabot alerts) are
+# enabled separately in the repository settings and open PRs as advisories land.
+#
+# Backend: requirements.in holds the declared ranges; requirements.txt is the
+# hash-pinned lockfile whose header records the uv command that generated it.
+# Every Dependabot PR runs the "Tests and dependency audit" workflow, including
+# `scripts/lock-deps.sh --check`; if a PR's lockfile does not match what that
+# script produces, re-run the script on the PR branch and push the result.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels: [dependencies, python]
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels: [dependencies, javascript]
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /.oss-scanner]
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies]

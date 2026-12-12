@@ -4,7 +4,8 @@ name: Tests and dependency audit
 #   pass                 - scan completed, nothing unaccepted
 #   vulnerability found  - "::error title=... vulnerability::" annotations, job fails
 #   scanner failure      - "::error title=... scanner failure::", job fails; the scan
-#                          did not complete, which says nothing about vulnerabilities
+#                          did not complete (or checked fewer packages than expected),
+#                          which says nothing about vulnerabilities and is never "clean"
 
 on:
   push:
@@ -25,19 +26,51 @@ jobs:
   backend-tests:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Supported: Debian 12 (3.11), Ubuntu 24.04 (3.12), Debian 13 (3.13); container is 3.11.
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - run: pip install -r backend/requirements.txt
+      - name: Install the hash-pinned lockfile
+        run: |
+          pip install --require-hashes -r backend/requirements.txt
+          pip check
       - name: pytest
         working-directory: backend
         run: python -m pytest -q tests
       - name: Updater and installer tests
         run: python -m pytest -q -p no:cacheprovider scripts/tests/test_depl0y_update.py scripts/tests/test_installer_os.py
+
+  # backend/requirements.txt must be exactly what scripts/lock-deps.sh produces from
+  # backend/requirements.in, so a declared minimum can never be bypassed by a stale lock.
+  dependency-lock:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install uv==0.13.15
+      - run: scripts/lock-deps.sh --check
+
+  # Pull requests: GitHub's dependency graph diff; fails on any added dependency with a
+  # high or critical advisory (pip lockfile, npm lockfile and workflow actions).
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
 
   frontend-tests:
     if: github.event_name != 'schedule'
@@ -56,6 +89,14 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Runs on every push, pull request and daily schedule. Two scans, each must complete:
+  #   lockfile - every pin in backend/requirements.txt (all Python versions and platforms
+  #              in the universal lock), i.e. exactly what installs get;
+  #   minimums - the lowest versions backend/requirements.in allows for direct
+  #              dependencies, so a vulnerable floor cannot hide behind a newer lock.
+  # Any finding fails the job (this is stricter than high/critical only). A scanner
+  # failure or a scan that checked fewer packages than expected also fails it, as a
+  # scanner failure, never as clean.
   backend-audit:
     runs-on: ubuntu-24.04
     steps:
@@ -63,13 +104,35 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - run: pip install pip-audit==2.10.1
-      - name: pip-audit
+      - run: pip install pip-audit==2.10.1 uv==0.13.15
+      - name: pip-audit (lockfile and declared minimums)
         run: |
-          code=0
-          pip-audit -r backend/requirements.txt --format json -o pip-audit.json || code=$?
-          python3 scripts/security/audit_report.py pip pip-audit.json "$code" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
+          set -o pipefail
+          worst=0
+          audit() {  # audit <label> <exact-pinned requirements file>
+            local out code n f rc
+            out="audit-$1"
+            python3 scripts/security/lock_pins.py "$2" "$out" > "$out.list" || {
+              echo "::error title=pip scanner failure::could not read pins from $2"; worst=2; return; }
+            [ -s "$out.list" ] || { echo "::error title=pip scanner failure::no pins in $2"; worst=2; return; }
+            while read -r f n; do
+              code=0
+              pip-audit -r "$f" --no-deps --disable-pip --progress-spinner off \
+                --format json -o "$f.json" || code=$?
+              echo "### $1 ($n packages)" >> "$GITHUB_STEP_SUMMARY"
+              rc=0
+              python3 scripts/security/audit_report.py pip "$f.json" "$code" --expect "$n" \
+                | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
+              # 2 (scanner failure) outranks 1 (vulnerability) so neither hides the other
+              if [ "$rc" -gt "$worst" ]; then worst=$rc; fi
+            done < "$out.list"
+          }
+          audit lockfile backend/requirements.txt
+          (cd backend && uv pip compile requirements.in --universal --python-version 3.11 \
+              --resolution lowest-direct --quiet -o ../minimums.txt) \
+            || { echo "::error title=pip scanner failure::could not resolve declared minimums"; worst=2; }
+          if [ -f minimums.txt ]; then audit minimums minimums.txt; fi
+          exit "$worst"
 
   frontend-audit:
     runs-on: ubuntu-24.04

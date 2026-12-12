@@ -5,6 +5,42 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.126] - 2026-12-12 🔒 Security release: patched dependencies, hash-locked installs
+
+This is the first release since 2.2.123. It also contains 2.2.124 and 2.2.125 (below), which were not released
+on their own.
+
+### ⚠️ Upgrade note: Python 3.11 or newer
+
+Pillow 13.0.0, the first release without critical advisories, needs Python 3.11 or newer. Debian 12 and 13 and
+Ubuntu 24.04 already have it. **On Ubuntu 22.04 (Python 3.10) the in-app update fails at the dependency step and
+restores your current version automatically.** To upgrade, re-run `install.sh` from this release first. It
+installs Ubuntu's `python3.11`, rebuilds the backend virtualenv and keeps your data and configuration.
+
+### Dependencies
+
+- Backend updates (Dependabot, re-locked with `scripts/lock-deps.sh`): fastapi 0.163.2, starlette 1.10.0,
+  uvicorn 0.56.0, SQLAlchemy 2.1.10, alembic 1.20.1, pydantic 2.14.4, pydantic-settings 2.16.4,
+  paramiko 5.1.0, passlib 1.9.6, pyotp 2.12.4, httpx 0.29.0, pytest 9.2.0, python-json-logger 4.2.0,
+  geoip2 5.4.0, aiofiles 25.1.0 and others.
+- From 2.2.124 and 2.2.125: Pillow 13.0.0, pyasn1 0.6.5, cryptography 51.0.1, DOMPurify 3.5.1,
+  minimatch 11.0.12. glob 7 was removed and ESLint moved from 8 to 10. The fixed advisories are listed in those
+  entries.
+
+### Fixed
+
+- **The backend Docker image could not start the app.** It lacked WeasyPrint's Pango and HarfBuzz runtime
+  libraries, and `app.main` imports WeasyPrint at startup. The new container-build CI job found this. The
+  image now installs the same libraries as the OSS-scanner image. The `install.sh` installs on hosts were not
+  affected.
+
+### CI
+
+- New `container-builds` job: builds the backend, frontend and OSS-scanner images. In the backend image it
+  checks the patched dependency versions and imports the app.
+- Dependabot pip PRs drop `--universal` when they re-lock. The lockfile check catches this. Fix such a PR
+  with `scripts/lock-deps.sh` on its branch.
+
 ## [2.2.125] - 2026-12-12 🔒 Frontend advisories fixed; test tokens no longer expire mid-run
 
 ### Security

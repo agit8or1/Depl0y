@@ -5,6 +5,32 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.125] - 2026-12-12 🔒 Frontend advisories fixed; test tokens no longer expire mid-run
+
+### Security
+
+- **DOMPurify 3.4.17 → 3.5.1.** Fixes two SAFE_FOR_TEMPLATES bypasses: GHSA-hrxw-jjj6-2g2j (high) and
+  GHSA-qm7q-q8h9-jg8q (moderate). DOMPurify sanitizes AI report HTML (`src/utils/sanitizeReportHtml.js`).
+- **minimatch → 11.0.12 everywhere** (GHSA-3924-r96c-gp9w, GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4). One
+  `minimatch` override replaces the per-range one, which had left a nested 11.0.8 under glob.
+- **glob 7.2.3 removed** (GHSA-c6wh-w8c3-cv3g). It came from ESLint 8 through flat-cache and rimraf 3.
+  `npm audit` now reports 0 vulnerabilities, and all four open Dependabot alerts are fixed.
+
+### Changed
+
+- **ESLint 8 → 10 with a flat config** (`frontend/eslint.config.mjs`, eslint-plugin-vue "essential" rules).
+  The repository had no ESLint config, so `npm run lint` always failed. It now runs and reports 40
+  existing findings, mostly `vue/multi-word-component-names`. Lint is not part of CI.
+
+### Fixed
+
+- **Backend tests failed with 401 in slow full runs.** `tests/pve_route_harness.py` and
+  `tests/test_vm_agent_remediation.py` created their admin, operator and viewer tokens at import, and access
+  tokens expire after 30 minutes. Tests that ran more than 30 minutes after collection failed (test_sdn,
+  test_storage_browser, test_vm_agent_remediation). `tests/auth_headers.BearerHeaders` now creates the token
+  when the header is used and replaces it before it can expire. A new test fails if any test module creates
+  a token at import.
+
 ## [2.2.124] - 2026-12-12 🔒 Patched Pillow, pyasn1 and cryptography; hash-locked dependencies
 
 From the 2026-12-12 dependency audit. Every version was checked against OSV/GitHub advisories.

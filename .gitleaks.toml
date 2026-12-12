@@ -63,4 +63,13 @@ regexes = [
   # RFC 2606 / RFC 5737 documentation hosts and addresses used by the demo
   # fixtures and the docs.
   '''example\.(com|net|org)''',
+  # OpenPGP key fingerprints (exactly 40 hex digits) of the AMD ROCm and NVIDIA
+  # apt signing keys in app/services/llm_cloudinit.py. They are published by the
+  # vendors and used to verify a downloaded key before it is trusted: public by
+  # definition, not credentials. Reviewed 2026-12-12.
+  '''_KEY_FINGERPRINT\s*=\s*["'][0-9A-F]{40}["']''',
+  # Synthetic PagerDuty integration key in the alert-dispatch test fixture
+  # (tests/test_alert_dispatch.py): 20 characters of placeholder text, used only
+  # by that test. Real integration keys are 32 hex characters. Reviewed 2026-12-12.
+  '''key="pagerduty_settings",\s*value=json\.dumps\(\{"integration_key":''',
 ]

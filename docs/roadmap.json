@@ -380,7 +380,7 @@
         "automated"
       ],
       "readiness": "not_ready",
-      "note": "Config generation is covered by automated tests for every catalogue image and family; only Ubuntu 24.04 has been deployed on real infrastructure. 2.2.128 refreshed the catalogue (EOL images retired) and added a startup catalogue sync. That sync was seen in production on 2026-12-12: it added the 10 new entries and kept retired images that were downloaded. Duplicate names on older installs (e.g. the legacy Flatcar QEMU build next to the Proxmox VE build) are labelled by the sync since 2.2.129 (legacy / end of life), covered by automated tests. EL10 images need an x86-64-v3 CPU type, which Create VM enforces."
+      "note": "Config generation is covered by automated tests for every catalogue image and family; only Ubuntu 24.04 has been deployed on real infrastructure. 2.2.128 refreshed the catalogue (EOL images retired) and added a startup catalogue sync. That sync was seen in production on 2026-12-12: it added the 10 new entries and kept retired images that were downloaded. Duplicate names on older installs (e.g. the legacy Flatcar QEMU build next to the Proxmox VE build) are labelled by the sync since 2.2.129 (legacy / end of life). Seen in production on 2026-12-12: 6 rows relabelled (the Flatcar QEMU build, Fedora 41, and Ubuntu 20.04, Debian 11, Leap 15.6, Alpine 3.21 as end of life), no duplicate names left, and no downloaded file removed. EL10 images need an x86-64-v3 CPU type, which Create VM enforces."
     },
     {
       "id": "provisioning.iso-vm",
@@ -1272,7 +1272,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-12",
-      "note": "v2.2.126, v2.2.127 and v2.2.128 (2026-12-12) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing."
+      "note": "v2.2.126, v2.2.127, v2.2.128 and v2.2.129 (2026-12-12) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing."
     },
     {
       "id": "install.in-app-updater",
@@ -1285,7 +1285,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-12",
-      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 on 2026-12-12 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded."
+      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded."
     },
     {
       "id": "install.updater-rollback",

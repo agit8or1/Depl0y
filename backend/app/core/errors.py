@@ -26,6 +26,8 @@ from typing import Optional
 
 from fastapi import HTTPException
 
+from app.core.logsafe import log_safe
+
 logger = logging.getLogger("depl0y.errors")
 
 MAX_REASON = 300
@@ -170,10 +172,10 @@ def api_error(status_code: int, public: str, exc: Optional[BaseException] = None
     ref = secrets.token_hex(4)
     reason = upstream_reason(exc) if upstream else None
     if exc is not None:
-        logger.error("ref %s: %s (HTTP %s)", ref, public, status_code,
+        logger.error("ref %s: %s (HTTP %s)", ref, log_safe(public), status_code,
                      exc_info=(type(exc), exc, exc.__traceback__))
     else:
-        logger.error("ref %s: %s (HTTP %s)", ref, public, status_code)
+        logger.error("ref %s: %s (HTTP %s)", ref, log_safe(public), status_code)
     detail = f"{public}: {reason} (ref {ref})" if reason else f"{public} (ref {ref})"
     return HTTPException(status_code=status_code, detail=detail)
 

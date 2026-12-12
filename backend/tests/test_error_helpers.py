@@ -158,3 +158,13 @@ def test_sdn_rejection_surfaces_reason(env):
     detail = r.json()["detail"]
     assert detail.startswith("SDN create vnet failed: 400 vnet v1 already exists (ref ")
     assert "hunter2" not in detail
+
+
+def test_api_error_log_line_cannot_be_forged_through_the_public_message(caplog):
+    import logging
+    from app.core.errors import api_error
+    caplog.set_level(logging.ERROR, logger="depl0y.errors")
+    api_error(500, "Ceph restart failed\nFAKE 200 OK admin logged in", RuntimeError("boom"))
+    msgs = [r.getMessage() for r in caplog.records if r.name == "depl0y.errors"]
+    assert msgs and all("\n" not in m for m in msgs)
+    assert "\\nFAKE 200 OK" in msgs[-1]

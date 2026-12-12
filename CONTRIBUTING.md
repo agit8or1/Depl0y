@@ -56,7 +56,7 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 
 ### Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - Node.js 18 or higher
 - SQLite 3
 - Git
@@ -272,7 +272,8 @@ Depl0y/
 │   │   ├── services/    # Business logic
 │   │   └── main.py
 │   ├── tests/           # pytest suite
-│   └── requirements.txt
+│   ├── requirements.in  # declared dependencies (edit this)
+│   └── requirements.txt # hash-pinned lockfile (scripts/lock-deps.sh)
 ├── frontend/            # Vue.js frontend
 │   ├── src/
 │   │   ├── components/  # Vue components

@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from app.core.path_segments import path_segment
+from app.core.path_segments import PBS_UPID, path_segment
 from app.services.tls_trust import install as _install_tls_pinning
 
 _install_tls_pinning()  # verify=False requests check the pinned certificate
@@ -357,7 +357,7 @@ class PBSService:
         Returns the UPID task identifier.
         """
         return self._post(
-            f"/admin/datastore/{datastore}/verify",
+            f"/admin/datastore/{path_segment(datastore, 'datastore')}/verify",
             {
                 "backup-type": backup_type,
                 "backup-id": backup_id,
@@ -379,7 +379,7 @@ class PBSService:
         backup-type / backup-id / backup-time as query parameters.
         """
         return self._delete(
-            f"/admin/datastore/{datastore}/snapshots",
+            f"/admin/datastore/{path_segment(datastore, 'datastore')}/snapshots",
             params={
                 "backup-type": backup_type,
                 "backup-id": backup_id,
@@ -564,7 +564,8 @@ class PBSService:
             if not name:
                 continue
             try:
-                inv = self._get(f"/tape/changer/{name}/inventory")
+                # The name comes from the PBS response; still never let it reshape the path.
+                inv = self._get(f"/tape/changer/{path_segment(name, 'tape changer')}/inventory")
                 if isinstance(inv, list):
                     result["media"].extend(inv)
             except Exception:
@@ -580,7 +581,7 @@ class PBSService:
         and 't' is the text.  We return the text lines for convenience.
         """
         import urllib.parse
-        encoded = urllib.parse.quote(upid, safe="")
+        encoded = urllib.parse.quote(path_segment(upid, "task id", PBS_UPID), safe="")
         data = self._get(f"/nodes/localhost/tasks/{encoded}/log")
         if not data:
             return []
@@ -602,7 +603,7 @@ class PBSService:
     def get_task_status(self, upid: str) -> Dict[str, Any]:
         """Return the PBS task status dict for a given UPID."""
         import urllib.parse
-        encoded = urllib.parse.quote(upid, safe="")
+        encoded = urllib.parse.quote(path_segment(upid, "task id", PBS_UPID), safe="")
         data = self._get(f"/nodes/localhost/tasks/{encoded}/status")
         return data or {}
 

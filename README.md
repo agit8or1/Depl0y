@@ -18,12 +18,15 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
   <img alt="Backend: FastAPI" src="https://img.shields.io/badge/backend-FastAPI-009688">
   <img alt="Frontend: Vue 3" src="https://img.shields.io/badge/frontend-Vue%203-42b883">
   <img alt="Hardware: Redfish, iDRAC, iLO" src="https://img.shields.io/badge/hardware-Redfish%20%C2%B7%20iDRAC%20%C2%B7%20iLO-0b5fff">
+  <a href="https://github.com/agit8or1/Depl0y/actions/workflows/security.yml"><img alt="Tests and dependency audit" src="https://github.com/agit8or1/Depl0y/actions/workflows/security.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/agit8or1/Depl0y/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/agit8or1/Depl0y/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
 </p>
 
 <p align="center">
   <a href="docs/QUICKSTART.md">Quick start</a> ·
   <a href="docs/SCREENSHOTS.md">Screenshots</a> ·
-  <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.75/depl0y-walkthrough.mp4">Watch walkthrough</a> ·
+  <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.128/depl0y-walkthrough.mp4">Watch walkthrough</a> ·
   <a href="docs/FEATURES.md">Documentation</a> ·
   <a href="https://github.com/agit8or1/Depl0y/releases">Releases</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
@@ -87,16 +90,16 @@ The three are measured separately and never combined. 15 future features are lis
 <p align="center"><sub>One dashboard over three registered sites — two clusters and a standalone lab host.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.75/depl0y-walkthrough.mp4">
+  <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.128/depl0y-walkthrough.mp4">
     <img src="docs/images/github/video-poster.png" width="640"
          alt="Video poster frame showing the Depl0y dashboard, linking to the walkthrough recording.">
   </a>
 </p>
 
 <p align="center">
-  ▶ <b><a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.75/depl0y-walkthrough.mp4">Watch the 3½-minute walkthrough</a></b>
-  · <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.75/depl0y-highlight.mp4">55-second highlight</a>
-  · <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.75/depl0y-walkthrough.vtt">captions</a><br>
+  ▶ <b><a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.128/depl0y-walkthrough.mp4">Watch the 3¾-minute walkthrough</a></b>
+  · <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.128/depl0y-highlight.mp4">55-second highlight</a>
+  · <a href="https://github.com/agit8or1/Depl0y/releases/download/v2.2.128/depl0y-walkthrough.vtt">captions</a><br>
   <sub>A real screen recording against the isolated demo instance — captions on screen, no narration audio.</sub>
 </p>
 
@@ -220,7 +223,7 @@ Full walkthrough, including BMC setup: **[docs/QUICKSTART.md](docs/QUICKSTART.md
 
 | | |
 |---|---|
-| Depl0y host | Ubuntu or Debian, 2 vCPU / 2 GB RAM / 20 GB disk |
+| Depl0y host | Ubuntu 22.04 / 24.04 or Debian 12 / 13 (Python 3.11+; on Ubuntu 22.04 the installer adds `python3.11`), 2 vCPU / 2 GB RAM / 20 GB disk |
 | Network | `8006` to the Proxmox API, `443` to each BMC, `22` to nodes for import and terminal features |
 | Outbound | `github.com` for in-app updates, `downloads.dell.com` for the optional Dell firmware check |
 | Browser | outbound access to `cdn.jsdelivr.net` for the noVNC console and to OpenStreetMap for the map view |

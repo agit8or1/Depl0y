@@ -94,11 +94,16 @@ sudo /tmp/enable_cloud_images.sh
 
 ### Available Cloud Images
 
-- Ubuntu 24.04 LTS (Noble)
-- Ubuntu 22.04 LTS (Jammy)
-- Ubuntu 20.04 LTS (Focal)
-- Debian 12 (Bookworm)
-- Debian 11 (Bullseye)
+- Ubuntu 26.04 LTS (Resolute), 24.04 LTS (Noble), 22.04 LTS (Jammy)
+- Debian 13 (Trixie), 12 (Bookworm)
+- Rocky Linux 10, 9, 8; AlmaLinux 10 (x86-64-v2 build), 9, 8
+- CentOS Stream 10, 9; Fedora Cloud 45, 44
+- openSUSE Leap 16.0, Arch Linux, Alpine Linux 3.25, Flatcar Container Linux
+
+Rocky Linux 10 and CentOS Stream 10 need a VM CPU type of x86-64-v3 or newer (`host`
+works); Create VM warns and refuses a lower one. End-of-life releases (Ubuntu 20.04,
+Debian 11, openSUSE Leap 15.6, Alpine 3.21) were removed in 2.2.128; installs drop them
+from the catalogue on upgrade unless they are downloaded or used by a VM.
 
 ---
 

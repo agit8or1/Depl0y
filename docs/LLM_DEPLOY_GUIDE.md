@@ -29,9 +29,14 @@ The **Model Catalog** tab lists the open-weight models Depl0y can deploy, groupe
 by category — Chat / General, Code, Vision, Reasoning and Embedding — and
 filterable by download size (<2 GB, 2–8 GB, >8 GB). Each card gives the model's
 parameter count, download size, context length and VRAM requirement, so you can
-size the guest before committing to it. Llama 3.2 (1B/3B/8B), Qwen 2.5 (0.5B–7B
-including the Coder variants), Gemma 2, Phi-3.5 Mini, Mistral 7B and DeepSeek
-Coder are all in the catalogue.
+size the guest before committing to it. The catalogue (every tag checked against the
+Ollama registry, December 2026) covers chat (Llama 3.2 1B/3B, Gemma 3 1B, Qwen 3
+1.7B/8B, Qwen 2.5 3B, Granite 4.2 3B/8B, Phi-4 Mini, Ministral 3 8B, Gemma 4 12B),
+coding (Qwen 2.5 Coder 1.5B/3B/7B, Qwen 3 Coder 30B), vision (Qwen 3 VL 2B/8B,
+Moondream, Gemma 3 4B), reasoning (DeepSeek-R1 1.5B/8B, Qwen 3 4B, Phi-4 Mini
+Reasoning, gpt-oss 20B) and embeddings (nomic-embed-text, EmbeddingGemma, Qwen 3
+Embedding 0.6B, mxbai-embed-large, BGE-M3). Models of 2.5 GB or less are the
+defaults; larger ones need a guest sized for them.
 
 Selecting a model carries you into **Deploy New** with it pre-filled. Simple mode
 (below) skips the catalogue and picks a model for you from the use case and
@@ -117,15 +122,20 @@ background script (`/opt/setup-llm.sh`) automatically:
 
    If the new driver needs a reboot, the VM reboots once and setup resumes automatically.
 2. Installs the selected inference engine, pinned to a tested release:
-   - **llama.cpp** — the prebuilt `llama-server` from release `b12423` (CPU, CUDA 12.8 or ROCm
+   - **Ollama** — the official installer from `ollama.com`, pinned to Ollama 0.40.22
+   - **llama.cpp** — the prebuilt `llama-server` from release `b12977` (CPU, CUDA 12.8 or ROCm
      build), checked against the release's SHA-256 digest
+   - **ComfyUI** (image generation) — `Comfy-Org/ComfyUI` at tag `v0.48.2`, with PyTorch from
+     the CUDA 12.6, ROCm 7.2 or CPU wheel index; the Stable Diffusion checkpoint is pinned to a
+     Hugging Face commit and checked against its SHA-256 (a mismatch stops the setup)
    - **LocalAI** — the `localai/localai:v4.12.1` image (CPU, `-gpu-nvidia-cuda-12` or
      `-gpu-hipblas`); with NVIDIA, the NVIDIA Container Toolkit 1.20.2
    - **vLLM** — `vllm==0.33.0` in a virtualenv
 3. Downloads the selected model:
    - **Ollama** — `ollama pull`
    - **llama.cpp** — the model's GGUF file from Hugging Face, pinned to a repository commit and
-     checked against its SHA-256 (e.g. `Meta-Llama-3.1-8B-Instruct.Q4_K_M.gguf`)
+     checked against its SHA-256 (e.g. `Qwen3-4B-Q4_K_M.gguf`; Qwen 3 4B/8B, gpt-oss 20B,
+     Llama 3.1 8B and Mistral 7B are available)
    - **LocalAI** — the model's LocalAI gallery entry (e.g. `meta-llama-3.1-8b-instruct`), which
      LocalAI downloads and verifies on start
    - **vLLM** — the Hugging Face repository at a pinned commit (Meta's gated Llama repositories

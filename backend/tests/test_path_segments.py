@@ -61,6 +61,10 @@ def _pbs():
     lambda s, v: s.get_snapshots(v),
     lambda s, v: s.delete_sync_job(v),
     lambda s, v: s.run_sync_job(v),
+    lambda s, v: s.verify_snapshot(v, "vm", "100", 1700000000),
+    lambda s, v: s.forget_snapshot(v, "vm", "100", 1700000000),
+    lambda s, v: s.get_task_log(v),
+    lambda s, v: s.get_task_status(v),
 ])
 def test_pbs_service_refuses_unsafe_ids(call, monkeypatch):
     from app.services import pbs as pbs_mod
@@ -209,3 +213,28 @@ def test_iso_download_refuses_symlink_escaping_storage(client, tmp_path, monkeyp
                     json={**body, "url": "https://example.invalid/a/../../ok.iso"})
     assert r.status_code == 201, r.text
     assert r.json()["storage_path"] == str(store / "ok.iso")
+
+
+def test_pbs_upid_pattern_accepts_real_task_ids_only():
+    from app.core.path_segments import PBS_UPID
+    good = [
+        "UPID:pbs:000004D2:0000162E:00000001:6577A1B2:garbage_collection:store1:root@pam:",
+        r"UPID:pbs1:00001A2B:00ABCDEF:00000003:6577A1B2:verificationjob:store1\x3av\x2d100:root@pam!depl0y:",
+    ]
+    for u in good:
+        assert path_segment(u, "task id", PBS_UPID) == u
+    for bad in ("..", ".", "../log", "UPID:x/../../nodes", "UPID:a?b=c", "x", "UPID:", "UPID:a b"):
+        with pytest.raises(InvalidPathSegment):
+            path_segment(bad, "task id", PBS_UPID)
+
+
+def test_pbs_task_log_still_encodes_a_valid_upid(monkeypatch):
+    from app.services import pbs as pbs_mod
+    monkeypatch.setattr(pbs_mod, "_check_reachable", lambda server: None)
+    monkeypatch.setattr(pbs_mod, "_mark_reachable", lambda server: None)
+    svc = _pbs()
+    svc.session.get.return_value.json.return_value = {"data": [{"n": 1, "t": "ok"}]}
+    upid = r"UPID:pbs:000004D2:0000162E:00000001:6577A1B2:verificationjob:store1\x3av:root@pam:"
+    assert svc.get_task_log(upid) == ["ok"]
+    url = svc.session.get.call_args.args[0]
+    assert url.endswith("/nodes/localhost/tasks/" + __import__("urllib.parse").parse.quote(upid, safe="") + "/log")

@@ -229,3 +229,62 @@ def test_previously_shipped_urls_cover_every_old_catalogue_filename():
     shipped = {f for f, _ in _PREVIOUSLY_SHIPPED_URLS}
     assert RETIRED_CLOUD_IMAGES <= shipped        # every retired image was shipped before
     assert all(u.startswith("https://") for _, u in _PREVIOUSLY_SHIPPED_URLS)
+
+
+# ── legacy and end-of-life labels (duplicate "Flatcar Container Linux") ───────
+
+def test_legacy_flatcar_row_is_labelled_not_deployable_and_names_become_unique(db):
+    # What an older install has: the QEMU Flatcar build, downloaded under the same name.
+    old = _row(db, "flatcar_production_qemu_image.img", name="Flatcar Container Linux",
+               download_url="https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_qemu_image.img",
+               is_downloaded=True, download_status="completed", storage_path="/x")
+    out = sync_cloud_image_catalogue(db)
+    db.refresh(old)
+    assert old.name == ("Flatcar Container Linux (legacy QEMU build, not deployable — "
+                        "use the Proxmox VE image)")
+    assert old.is_downloaded and old.download_url.endswith("qemu_image.img")       # file untouched
+    names = [r.name for r in db.query(CloudImage).filter(CloudImage.name.like("Flatcar%")).all()]
+    assert len(names) == 2 and len(set(names)) == 2
+    assert out["relabelled"] == [old.name]
+
+
+def test_other_legacy_rows_get_a_legacy_label_and_relabelling_is_idempotent(db):
+    fedora = _row(db, "Fedora-Cloud-Base-41.qcow2", name="Fedora Cloud 41",
+                  is_downloaded=True, download_status="completed", storage_path="/x")
+    pending = _row(db, "Rocky-9-GenericCloud.latest.x86_64.qcow2", name="Rocky Linux 9")  # not downloaded
+    sync_cloud_image_catalogue(db)
+    again = sync_cloud_image_catalogue(db)
+    db.refresh(fedora); db.refresh(pending)
+    assert fedora.name == "Fedora Cloud 41 (legacy)"
+    assert pending.name == "Rocky Linux 9 (legacy)"          # labelled, never deleted
+    assert "relabelled" not in again
+
+
+def test_retired_rows_kept_in_use_are_labelled_end_of_life(db):
+    kept = _row(db, "focal-server-cloudimg-amd64.img", name="Ubuntu 20.04 LTS (Focal)",
+                is_downloaded=True, download_status="completed", storage_path="/x")
+    sync_cloud_image_catalogue(db)
+    sync_cloud_image_catalogue(db)
+    db.refresh(kept)
+    assert kept.name == "Ubuntu 20.04 LTS (Focal) (end of life)"
+
+
+def test_user_added_rows_with_a_catalogue_name_are_not_relabelled(db):
+    mine = _row(db, "my-flatcar.img", name="Flatcar Container Linux")
+    sync_cloud_image_catalogue(db)
+    db.refresh(mine)
+    assert mine.name == "Flatcar Container Linux"
+
+
+def test_legacy_list_is_disjoint_from_the_current_catalogue():
+    from app.api.cloud_images import LEGACY_CLOUD_IMAGES, LEGACY_NOT_DEPLOYABLE, RETIRED_CLOUD_IMAGES
+    current = {i["filename"] for i in CLOUD_IMAGE_CATALOGUE}
+    legacy = set(LEGACY_CLOUD_IMAGES) | set(LEGACY_NOT_DEPLOYABLE)
+    assert not (legacy & current) and not (legacy & RETIRED_CLOUD_IMAGES)
+
+
+def test_deploy_still_refuses_the_flatcar_qemu_build():
+    from app.services.cloudinit import resolve_os_family
+    import pytest as _pytest
+    with _pytest.raises(Exception, match="Proxmox VE image"):
+        resolve_os_family("flatcar", "Flatcar Container Linux (legacy QEMU build)", "flatcar_production_qemu_image.img")

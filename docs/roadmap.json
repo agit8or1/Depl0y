@@ -380,7 +380,7 @@
         "automated"
       ],
       "readiness": "not_ready",
-      "note": "Config generation is covered by automated tests for every catalogue image and family; only Ubuntu 24.04 has been deployed on real infrastructure. 2.2.128 refreshed the catalogue (EOL images retired) and added a startup catalogue sync. That sync was seen in production on 2026-12-12: it added the 10 new entries and kept retired images that were downloaded. Known defect: an older install can show two entries named 'Flatcar Container Linux' (a downloaded legacy QEMU-image row next to the Proxmox VE build). EL10 images need an x86-64-v3 CPU type, which Create VM enforces."
+      "note": "Config generation is covered by automated tests for every catalogue image and family; only Ubuntu 24.04 has been deployed on real infrastructure. 2.2.128 refreshed the catalogue (EOL images retired) and added a startup catalogue sync. That sync was seen in production on 2026-12-12: it added the 10 new entries and kept retired images that were downloaded. Duplicate names on older installs (e.g. the legacy Flatcar QEMU build next to the Proxmox VE build) are labelled by the sync since 2.2.129 (legacy / end of life), covered by automated tests. EL10 images need an x86-64-v3 CPU type, which Create VM enforces."
     },
     {
       "id": "provisioning.iso-vm",

@@ -133,6 +133,39 @@ RETIRED_CLOUD_IMAGES = {
 
 _CATALOGUE_FIELDS = ("name", "os_type", "version", "architecture", "download_url")
 
+# Filenames earlier releases shipped as catalogue images that the current catalogue no
+# longer uses (taken from the git history of the catalogue and the frontend presets).
+# Such a row is a Depl0y image, not one a user added, but it may share its name with
+# the current entry (e.g. two "Flatcar Container Linux"). The sync labels it so the
+# two cannot be confused; it never deletes it or changes its file or URL.
+LEGACY_LABEL = "(legacy)"
+LEGACY_CLOUD_IMAGES = {
+    "CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2",
+    "Fedora-Cloud-Base-39.qcow2",
+    "Fedora-Cloud-Base-40.qcow2",
+    "Fedora-Cloud-Base-41.qcow2",
+    "Fedora-Cloud-Base-Generic.x86_64-39.qcow2",
+    "Fedora-Cloud-Base-Generic.x86_64-40.qcow2",
+    "FreeBSD-14.1-RELEASE-amd64.qcow2",
+    "OL8U10_x86_64-kvm-b245.qcow2",
+    "OL8U10_x86_64-kvm-b253.qcow2",
+    "OL9U5_x86_64-kvm-b264.qcow2",
+    "OL9U5_x86_64-kvm-b272.qcow2",
+    "Rocky-9-GenericCloud.latest.x86_64.qcow2",
+    "alpine-3.19-cloudimg.qcow2",
+    "gentoo-amd64-cloud-systemd.qcow2",
+    "gentoo-openstack-amd64.qcow2",
+    "kali-linux-cloud.qcow2",
+    "openSUSE-Leap-15.6-OpenStack.x86_64.qcow2",
+}
+# Legacy files that Depl0y also refuses to deploy say so in their label.
+LEGACY_NOT_DEPLOYABLE = {
+    # Reads Ignition over fw_cfg, not from the Proxmox cloud-init drive (see cloudinit.py).
+    "flatcar_production_qemu_image.img":
+        "(legacy QEMU build, not deployable — use the Proxmox VE image)",
+}
+EOL_LABEL = "(end of life)"
+
 # Download URLs earlier releases shipped for catalogue filenames (2.2.127 catalogue).
 # The sync only changes or removes a row whose URL is one Depl0y shipped: an admin can
 # edit a catalogue row (PUT /cloud-images/{id}), e.g. to point it at a local mirror,
@@ -190,6 +223,15 @@ def _image_in_use(db: Session, image: CloudImage) -> bool:
     return db.query(VirtualMachine).filter(VirtualMachine.cloud_image_id == image.id).count() > 0
 
 
+def _label(row, label: str) -> bool:
+    """Append `label` to the row's name once; True if the name changed."""
+    marker = label.split(",")[0].rstrip(")")      # "(legacy", "(end of life"
+    if marker in (row.name or ""):
+        return False
+    row.name = f"{row.name} {label}".strip()
+    return True
+
+
 def sync_cloud_image_catalogue(db: Session) -> dict:
     """Bring the cloud_images table in line with CLOUD_IMAGE_CATALOGUE.  Idempotent.
 
@@ -228,16 +270,23 @@ def sync_cloud_image_catalogue(db: Session) -> dict:
             continue
         if _image_in_use(db, row):
             result["kept_in_use"].append(row.name)
+            if _label(row, EOL_LABEL):
+                result.setdefault("relabelled", []).append(row.name)
             continue
         if _user_modified(row):
             result.setdefault("kept_user_modified", []).append(row.name)
             continue
         db.delete(row)
         result["removed"].append(row.name)
-    if result["added"] or result["updated"] or result["removed"]:
+    legacy = set(LEGACY_CLOUD_IMAGES) | set(LEGACY_NOT_DEPLOYABLE)
+    for row in db.query(CloudImage).filter(CloudImage.filename.in_(list(legacy))).all():
+        label = LEGACY_NOT_DEPLOYABLE.get(row.filename, LEGACY_LABEL)
+        if _label(row, label):
+            result.setdefault("relabelled", []).append(row.name)
+    if result["added"] or result["updated"] or result["removed"] or result.get("relabelled"):
         db.commit()
-        logger.info("Cloud image catalogue sync: added=%s updated=%s removed=%s",
-                    result["added"], result["updated"], result["removed"])
+        logger.info("Cloud image catalogue sync: added=%s updated=%s removed=%s relabelled=%s",
+                    result["added"], result["updated"], result["removed"], result.get("relabelled", []))
     return result
 
 

@@ -5,6 +5,20 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.129] - 2026-12-12 🏷️ No more duplicate cloud image names after an upgrade
+
+### Fixed
+
+- **Two "Flatcar Container Linux" cloud images on upgraded installs.** Installs that downloaded the old Flatcar
+  QEMU build kept it under the same name as the current Proxmox VE build. Depl0y refuses to deploy the QEMU build
+  (it reads Ignition over fw_cfg, not from the cloud-init drive), so picking it only failed. The catalogue sync
+  now labels it "(legacy QEMU build, not deployable — use the Proxmox VE image)".
+- **Other images an earlier release shipped** (19 filenames from the catalogue's history, such as Fedora 39–41
+  or the old Rocky 9 filename) are labelled "(legacy)".
+- **Retired images kept because they are downloaded or in use** (Ubuntu 20.04, Debian 11, openSUSE Leap 15.6,
+  Alpine 3.21) are labelled "(end of life)".
+- **Only names change, once.** Files, URLs, VMs and images users added themselves are never touched.
+
 ## [2.2.128] - 2026-12-12 🗂️ Current OS images and AI models, CodeQL code scanning, security fixes
 
 ### Security

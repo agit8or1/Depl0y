@@ -2,7 +2,7 @@
   "schema": 2,
   "generatedFrom": "docs/roadmap.json",
   "methodology": "docs/STATUS_METHODOLOGY.md",
-  "asOf": "2026-12-01",
+  "asOf": "2026-12-12",
   "credits": {
     "development": {
       "complete": 100,
@@ -25,13 +25,13 @@
   },
   "rule": "Each indicator = sum of item credits / (100 x current-release items), rounded down. Future-scope items are excluded from all three.",
   "overall": {
-    "items": 93,
+    "items": 94,
     "development": {
       "percent": 100,
-      "points": 9300,
-      "max": 9300,
+      "points": 9400,
+      "max": 9400,
       "counts": {
-        "complete": 93,
+        "complete": 94,
         "substantial": 0,
         "partial": 0,
         "early": 0,
@@ -40,10 +40,10 @@
     },
     "testing": {
       "percent": 82,
-      "points": 7700,
-      "max": 9300,
+      "points": 7800,
+      "max": 9400,
       "counts": {
-        "production": 61,
+        "production": 62,
         "automated": 32,
         "demo": 0,
         "none": 0
@@ -51,11 +51,11 @@
     },
     "readiness": {
       "percent": 57,
-      "points": 5350,
-      "max": 9300,
+      "points": 5400,
+      "max": 9400,
       "counts": {
         "ready": 46,
-        "limited": 15,
+        "limited": 16,
         "not_ready": 32
       }
     }
@@ -166,12 +166,12 @@
         }
       },
       "readiness": {
-        "percent": 33,
-        "points": 300,
+        "percent": 27,
+        "points": 250,
         "max": 900,
         "counts": {
-          "ready": 3,
-          "limited": 0,
+          "ready": 2,
+          "limited": 1,
           "not_ready": 6
         }
       }
@@ -483,13 +483,13 @@
     {
       "id": "readiness",
       "title": "Testing and production readiness",
-      "items": 6,
+      "items": 7,
       "development": {
         "percent": 100,
-        "points": 600,
-        "max": 600,
+        "points": 700,
+        "max": 700,
         "counts": {
-          "complete": 6,
+          "complete": 7,
           "substantial": 0,
           "partial": 0,
           "early": 0,
@@ -498,10 +498,10 @@
       },
       "testing": {
         "percent": 100,
-        "points": 600,
-        "max": 600,
+        "points": 700,
+        "max": 700,
         "counts": {
-          "production": 6,
+          "production": 7,
           "automated": 0,
           "demo": 0,
           "none": 0
@@ -509,10 +509,10 @@
       },
       "readiness": {
         "percent": 100,
-        "points": 600,
-        "max": 600,
+        "points": 700,
+        "max": 700,
         "counts": {
-          "ready": 6,
+          "ready": 7,
           "limited": 0,
           "not_ready": 0
         }

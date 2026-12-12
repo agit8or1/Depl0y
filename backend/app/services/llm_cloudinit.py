@@ -16,9 +16,11 @@ logger = logging.getLogger(__name__)
 # fails loudly instead of installing something unexpected.
 # ---------------------------------------------------------------------------
 
-# llama.cpp prebuilt release binaries (ggml-org/llama.cpp, release b12423,
-# 2026-11-15). Digests are the ones the release page publishes per asset.
-LLAMA_CPP_RELEASE = "b12423"
+# llama.cpp prebuilt release binaries (ggml-org/llama.cpp, build b12977 of
+# 2026-12-04, the build behind the stable v1.1.1 release; stable releases carry no
+# binaries, so the build tag is pinned). Digests are the ones the GitHub release
+# API publishes per asset.
+LLAMA_CPP_RELEASE = "b12977"
 LLAMA_CPP_DOWNLOAD_BASE = (
     f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_CPP_RELEASE}"
 )
@@ -26,23 +28,24 @@ LLAMA_CPP_ASSETS: Dict[str, Dict[str, str]] = {
     # CPU build: bundles every x86-64 CPU backend variant, picks one at runtime.
     "cpu": {
         "file": f"llama-{LLAMA_CPP_RELEASE}-bin-ubuntu-x64.tar.gz",
-        "sha256": "93efda4ab31e2e4e148b4bb40e55edccec8a493cf07bddbbbcdc0ca74bd09630",
+        "sha256": "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
     },
     # CUDA 12.8 build; needs only the NVIDIA kernel driver plus the cudart
     # bundle below (cudart/cuBLAS), not a CUDA toolkit.
     "cuda": {
         "file": f"llama-{LLAMA_CPP_RELEASE}-bin-ubuntu-cuda-12.8-x64.tar.gz",
-        "sha256": "fa1ff2c380c890d65951c93768010c929fb561e42e5cc3966a4fcbcc2bc7d850",
+        "sha256": "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9",
     },
     "cudart": {
         "file": f"cudart-llama-{LLAMA_CPP_RELEASE}-bin-ubuntu-cuda-12.8-x64.tar.gz",
-        "sha256": "3b2c3cd8777859061fa2be4f4d583b41a517c00edd7e9ef5929cd4ad0a71874a",
+        "sha256": "55bdcd57443b431f9397a7256dc9d292ceb9b001e452405be0d72662bc948964",
     },
-    # HIP build; links libamdhip64.so.7 / libhipblas.so.3 / librocblas.so.5,
-    # i.e. the ROCm 7.x runtime installed by the AMD GPU step.
+    # HIP build. NOTE: upstream builds it against ROCm 10.0 (the asset name says so),
+    # while the AMD GPU step installs ROCm 7.2.4; this mismatch predates this pin and
+    # is unverified on AMD hardware. Moving AMD to ROCm 10.x is a separate change.
     "rocm": {
         "file": f"llama-{LLAMA_CPP_RELEASE}-bin-ubuntu-rocm-10.0-x64.tar.gz",
-        "sha256": "4fa668684b6e9f1522740fa66e602870b38899c08befca5e8eddeed9bf1a1f26",
+        "sha256": "5ceb725790715a57e3dce0f4098bb46e8794fcc7cebb1d8af828d033d6a5f911",
     },
 }
 
@@ -62,6 +65,28 @@ GGUF_MODELS: Dict[str, Dict[str, Any]] = {
         "file": "Mistral-7B-Instruct-v0.3.Q4_K_M.gguf",
         "sha256": "14850c84ff9f06e9b51d505d64815d5cc0cea0257380353ac0b3d21b21f6e024",
         "size_bytes": 4372811936,
+    },
+    # Added 2026-12-12 (Apache-2.0, ungated; revision and sha256 from the HF API).
+    "qwen3-4b": {
+        "repo": "Qwen/Qwen3-4B-GGUF",
+        "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+        "file": "Qwen3-4B-Q4_K_M.gguf",
+        "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "size_bytes": 2497280256,
+    },
+    "qwen3-8b": {
+        "repo": "Qwen/Qwen3-8B-GGUF",
+        "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+        "file": "Qwen3-8B-Q4_K_M.gguf",
+        "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+        "size_bytes": 5027783488,
+    },
+    "gpt-oss-20b": {
+        "repo": "ggml-org/gpt-oss-20b-GGUF",
+        "revision": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+        "file": "gpt-oss-20b-MXFP4.gguf",
+        "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+        "size_bytes": 12109566624,
     },
 }
 
@@ -110,6 +135,27 @@ VLLM_MODELS: Dict[str, Dict[str, str]] = {
         "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
         "served_name": "Qwen/Qwen2.5-7B-Instruct",
     },
+    # Added 2026-12-12: ungated Apache-2.0 repositories, revisions from the HF API.
+    "qwen3:4b": {
+        "repo": "Qwen/Qwen3-4B-Instruct-2507",
+        "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+        "served_name": "Qwen/Qwen3-4B-Instruct-2507",
+    },
+    "qwen3:8b": {
+        "repo": "Qwen/Qwen3-8B",
+        "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+        "served_name": "Qwen/Qwen3-8B",
+    },
+    "ministral-3:8b": {
+        "repo": "mistralai/Ministral-3-8B-Instruct-2512",
+        "revision": "d2ff65a33fc5f72d77a65a2bc366feefd44ca320",
+        "served_name": "mistralai/Ministral-3-8B-Instruct-2512",
+    },
+    "gpt-oss:20b": {
+        "repo": "openai/gpt-oss-20b",
+        "revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+        "served_name": "openai/gpt-oss-20b",
+    },
 }
 
 # AMD ROCm, installed the way AMD documents for Ubuntu: AMD's apt repositories
@@ -126,12 +172,59 @@ NVIDIA_CTK_VERSION = "1.20.2-1"
 NVIDIA_CTK_REPO = "https://nvidia.github.io/libnvidia-container"
 NVIDIA_CTK_KEY_FINGERPRINT = "C95B321B61E88C1809C4F759DDCAE044F796ECB0"
 
-OPEN_WEBUI_IMAGE = "ghcr.io/open-webui/open-webui:v0.13.1"
+# v0.14.0 (2026-12-07). No published advisory affects v0.13.1 either; this follows the
+# release line. Expect a database migration on first start.
+OPEN_WEBUI_IMAGE = "ghcr.io/open-webui/open-webui:v0.14.0"
 
-# PyTorch wheel indexes for the ComfyUI-based engines.
-TORCH_INDEX_NVIDIA = "https://download.pytorch.org/whl/cu121"
-TORCH_INDEX_AMD = "https://download.pytorch.org/whl/rocm7.1"
+# PyTorch wheel indexes for the ComfyUI-based engines. cu121 stopped at torch 2.5.1;
+# cu126 (torch 2.14.x) keeps working with older NVIDIA drivers, and rocm7.2 matches
+# the ROCm 7.2.x runtime installed above.
+TORCH_INDEX_NVIDIA = "https://download.pytorch.org/whl/cu126"
+TORCH_INDEX_AMD = "https://download.pytorch.org/whl/rocm7.2"
 TORCH_INDEX_CPU = "https://download.pytorch.org/whl/cpu"
+
+# Ollama: official install script, pinned to a release (the script downloads
+# ollama-linux-<arch>.tar.zst for ?version=<OLLAMA_VERSION>). The script itself does no
+# checksum check; it comes over HTTPS from ollama.com.
+OLLAMA_VERSION = "0.40.22"
+OLLAMA_INSTALL = f"curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION={OLLAMA_VERSION} sh"
+
+# ComfyUI moved from comfyanonymous/ComfyUI to Comfy-Org/ComfyUI; clone a release tag.
+COMFYUI_REPO = "https://github.com/Comfy-Org/ComfyUI"
+COMFYUI_REF = "v0.48.2"
+COMFYUI_CLONE = f"git clone --depth 1 --branch {COMFYUI_REF} {COMFYUI_REPO} /opt/comfyui"
+
+# Stable Diffusion checkpoints, pinned to a Hugging Face commit and verified by
+# SHA-256 (runwayml/stable-diffusion-v1-5 was removed; its successor repo is used).
+SD_CHECKPOINTS: Dict[str, Dict[str, Any]] = {
+    "sd-v1.5": {
+        "repo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+        "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+        "file": "v1-5-pruned-emaonly.safetensors",
+        "sha256": "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa",
+        "size_bytes": 4265146304,
+    },
+    "dreamshaper-8": {
+        "repo": "Lykon/DreamShaper",
+        "revision": "228d79cb20811466f5c5710aa91f05dabd0b8a14",
+        "file": "DreamShaper_8_pruned.safetensors",
+        "sha256": "879db523c30d3b9017143d56705015e15a2cb5628762c11d086fed9538abd7fd",
+        "size_bytes": 2132625894,
+    },
+    "sdxl": {
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "file": "sd_xl_base_1.0.safetensors",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b",
+        "size_bytes": 6938078334,
+    },
+}
+
+
+def sd_checkpoint_url(model: str) -> str:
+    c = SD_CHECKPOINTS[model]
+    return f"https://huggingface.co/{c['repo']}/resolve/{c['revision']}/{c['file']}"
+
 
 # Run as root (ExecStartPre=+) before sandboxed CUDA services start.
 NVIDIA_DEVICES_HELPER = "/usr/local/sbin/depl0y-nvidia-devices"
@@ -780,7 +873,7 @@ class LLMCloudInitService:
                 "# Install Ollama",
                 'llm_stage engine-install "Installing Ollama"',
                 "echo 'Installing Ollama...'",
-                "curl -fsSL https://ollama.ai/install.sh | sh",
+                OLLAMA_INSTALL,
                 "",
                 "# Configure Ollama service with performance settings",
                 "mkdir -p /etc/systemd/system/ollama.service.d",
@@ -886,22 +979,10 @@ class LLMCloudInitService:
 
         elif engine == "stable-diffusion":
             # Map model IDs to HuggingFace download URLs
-            sd_model_urls = {
-                "sd-v1.5": (
-                    "https://huggingface.co/runwayml/stable-diffusion-v1-5"
-                    "/resolve/main/v1-5-pruned-emaonly.safetensors"
-                ),
-                "dreamshaper-8": (
-                    "https://huggingface.co/Lykon/DreamShaper"
-                    "/resolve/main/DreamShaper_8_pruned.safetensors"
-                ),
-                "sdxl": (
-                    "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"
-                    "/resolve/main/sd_xl_base_1.0.safetensors"
-                ),
-            }
-            model_url = sd_model_urls.get(model, sd_model_urls["sd-v1.5"])
-            model_filename = model_url.split("/")[-1]
+            sd_key = model if model in SD_CHECKPOINTS else "sd-v1.5"
+            model_url = sd_checkpoint_url(sd_key)
+            model_filename = SD_CHECKPOINTS[sd_key]["file"]
+            model_sha256 = SD_CHECKPOINTS[sd_key]["sha256"]
             image_size = 1024 if model == "sdxl" else 512
 
             # Build SD-compatible ComfyUI default workflow
@@ -1056,7 +1137,7 @@ class LLMCloudInitService:
                 "DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pip python3-venv git wget",
                 "",
                 "# Clone ComfyUI",
-                "git clone --depth 1 https://github.com/comfyanonymous/ComfyUI /opt/comfyui",
+                COMFYUI_CLONE,
                 "",
                 "# Create venv",
                 "python3 -m venv /opt/comfyui-env",
@@ -1072,8 +1153,7 @@ class LLMCloudInitService:
                 "# Download SD model checkpoint",
                 f'echo "Downloading model: {model} ({model_filename}) ..."',
                 "mkdir -p /opt/comfyui/models/checkpoints",
-                f'wget -q --show-progress -O "/opt/comfyui/models/checkpoints/{model_filename}" \\',
-                f'  "{model_url}" || echo "WARNING: Model download failed. Add model manually to /opt/comfyui/models/checkpoints/"',
+                f"download_verified {model_url} /opt/comfyui/models/checkpoints/{model_filename} {model_sha256}",
                 "",
                 "# Write SD-compatible default workflow (avoids FLUX 'Missing Models' dialog)",
                 "cat > /opt/comfyui/default_workflow.json << 'WORKFLOW_EOF'",
@@ -1113,10 +1193,8 @@ class LLMCloudInitService:
             ]
 
         elif engine == "meme-maker":
-            dreamshaper_url = (
-                "https://huggingface.co/Lykon/DreamShaper"
-                "/resolve/main/DreamShaper_8_pruned.safetensors"
-            )
+            dreamshaper_url = sd_checkpoint_url("dreamshaper-8")
+            dreamshaper_sha256 = SD_CHECKPOINTS["dreamshaper-8"]["sha256"]
             if gpu_enabled and gpu_type == "nvidia":
                 torch_index = TORCH_INDEX_NVIDIA
                 comfyui_args = "--listen 0.0.0.0 --port 8188"
@@ -2097,7 +2175,7 @@ if __name__ == "__main__":
                 "DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pip python3-venv git wget",
                 "",
                 "# Clone ComfyUI",
-                "git clone --depth 1 https://github.com/comfyanonymous/ComfyUI /opt/comfyui",
+                COMFYUI_CLONE,
                 "",
                 "# Create venv",
                 "python3 -m venv /opt/comfyui-env",
@@ -2111,8 +2189,7 @@ if __name__ == "__main__":
                 "# Download DreamShaper 8 checkpoint",
                 "echo 'Downloading DreamShaper 8...'",
                 "mkdir -p /opt/comfyui/models/checkpoints",
-                f'wget -q --show-progress -O "/opt/comfyui/models/checkpoints/DreamShaper_8_pruned.safetensors" \\',
-                f'  "{dreamshaper_url}" || echo "WARNING: Model download failed"',
+                f"download_verified {dreamshaper_url} /opt/comfyui/models/checkpoints/DreamShaper_8_pruned.safetensors {dreamshaper_sha256}",
                 "",
                 "# Write comfy.settings.json to suppress Missing Models dialog",
                 "mkdir -p /opt/comfyui/user/default",
@@ -2157,7 +2234,7 @@ if __name__ == "__main__":
                 "# anonymous RAM (mmap disabled by default in Ollama), which can trigger",
                 "# host-level OOM on overcommitted Proxmox nodes and kill the QEMU process.",
                 "echo 'Installing Ollama for meme caption suggestions...'",
-                "curl -fsSL https://ollama.ai/install.sh | sh",
+                OLLAMA_INSTALL,
                 "systemctl enable ollama",
                 "systemctl start ollama",
                 "# Wait for Ollama daemon",

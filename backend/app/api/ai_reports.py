@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import accessible_host_ids, get_current_user, require_admin, require_operator
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.core.security import encrypt_data
 from app.models.database import (
@@ -305,7 +306,7 @@ def test_ai_settings(
         try:
             provider = ai_provider.OpenAIProvider(key)
         except ai_provider.AIProviderError as exc:
-            raise HTTPException(500, detail=str(exc))
+            raise api_error(500, 'Could not test ai settings', exc)
     ok = provider.test_connection(row.model)
     row.last_test_at = datetime.utcnow()
     row.last_test_ok = ok
@@ -437,7 +438,7 @@ def create_report(
             run_async=True,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise api_error(400, 'Could not create report', exc)
     return ReportSummary.model_validate(run)
 
 
@@ -587,7 +588,7 @@ def _validate_schedule(report_type: Optional[str], scope_type: Optional[str], ca
         if cadence == "cron":
             _compute_next_run(cadence, cron_expr)  # also rejects expressions that never fire
     except sched_mod.ScheduleError as exc:
-        raise HTTPException(422, detail=str(exc))
+        raise api_error(422, 'Request failed: validate schedule', exc)
     for addr in (email_to or "").split(","):
         addr = addr.strip()
         if addr and ("@" not in addr or " " in addr):

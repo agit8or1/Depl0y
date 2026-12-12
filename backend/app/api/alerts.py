@@ -6,6 +6,8 @@ from typing import Optional, List
 from datetime import datetime, timedelta
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error
 from app.api.auth import require_admin, get_current_user
 from app.models.database import User
 import logging
@@ -135,7 +137,7 @@ async def dismiss_alert(
     except Exception as exc:
         db.rollback()
         logger.error(f"dismiss_alert error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Request failed: dismiss alert', exc)
 
 
 @router.post("/{alert_id}/snooze")
@@ -167,7 +169,7 @@ async def snooze_alert(
     except Exception as exc:
         db.rollback()
         logger.error(f"snooze_alert error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Request failed: snooze alert', exc)
 
 
 @router.post("/dismiss-all")
@@ -193,7 +195,7 @@ async def dismiss_all_alerts(
     except Exception as exc:
         db.rollback()
         logger.error(f"dismiss_all_alerts error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Request failed: dismiss all alerts', exc)
 
 
 # ── Alert history ─────────────────────────────────────────────────────────────
@@ -338,7 +340,7 @@ async def create_alert_rule(
     except Exception as exc:
         db.rollback()
         logger.error(f"create_alert_rule error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Could not create alert rule', exc)
 
 
 @router.put("/rules/{rule_id}", response_model=AlertRuleOut)
@@ -365,7 +367,7 @@ async def update_alert_rule(
     except Exception as exc:
         db.rollback()
         logger.error(f"update_alert_rule error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Could not update alert rule', exc)
 
 
 @router.delete("/rules/{rule_id}")
@@ -382,14 +384,14 @@ async def delete_alert_rule(
             raise HTTPException(status_code=404, detail="Alert rule not found")
         db.delete(rule)
         db.commit()
-        logger.info(f"Alert rule deleted: {rule_id} by {current_user.username}")
+        logger.info('Alert rule deleted: %s by %s', log_safe(rule_id), log_safe(current_user.username))
         return {"status": "deleted"}
     except HTTPException:
         raise
     except Exception as exc:
         db.rollback()
         logger.error(f"delete_alert_rule error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Could not delete alert rule', exc)
 
 
 @router.post("/rules/{rule_id}/toggle")
@@ -411,7 +413,7 @@ async def toggle_alert_rule(
         raise
     except Exception as exc:
         db.rollback()
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Could not toggle alert rule', exc)
 
 
 
@@ -512,7 +514,7 @@ async def acknowledge_alert_event(
     except Exception as exc:
         db.rollback()
         logger.error(f"acknowledge_alert_event error: {exc}")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Request failed: acknowledge alert event', exc)
 
 
 @router.post("/evaluate")
@@ -525,4 +527,4 @@ async def trigger_evaluation(
         alert_engine.evaluate_now()
         return {"status": "evaluation triggered"}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise api_error(500, 'Request failed: trigger evaluation', exc)

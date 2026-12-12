@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.core.errors import api_error, error_message, error_brief
 from app.models.database import SystemSettings
 from app.api.auth import get_current_user, require_admin
 from app.models import User
@@ -143,13 +144,13 @@ def send_test_email(
 
     except smtplib.SMTPAuthenticationError as e:
         logger.error(f"SMTP authentication failed: {e}")
-        raise HTTPException(status_code=400, detail=f"SMTP authentication failed: {e.smtp_error.decode() if hasattr(e, 'smtp_error') else str(e)}")
+        raise api_error(400, 'SMTP authentication failed', e)
     except smtplib.SMTPConnectError as e:
         logger.error(f"SMTP connection failed: {e}")
         raise HTTPException(status_code=400, detail=f"Could not connect to SMTP server {smtp_host}:{smtp_port}")
     except Exception as e:
         logger.error(f"Failed to send test email: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to send test email: {str(e)}")
+        raise api_error(500, 'Failed to send test email', e)
 
 
 @router.get("/diagnostics")
@@ -192,7 +193,7 @@ def get_diagnostics(
                 all_lines = f.readlines()
                 last_log_lines = [l.rstrip() for l in all_lines[-100:]]
     except Exception as e:
-        last_log_lines = [f"Could not read log file: {e}"]
+        last_log_lines = [f"Could not read log file: {error_brief(e)}"]
 
     # System uptime
     uptime_seconds = None
@@ -240,7 +241,7 @@ def db_integrity_check(
         }
     except Exception as e:
         logger.error(f"DB integrity check failed: {e}")
-        raise HTTPException(status_code=500, detail=f"DB integrity check failed: {e}")
+        raise api_error(500, 'DB integrity check failed', e)
 
 
 @router.get("/health")
@@ -366,7 +367,7 @@ def update_settings(
     except Exception as e:
         db.rollback()
         logger.error(f"Failed to update settings: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to update settings: {e}")
+        raise api_error(500, 'Failed to update settings', e)
 
 
 @router.post("/settings/validate")
@@ -476,7 +477,7 @@ def db_vacuum(
         }
     except Exception as e:
         logger.error(f"DB VACUUM failed: {e}")
-        raise HTTPException(status_code=500, detail=f"VACUUM failed: {e}")
+        raise api_error(500, 'VACUUM failed', e)
 
 
 @router.post("/restart")
@@ -530,5 +531,5 @@ def update_version(new_version: str, db: Session = Depends(get_db), current_user
         db.rollback()
         return {
             "success": False,
-            "message": str(e)
+            "message": error_message('Could not update version', e)
         }

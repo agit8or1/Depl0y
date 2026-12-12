@@ -14,6 +14,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_admin
+from app.core.logsafe import log_safe
+from app.core.errors import api_error
 from app.api.ha_wizard import _get_host, _pve, _start_job
 from app.core.database import get_db
 from app.services import hazfs
@@ -36,8 +38,8 @@ def survey(host_id: int, db: Session = Depends(get_db), current_user=Depends(req
     try:
         facts = hazfs.gather(pve, jump=ssh_address(host))
     except Exception as exc:
-        logger.error("hazfs survey of host %s failed: %s", host_id, exc)
-        raise HTTPException(status_code=502, detail=f"Could not read the cluster: {exc}")
+        logger.error('hazfs survey of host %s failed: %s', log_safe(host_id), log_safe(exc))
+        raise api_error(502, 'Could not read the cluster', exc)
     result = hazfs.suggest(facts)
     with _lock:
         _surveys[host_id] = {"time": time.time(), "facts": facts, "result": result}

@@ -16,6 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Body
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user, require_admin, require_operator
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_message, error_brief
 from app.core.path_segments import path_segment
 from app.core.database import get_db
 from app.models import PBSServer, User
@@ -29,6 +31,13 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _require_fields(payload: Dict[str, Any], fields) -> None:
+    """400 naming the missing body fields (from our own field list, not the request)."""
+    missing = [f for f in fields if f not in payload]
+    if missing:
+        raise HTTPException(status_code=400, detail="Missing field: " + ", ".join(missing))
+
 
 def _get_pbs_server(db: Session, server_id: int) -> PBSServer:
     """Fetch a PBSServer by ID or raise 404."""
@@ -123,8 +132,8 @@ def get_server_overview(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to get overview for PBS server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to get overview for PBS server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/test")
@@ -143,8 +152,8 @@ def test_pbs_connection(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("PBS test_connection error for server %s: %s", server_id, exc)
-        return {"status": "error", "message": str(exc)}
+        logger.error('PBS test_connection error for server %s: %s', log_safe(server_id), log_safe(exc))
+        return {"status": "error", "message": error_message('Could not test pbs connection', exc)}
 
     if ok:
         return {
@@ -171,11 +180,8 @@ def list_datastores(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to list datastores for PBS server %s: %s", server_id, exc)
-        raise HTTPException(
-            status_code=502,
-            detail=f"PBS API error: {exc}",
-        )
+        logger.error('Failed to list datastores for PBS server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/datastores/{datastore}/groups")
@@ -193,14 +199,8 @@ def list_backup_groups(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to list groups for PBS server %s datastore %s: %s",
-            server_id, datastore, exc,
-        )
-        raise HTTPException(
-            status_code=502,
-            detail=f"PBS API error: {exc}",
-        )
+        logger.error('Failed to list groups for PBS server %s datastore %s: %s', log_safe(server_id), log_safe(datastore), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/datastores/{datastore}/snapshots")
@@ -230,14 +230,8 @@ def list_snapshots(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to list snapshots for PBS server %s datastore %s: %s",
-            server_id, datastore, exc,
-        )
-        raise HTTPException(
-            status_code=502,
-            detail=f"PBS API error: {exc}",
-        )
+        logger.error('Failed to list snapshots for PBS server %s datastore %s: %s', log_safe(server_id), log_safe(datastore), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.post("/{server_id}/datastores/{datastore}/verify")
@@ -255,6 +249,7 @@ def verify_snapshot(
     Returns the UPID of the started task.
     """
     server = _get_pbs_server(db, server_id)
+    _require_fields(payload, ("backup-type", "backup-id", "backup-time"))
     try:
         svc = _make_service(server)
         return svc.verify_snapshot(
@@ -263,16 +258,11 @@ def verify_snapshot(
             backup_id=payload["backup-id"],
             backup_time=int(payload["backup-time"]),
         )
-    except KeyError as exc:
-        raise HTTPException(status_code=400, detail=f"Missing field: {exc}")
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to verify snapshot for PBS server %s datastore %s: %s",
-            server_id, datastore, exc,
-        )
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to verify snapshot for PBS server %s datastore %s: %s', log_safe(server_id), log_safe(datastore), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.delete("/{server_id}/datastores/{datastore}/snapshots")
@@ -297,11 +287,8 @@ def forget_snapshot(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to forget snapshot for PBS server %s datastore %s: %s",
-            server_id, datastore, exc,
-        )
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to forget snapshot for PBS server %s datastore %s: %s', log_safe(server_id), log_safe(datastore), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.post("/{server_id}/datastores/{datastore}/prune")
@@ -319,22 +306,17 @@ def prune_group(
     keep-daily, keep-weekly, keep-monthly, keep-yearly, keep-hourly.
     """
     server = _get_pbs_server(db, server_id)
-    try:
-        backup_type = payload.pop("backup-type")
-        backup_id = payload.pop("backup-id")
-    except KeyError as exc:
-        raise HTTPException(status_code=400, detail=f"Missing field: {exc}")
+    _require_fields(payload, ("backup-type", "backup-id"))
+    backup_type = payload.pop("backup-type")
+    backup_id = payload.pop("backup-id")
     try:
         svc = _make_service(server)
         return svc.prune(datastore, backup_type, backup_id, prune_options=payload)
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to prune group for PBS server %s datastore %s: %s",
-            server_id, datastore, exc,
-        )
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to prune group for PBS server %s datastore %s: %s', log_safe(server_id), log_safe(datastore), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/tapes")
@@ -351,8 +333,8 @@ def get_tapes(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to get tape info for PBS server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to get tape info for PBS server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/tasks")
@@ -370,8 +352,8 @@ def list_tasks(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to list tasks for PBS server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to list tasks for PBS server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/remotes")
@@ -387,7 +369,7 @@ def list_remotes(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/remotes/{remote}/scan")
@@ -404,7 +386,7 @@ def scan_remote_datastores(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.post("/{server_id}/sync-jobs")
@@ -426,7 +408,7 @@ def create_sync_job(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.delete("/{server_id}/sync-jobs/{job_id}")
@@ -442,7 +424,7 @@ def delete_sync_job(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/jobs")
@@ -459,8 +441,8 @@ def list_jobs(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to list jobs for PBS server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to list jobs for PBS server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.post("/{server_id}/jobs/{job_id}/run")
@@ -506,10 +488,8 @@ def run_job(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to run job %s for PBS server %s: %s", job_id, server_id, exc
-        )
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to run job %s for PBS server %s: %s', log_safe(job_id), log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 @router.get("/{server_id}/tasks/{upid}/log")
@@ -527,11 +507,8 @@ def get_task_log(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to get task log for PBS server %s task %s: %s",
-            server_id, upid, exc,
-        )
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to get task log for PBS server %s task %s: %s', log_safe(server_id), log_safe(upid), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +550,7 @@ def get_server_summary(
         try:
             return fn()
         except Exception as exc:
-            errors.append(str(exc))
+            errors.append(error_brief(exc))
             return None
 
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -606,7 +583,7 @@ def get_server_summary(
             try:
                 return name, svc.get_datastore_usage(name)
             except Exception as exc:
-                errors.append(f"{name}: {exc}")
+                errors.append(f"{name}: {error_brief(exc)}")
                 return name, {}
         with ThreadPoolExecutor(max_workers=min(6, len(store_names))) as pool:
             for name, status in pool.map(_store_status, store_names):
@@ -703,12 +680,12 @@ def pbs_list_updates(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to list PBS updates for server %s: %s", server_id, exc)
+        logger.error('Failed to list PBS updates for server %s: %s', log_safe(server_id), log_safe(exc))
         return {
             "server_id": server_id,
             "count": 0,
             "updates": [],
-            "error": str(exc),
+            "error": error_message('Request failed: pbs list updates', exc),
         }
 
 
@@ -726,8 +703,8 @@ def pbs_refresh_updates(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to refresh PBS updates for server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        logger.error('Failed to refresh PBS updates for server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'PBS API error', exc)
 
     # Register the UPID in the task tracker so it shows in the running-tasks bar
     try:
@@ -766,7 +743,7 @@ def pbs_apply_updates(
         host_upgrade.pbs_ssh_credentials(server)
         host_upgrade.check_not_running(host_upgrade.pbs_key(server_id))
     except host_upgrade.UpgradeError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+        raise api_error(exc.status_code, 'Request failed: pbs apply updates', exc)
 
     # Rate-limit: 1 apply per 5 min per server
     if not _rate_limit_ok(f"pbs-apply:{server_id}", seconds=300):
@@ -781,10 +758,10 @@ def pbs_apply_updates(
         upid = host_upgrade.start_pbs_upgrade(
             server, packages, user_id=getattr(current_user, "id", None))["id"]
     except host_upgrade.UpgradeError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+        raise api_error(exc.status_code, 'Request failed: pbs apply updates', exc)
     except Exception as exc:
-        logger.error("Failed to apply PBS updates for server %s: %s", server_id, exc)
-        raise HTTPException(status_code=502, detail=str(exc))
+        logger.error('Failed to apply PBS updates for server %s: %s', log_safe(server_id), log_safe(exc))
+        raise api_error(502, 'Request failed: pbs apply updates', exc)
 
     # Audit the action (separate from the global audit middleware so we can
     # include the exact package count even if middleware skips it).
@@ -837,7 +814,7 @@ def pbs_update_task_status(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"PBS API error: {exc}")
+        raise api_error(502, 'PBS API error', exc)
 
 
 # ---------------------------------------------------------------------------

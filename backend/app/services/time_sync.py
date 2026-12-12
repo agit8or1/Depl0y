@@ -9,6 +9,7 @@ Provides a one-shot fix that enables NTP and optionally writes a server override
 """
 from __future__ import annotations
 
+from app.core.errors import InvalidInput, error_brief
 import logging
 import re
 import time
@@ -296,7 +297,7 @@ def _collect_pve_node(db: Session, node: ProxmoxNode, host: ProxmoxHost) -> Time
             tgt.reported_time_utc = _epoch_to_iso(node_epoch)
             tgt.drift_seconds = float(node_epoch - deploy_epoch)
     except Exception as e:
-        tgt.error = f"Proxmox API time query failed: {e}"
+        tgt.error = f"Proxmox API time query failed: {error_brief(e)}"
 
     # Step 2: if SSH creds exist (idrac_use_ssh + idrac_*), gather NTP state. Otherwise leave unknown.
     if getattr(node, "idrac_use_ssh", False) and node.idrac_hostname and node.idrac_username and node.idrac_password:
@@ -319,7 +320,7 @@ def _collect_pve_node(db: Session, node: ProxmoxNode, host: ProxmoxHost) -> Time
                 tgt.error = None
         except Exception as e:
             # Keep any earlier error so the UI can show something
-            extra = f"SSH probe failed: {e}"
+            extra = f"SSH probe failed: {error_brief(e)}"
             tgt.error = f"{tgt.error}; {extra}" if tgt.error else extra
     # if ssh not available, ntp_enabled stays None
     return tgt
@@ -353,7 +354,7 @@ def _collect_pbs(pbs: PBSServer) -> TimeTarget:
             tgt.reported_time_utc = _epoch_to_iso(ssh["reported_epoch"])
             tgt.drift_seconds = float(ssh["reported_epoch"] - deploy_epoch)
     except Exception as e:
-        tgt.error = f"SSH probe failed: {e}"
+        tgt.error = f"SSH probe failed: {error_brief(e)}"
     return tgt
 
 
@@ -402,7 +403,7 @@ def _collect_bmc(kind: str, sid: int, label: str, address: str, username: str,
             if offset:
                 tgt.timezone = offset
         except Exception as e:
-            tgt.error = f"Manager endpoint read failed: {e}"
+            tgt.error = f"Manager endpoint read failed: {error_brief(e)}"
 
         # Dell iDRAC NTP config is under Attributes
         if (bmc_type or "idrac") == "idrac":
@@ -434,7 +435,7 @@ def _collect_bmc(kind: str, sid: int, label: str, address: str, username: str,
             except Exception as e:
                 logger.debug("iLO DateTime read failed for %s: %s", address, e)
     except Exception as e:
-        tgt.error = f"Redfish connect failed: {e}"
+        tgt.error = f"Redfish connect failed: {error_brief(e)}"
     return tgt
 
 
@@ -463,7 +464,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
                     kind="pve_node", id=node.id,
                     label=node.node_name or f"node-{node.id}",
                     address=host.hostname if host else "",
-                    error=str(e), deploy_time_utc=_now_utc_iso(),
+                    error=error_brief(e), deploy_time_utc=_now_utc_iso(),
                 )
         return _run
 
@@ -481,7 +482,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
             except Exception as e:
                 return TimeTarget(
                     kind="pbs", id=pbs.id, label=pbs.name, address=pbs.hostname,
-                    error=str(e), deploy_time_utc=_now_utc_iso(),
+                    error=error_brief(e), deploy_time_utc=_now_utc_iso(),
                 )
         jobs.append(_pbs_job)
 
@@ -503,7 +504,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
                     kind="bmc_node", id=node.id,
                     label=f"{node.node_name} iDRAC",
                     address=node.idrac_hostname or "",
-                    error=str(e), deploy_time_utc=_now_utc_iso(),
+                    error=error_brief(e), deploy_time_utc=_now_utc_iso(),
                 )
         jobs.append(_bmc_node_job)
 
@@ -525,7 +526,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
                     kind="bmc_pbs", id=pbs.id,
                     label=f"{pbs.name} iDRAC",
                     address=pbs.idrac_hostname or "",
-                    error=str(e), deploy_time_utc=_now_utc_iso(),
+                    error=error_brief(e), deploy_time_utc=_now_utc_iso(),
                 )
         jobs.append(_bmc_pbs_job)
 
@@ -546,7 +547,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
                 return TimeTarget(
                     kind="bmc_standalone", id=b.id,
                     label=b.name, address=b.idrac_hostname or "",
-                    error=str(e), deploy_time_utc=_now_utc_iso(),
+                    error=error_brief(e), deploy_time_utc=_now_utc_iso(),
                 )
         jobs.append(_bmc_standalone_job)
 
@@ -589,7 +590,7 @@ def _ssh_enable_ntp(hostname: str, username: str, password: str,
                 actions.append(f"{label} (rc={rc}): {out or err or 'ok'}"[:400])
                 return out
             except Exception as e:
-                actions.append(f"{label} errored: {e}")
+                actions.append(f"{label} errored: {error_brief(e)}")
                 return ""
 
         _run("timedatectl set-ntp true", "timedatectl set-ntp true")
@@ -649,7 +650,7 @@ def _bmc_enable_ntp(kind: str, obj: Any, ntp_server: str) -> List[str]:
             actions.append("Note: iLO uses static NTP servers only when DHCP-supplied NTP is disabled "
                            "on its network interface, and applies them after an iLO reset")
         except Exception as e:
-            actions.append(f"PATCH iLO DateTime failed: {e}")
+            actions.append(f"PATCH iLO DateTime failed: {error_brief(e)}")
             raise
         return actions
     body = {
@@ -662,7 +663,7 @@ def _bmc_enable_ntp(kind: str, obj: Any, ntp_server: str) -> List[str]:
         client._patch(client.paths["manager"] + "/Attributes", body)
         actions.append(f"PATCH iDRAC Attributes NTPEnable=Enabled NTP1={ntp_server}")
     except Exception as e:
-        actions.append(f"PATCH iDRAC Attributes failed: {e}")
+        actions.append(f"PATCH iDRAC Attributes failed: {error_brief(e)}")
         raise
     return actions
 
@@ -684,10 +685,10 @@ def fix_target(db: Session, kind: str, target_id: int,
         if kind == "pve_node":
             node = db.query(ProxmoxNode).filter(ProxmoxNode.id == target_id).first()
             if not node:
-                raise ValueError("PVE node not found")
+                raise InvalidInput("PVE node not found")
             if not (getattr(node, "idrac_use_ssh", False) and node.idrac_hostname
                     and node.idrac_username and node.idrac_password):
-                raise ValueError(
+                raise InvalidInput(
                     "This node has no SSH credentials (set idrac_use_ssh + SSH creds "
                     "on the node to enable remediation)"
                 )
@@ -698,9 +699,9 @@ def fix_target(db: Session, kind: str, target_id: int,
         elif kind == "pbs":
             pbs = db.query(PBSServer).filter(PBSServer.id == target_id).first()
             if not pbs:
-                raise ValueError("PBS server not found")
+                raise InvalidInput("PBS server not found")
             if not (pbs.password and pbs.username):
-                raise ValueError("PBS SSH requires username + password")
+                raise InvalidInput("PBS SSH requires username + password")
             pw = _safe_decrypt(pbs.password)
             user = _strip_realm(pbs.username)
             actions = _ssh_enable_ntp(pbs.hostname, user, pw, ntp_server)
@@ -709,28 +710,28 @@ def fix_target(db: Session, kind: str, target_id: int,
         elif kind == "bmc_node":
             node = db.query(ProxmoxNode).filter(ProxmoxNode.id == target_id).first()
             if not node or not node.idrac_hostname:
-                raise ValueError("BMC node not found")
+                raise InvalidInput("BMC node not found")
             actions = _bmc_enable_ntp(kind, node, ntp_server)
             result.update(status="ok", actions=actions, target=f"{node.node_name} iDRAC")
 
         elif kind == "bmc_pbs":
             pbs = db.query(PBSServer).filter(PBSServer.id == target_id).first()
             if not pbs or not pbs.idrac_hostname:
-                raise ValueError("PBS BMC not found")
+                raise InvalidInput("PBS BMC not found")
             actions = _bmc_enable_ntp(kind, pbs, ntp_server)
             result.update(status="ok", actions=actions, target=f"{pbs.name} iDRAC")
 
         elif kind == "bmc_standalone":
             b = db.query(StandaloneBMC).filter(StandaloneBMC.id == target_id).first()
             if not b:
-                raise ValueError("Standalone BMC not found")
+                raise InvalidInput("Standalone BMC not found")
             actions = _bmc_enable_ntp(kind, b, ntp_server)
             result.update(status="ok", actions=actions, target=b.name)
 
         else:
-            raise ValueError(f"Unknown target kind '{kind}'")
+            raise InvalidInput(f"Unknown target kind '{kind}'")
     except Exception as e:
-        result["error"] = str(e)
+        result["error"] = error_brief(e)
         logger.warning("fix_target(%s/%s) failed: %s", kind, target_id, e)
     return result
 

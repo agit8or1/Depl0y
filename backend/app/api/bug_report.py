@@ -9,6 +9,7 @@ import logging
 from datetime import datetime
 
 from app.api.auth import get_current_user
+from app.core.logsafe import log_safe
 from app.models import User
 
 router = APIRouter()
@@ -101,7 +102,7 @@ Browser Info:
         with smtplib.SMTP('localhost') as server:
             server.send_message(msg)
 
-        logger.info(f"Bug report sent from {current_user.username}: {bug_report.subject}")
+        logger.info('Bug report sent from %s: %s', log_safe(current_user.username), log_safe(bug_report.subject))
         return {"status": "success", "message": "Bug report submitted successfully"}
 
     except Exception as e:

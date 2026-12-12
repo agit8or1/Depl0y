@@ -7,6 +7,7 @@ using the requests library and token-based authentication.
 PBS API token auth header format:
   Authorization: PBSAPIToken={userid}!{tokenid}:{secret}
 """
+from app.core.logsafe import log_safe
 import logging
 import threading
 import time
@@ -198,13 +199,7 @@ class PBSService:
             _mark_unreachable(self.server, exc)
             raise
         except requests.exceptions.HTTPError as exc:
-            logger.error(
-                "HTTP %s from PBS %s at %s: %s",
-                exc.response.status_code,
-                self.server.hostname,
-                path,
-                exc,
-            )
+            logger.error('HTTP %s from PBS %s at %s: %s', log_safe(exc.response.status_code), log_safe(self.server.hostname), log_safe(path), log_safe(exc))
             raise
 
     # ------------------------------------------------------------------
@@ -284,13 +279,7 @@ class PBSService:
             _mark_unreachable(self.server, exc)
             raise
         except requests.exceptions.HTTPError as exc:
-            logger.error(
-                "HTTP %s from PBS %s at %s: %s",
-                exc.response.status_code,
-                self.server.hostname,
-                path,
-                exc,
-            )
+            logger.error('HTTP %s from PBS %s at %s: %s', log_safe(exc.response.status_code), log_safe(self.server.hostname), log_safe(path), log_safe(exc))
             raise
 
     def _delete(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
@@ -313,13 +302,7 @@ class PBSService:
             _mark_unreachable(self.server, exc)
             raise
         except requests.exceptions.HTTPError as exc:
-            logger.error(
-                "HTTP %s from PBS %s at %s: %s",
-                exc.response.status_code,
-                self.server.hostname,
-                path,
-                exc,
-            )
+            logger.error('HTTP %s from PBS %s at %s: %s', log_safe(exc.response.status_code), log_safe(self.server.hostname), log_safe(path), log_safe(exc))
             raise
 
     def get_snapshots(
@@ -529,7 +512,7 @@ class PBSService:
             return self._get(f"/config/remote/{path_segment(remote, 'remote')}/scan") or []
         except Exception as exc:
             if not _is_outage(exc):
-                logger.warning("Could not scan remote '%s' on PBS '%s': %s", remote, self.server.name, exc)
+                logger.warning("Could not scan remote '%s' on PBS '%s': %s", log_safe(remote), log_safe(self.server.name), log_safe(exc))
             return []
 
     def create_sync_job(self, payload: Dict[str, Any]) -> Any:

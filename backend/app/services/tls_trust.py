@@ -26,6 +26,7 @@ infrastructure (Proxmox via proxmoxer, PBS, Redfish/BMC, VMware). Requests
 with normal verification (GitHub, webhooks, ...) are untouched. The console
 WebSocket proxy uses `websocket_ssl_context()`.
 """
+from app.core.logsafe import log_safe
 import hashlib
 import logging
 import socket
@@ -311,8 +312,7 @@ def resolve(host: str, port: int, legacy: bool = False, timeout: float = 10) -> 
                     f"TLS certificate for {host}:{port} is pending approval "
                     f"(SHA-256 {format_fingerprint(pr.fingerprint)}).", host, port, pr.fingerprint)
             _audit(db, "tls_cert_trusted_first_use", row)
-            logger.warning("TLS: trusting %s:%s on first use (%s, %s)", host, port, mode,
-                           format_fingerprint(pr.fingerprint))
+            logger.warning('TLS: trusting %s:%s on first use (%s, %s)', log_safe(host), log_safe(port), log_safe(mode), log_safe(format_fingerprint(pr.fingerprint)))
             trust = Trust(row.mode, row.fingerprint, row.pem)
         finally:
             db.close()

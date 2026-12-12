@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Dict, Any, Literal
 from app.core.database import get_db
+from app.core.errors import api_error
 from app.models.database import SystemSettings
 from app.api.auth import require_admin
 import logging
@@ -159,7 +160,7 @@ async def test_slack(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to reach Slack: {exc}")
+        raise api_error(502, 'Failed to reach Slack', exc)
 
 
 # ── PagerDuty ─────────────────────────────────────────────────────────────────
@@ -346,7 +347,7 @@ async def save_oidc_settings(
         callback_url = oidc_svc.validate_callback_url(new["callback_url"]) if (new.get("callback_url") or "").strip() else ""
         scopes = oidc_svc.validate_scopes(new.get("scopes") or "")
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise api_error(400, 'Request failed: save oidc settings', e)
     client_id = (new.get("client_id") or "").strip()
     display_name = (new.get("display_name") or "").strip()
     if len(display_name) > 64 or len(client_id) > 255:

@@ -16,13 +16,14 @@ All times are naive UTC, like the rest of the database.
 from __future__ import annotations
 
 import calendar
+from app.core.errors import InvalidInput
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 CADENCES = ("daily", "weekly", "monthly", "cron")
 
 
-class ScheduleError(ValueError):
+class ScheduleError(InvalidInput):
     """Invalid cadence / cron expression."""
 
 

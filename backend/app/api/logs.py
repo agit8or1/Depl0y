@@ -4,6 +4,7 @@ from typing import Optional
 import subprocess
 import logging
 from app.api.auth import get_current_user, require_admin
+from app.core.errors import api_error
 from app.models import User
 
 router = APIRouter()
@@ -48,7 +49,7 @@ async def get_backend_logs(
         raise HTTPException(status_code=500, detail="Timeout while retrieving logs")
     except Exception as e:
         logger.error(f"Failed to get backend logs: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get backend logs', e)
 
 
 @router.get("/backend/tail")
@@ -70,4 +71,4 @@ async def tail_backend_logs(
         raise HTTPException(status_code=500, detail="Timeout while retrieving logs")
     except Exception as e:
         logger.error(f"Failed to tail backend logs: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: tail backend logs', e)

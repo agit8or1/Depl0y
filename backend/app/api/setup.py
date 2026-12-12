@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from app.api.auth import require_admin
+from app.core.errors import api_error
 from app.models import ProxmoxHost, ProxmoxNode
 from app.core.database import get_db
 from sqlalchemy.orm import Session
@@ -203,10 +204,7 @@ def enable_cloud_images(
         raise
     except Exception as e:
         logger.error(f"Cloud image setup failed: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to enable cloud images: {str(e)}"
-        )
+        raise api_error(500, 'Failed to enable cloud images', e)
 
 
 @router.post("/proxmox-cluster-ssh/enable")
@@ -381,7 +379,4 @@ echo "SSH_SETUP_COMPLETE"
         raise
     except Exception as e:
         logger.error(f"Inter-node SSH setup failed: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to enable inter-node SSH: {str(e)}"
-        )
+        raise api_error(500, 'Failed to enable inter-node SSH', e)

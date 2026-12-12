@@ -25,6 +25,8 @@ from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error
 from app.core.security import decrypt_data
 from app.models import ProxmoxHost, User, UserRole
 from app.services.proxmox import ProxmoxService
@@ -303,8 +305,8 @@ def get_vm_vnc_ticket(
             "host": host.hostname,
         }
     except Exception as exc:
-        logger.error("Failed to get VNC ticket for VM %s/%s/%s: %s", host_id, node, vmid, exc)
-        raise HTTPException(status_code=502, detail=f"Failed to obtain VNC ticket: {exc}")
+        logger.error('Failed to get VNC ticket for VM %s/%s/%s: %s', log_safe(host_id), log_safe(node), log_safe(vmid), log_safe(exc))
+        raise api_error(502, 'Failed to obtain VNC ticket', exc)
 
 
 @router.get("/lxc-ticket/{host_id}/{node}/{ctid}")
@@ -331,8 +333,8 @@ def get_lxc_ticket(
             "host": host.hostname,
         }
     except Exception as exc:
-        logger.error("Failed to get terminal ticket for LXC %s/%s/%s: %s", host_id, node, ctid, exc)
-        raise HTTPException(status_code=502, detail=f"Failed to obtain terminal ticket: {exc}")
+        logger.error('Failed to get terminal ticket for LXC %s/%s/%s: %s', log_safe(host_id), log_safe(node), log_safe(ctid), log_safe(exc))
+        raise api_error(502, 'Failed to obtain terminal ticket', exc)
 
 
 # ---------------------------------------------------------------------------
@@ -388,8 +390,8 @@ def get_vm_spice(
             },
         )
     except Exception as exc:
-        logger.error("Failed to get SPICE proxy for VM %s/%s/%s: %s", host_id, node, vmid, exc)
-        raise HTTPException(status_code=502, detail=f"Failed to obtain SPICE connection: {exc}")
+        logger.error('Failed to get SPICE proxy for VM %s/%s/%s: %s', log_safe(host_id), log_safe(node), log_safe(vmid), log_safe(exc))
+        raise api_error(502, 'Failed to obtain SPICE connection', exc)
 
 
 # ---------------------------------------------------------------------------
@@ -441,7 +443,7 @@ async def vm_vnc_proxy(
                 vnc_port = ticket_data["port"]
                 vnc_ticket = ticket_data["ticket"]
             except Exception as exc:
-                logger.error("Failed to get VNC ticket for VM %s/%s/%s: %s", host_id, node, vmid, exc)
+                logger.error('Failed to get VNC ticket for VM %s/%s/%s: %s', log_safe(host_id), log_safe(node), log_safe(vmid), log_safe(exc))
                 await websocket.close(code=4502, reason="Failed to obtain VNC ticket")
                 return
 
@@ -453,14 +455,7 @@ async def vm_vnc_proxy(
             f"/qemu/{vmid}/vncwebsocket?port={vnc_port}&vncticket={encoded_ticket}"
         )
         auth_headers = _build_auth_header(host)
-        logger.info(
-            "VNC connecting: node=%s host=%s port=%s ticket_source=%s ticket_len=%d ticket_prefix=%s auth_keys=%s",
-            node, host.hostname, vnc_port,
-            "frontend" if (ticket and port) else "fresh",
-            len(vnc_ticket),
-            vnc_ticket[:20],
-            list(auth_headers.keys()),
-        )
+        logger.info('VNC connecting: node=%s host=%s port=%s ticket_source=%s ticket_len=%d ticket_prefix=%s auth_keys=%s', log_safe(node), log_safe(host.hostname), log_safe(vnc_port), log_safe('frontend' if ticket and port else 'fresh'), len(vnc_ticket), log_safe(vnc_ticket[:20]), log_safe(list(auth_headers.keys())))
         try:
             ssl_ctx = _make_ssl_context(host)
         except Exception as exc:
@@ -485,11 +480,7 @@ async def vm_vnc_proxy(
                 ssl=ssl_ctx,
                 subprotocols=["binary"],
             ) as ws_proxmox:
-                logger.info(
-                    "VNC proxy opened: user=%s host=%s node=%s vmid=%s subprotocol=%s",
-                    user.username, host.name, node, vmid,
-                    ws_proxmox.subprotocol,
-                )
+                logger.info('VNC proxy opened: user=%s host=%s node=%s vmid=%s subprotocol=%s', log_safe(user.username), log_safe(host.name), log_safe(node), log_safe(vmid), log_safe(ws_proxmox.subprotocol))
                 # Accept the browser WebSocket AFTER the Proxmox connection is ready so
                 # the browser receives RFB data immediately after the WS handshake.
                 # Strip Sec-WebSocket-Extensions from scope headers before accepting so
@@ -503,7 +494,7 @@ async def vm_vnc_proxy(
                 ]
                 await websocket.accept(subprotocol=("binary" if "binary" in (websocket.scope.get("subprotocols") or []) else None))
                 await _relay(websocket, ws_proxmox)
-            logger.info("VNC relay ended cleanly: user=%s vmid=%s", user.username, vmid)
+            logger.info('VNC relay ended cleanly: user=%s vmid=%s', log_safe(user.username), log_safe(vmid))
             try:
                 await websocket.close(code=1000, reason="Session ended")
             except Exception:
@@ -560,9 +551,7 @@ async def lxc_terminal_proxy(
             port = ticket_data["port"]
             term_ticket = ticket_data["ticket"]
         except Exception as exc:
-            logger.error(
-                "Failed to get term ticket for LXC %s/%s/%s: %s", host_id, node, vmid, exc
-            )
+            logger.error('Failed to get term ticket for LXC %s/%s/%s: %s', log_safe(host_id), log_safe(node), log_safe(vmid), log_safe(exc))
             await websocket.close(code=4502, reason="Failed to obtain terminal ticket")
             return
 
@@ -585,10 +574,7 @@ async def lxc_terminal_proxy(
                 ssl=ssl_ctx,
                 subprotocols=["binary"],
             ) as ws_proxmox:
-                logger.info(
-                    "LXC terminal proxy opened: user=%s host=%s node=%s vmid=%s",
-                    user.username, host.name, node, vmid,
-                )
+                logger.info('LXC terminal proxy opened: user=%s host=%s node=%s vmid=%s', log_safe(user.username), log_safe(host.name), log_safe(node), log_safe(vmid))
                 websocket.scope["headers"] = [
                     (k, v) for k, v in websocket.scope.get("headers", [])
                     if k.lower() != b"sec-websocket-extensions"
@@ -640,9 +626,7 @@ async def node_terminal_proxy(
             port = ticket_data["port"]
             term_ticket = ticket_data["ticket"]
         except Exception as exc:
-            logger.error(
-                "Failed to get term ticket for node %s/%s: %s", host_id, node, exc
-            )
+            logger.error('Failed to get term ticket for node %s/%s: %s', log_safe(host_id), log_safe(node), log_safe(exc))
             await websocket.close(code=4502, reason="Failed to obtain terminal ticket")
             return
 
@@ -665,10 +649,7 @@ async def node_terminal_proxy(
                 ssl=ssl_ctx,
                 subprotocols=["binary"],
             ) as ws_proxmox:
-                logger.info(
-                    "Node terminal proxy opened: user=%s host=%s node=%s",
-                    user.username, host.name, node,
-                )
+                logger.info('Node terminal proxy opened: user=%s host=%s node=%s', log_safe(user.username), log_safe(host.name), log_safe(node))
                 websocket.scope["headers"] = [
                     (k, v) for k, v in websocket.scope.get("headers", [])
                     if k.lower() != b"sec-websocket-extensions"

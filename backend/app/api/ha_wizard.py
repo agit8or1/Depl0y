@@ -16,6 +16,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_admin
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_brief
 from app.core.database import get_db
 from app.models import ProxmoxHost
 from app.services import ha_failover
@@ -54,8 +56,8 @@ def _plan(pve, node, vmtype, vmid):
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("ha_wizard: planning %s/%s/%s failed: %s", node, vmtype, vmid, exc)
-        raise HTTPException(status_code=502, detail=f"Could not read the guest or cluster from Proxmox: {exc}")
+        logger.error('ha_wizard: planning %s/%s/%s failed: %s', log_safe(node), log_safe(vmtype), log_safe(vmid), log_safe(exc))
+        raise api_error(502, 'Could not read the guest or cluster from Proxmox', exc)
 
 
 @router.get("/{host_id}/guests")
@@ -66,7 +68,7 @@ def list_guests(host_id: int, db: Session = Depends(get_db), current_user=Depend
         cluster = ha_failover.gather_cluster(pve)
         resources = [r for r in pve.cluster.resources.get(type="vm") if not r.get("template")]
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not read the cluster from Proxmox: {exc}")
+        raise api_error(502, 'Could not read the cluster from Proxmox', exc)
     guests = []
     for r in sorted(resources, key=lambda r: int(r["vmid"])):
         entry = {"vmid": int(r["vmid"]), "name": r.get("name", ""), "node": r["node"], "vmtype": r["type"],
@@ -79,7 +81,7 @@ def list_guests(host_id: int, db: Session = Depends(get_db), current_user=Depend
             plan = ha_failover.build_plan(
                 ha_failover.gather_facts(pve, r["node"], r["type"], r["vmid"], cluster=cluster, resource=r))
         except Exception as exc:
-            entry.update(summary=f"Could not read config: {exc}", state="unknown")
+            entry.update(summary=f"Could not read config: {error_brief(exc)}", state="unknown")
             guests.append(entry)
             continue
         if plan["already_protected"]:
@@ -132,7 +134,7 @@ def _start_job(kind: str, description: str, user, target):
             job["status"] = "done"
         except Exception as exc:  # noqa: BLE001 - report any Proxmox error to the wizard
             logger.error("ha_wizard job %s failed: %s", job_id, exc)
-            job["error"] = str(exc)
+            job["error"] = error_brief(exc)
             job["status"] = "failed"
 
     threading.Thread(target=run, daemon=True, name=f"ha-wizard-{job_id[:8]}").start()

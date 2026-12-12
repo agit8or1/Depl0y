@@ -4,6 +4,9 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, validator
 from typing import Optional, List, Any, Dict
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import InvalidInput, error_brief
+from app.core.errors import api_error, error_message
 from app.models import ProxmoxHost
 from app.api.auth import ensure_host_access, get_current_user, require_operator, require_admin
 from app.services.proxmox import ProxmoxService
@@ -170,7 +173,7 @@ def _validate_vm_create_fields(data: dict) -> None:
                 errors.append("sockets must be between 1 and 16")
 
     if errors:
-        raise ValueError("; ".join(errors))
+        raise InvalidInput("; ".join(errors))
 
 
 def _validate_lxc_create_fields(data: dict) -> None:
@@ -230,7 +233,7 @@ def _validate_lxc_create_fields(data: dict) -> None:
             errors.append("password must be at least 8 characters")
 
     if errors:
-        raise ValueError("; ".join(errors))
+        raise InvalidInput("; ".join(errors))
 
 
 # ── Cluster-level ─────────────────────────────────────────────────────────────
@@ -248,7 +251,7 @@ def cluster_status(host_id: int, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=30)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster status', e)
 
 
 @router.get("/{host_id}/cluster/resources")
@@ -278,7 +281,7 @@ def cluster_resources(host_id: int, type: Optional[str] = None, nocache: bool = 
         pve_cache.set(cache_key, result, ttl=15)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster resources', e)
 
 
 @router.get("/{host_id}/disk-io-rates")
@@ -337,7 +340,7 @@ def next_vmid(host_id: int, db: Session = Depends(get_db), current_user=Depends(
     try:
         return {"vmid": int(_pve(host).cluster.nextid.get())}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: next vmid', e)
 
 
 @router.get("/{host_id}/cluster/options")
@@ -346,7 +349,7 @@ def cluster_options(host_id: int, db: Session = Depends(get_db), current_user=De
     try:
         return _pve(host).cluster.options.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster options', e)
 
 
 # ── Datacenter firewall ───────────────────────────────────────────────────────
@@ -357,7 +360,7 @@ def dc_firewall_rules(host_id: int, db: Session = Depends(get_db), current_user=
     try:
         return _pve(host).cluster.firewall.rules.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: dc firewall rules', e)
 
 
 @router.post("/{host_id}/cluster/firewall/rules")
@@ -368,7 +371,7 @@ def add_dc_firewall_rule(host_id: int, rule: dict, db: Session = Depends(get_db)
         _pve(host).cluster.firewall.rules.post(**rule)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not add dc firewall rule', e)
 
 
 @router.delete("/{host_id}/cluster/firewall/rules/{pos}")
@@ -379,7 +382,7 @@ def delete_dc_firewall_rule(host_id: int, pos: int, db: Session = Depends(get_db
         _pve(host).cluster.firewall.rules(pos).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete dc firewall rule', e)
 
 
 # ── HA (native proxmoxer, replaces SSH) ──────────────────────────────────────
@@ -390,7 +393,7 @@ def ha_resources(host_id: int, db: Session = Depends(get_db), current_user=Depen
     try:
         return _pve(host).cluster.ha.resources.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ha resources', e)
 
 
 @router.post("/{host_id}/cluster/ha/resources")
@@ -401,7 +404,7 @@ def add_ha_resource(host_id: int, resource: dict, db: Session = Depends(get_db),
         _pve(host).cluster.ha.resources.post(**resource)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not add ha resource', e)
 
 
 @router.put("/{host_id}/cluster/ha/resources/{sid}")
@@ -412,7 +415,7 @@ def update_ha_resource(host_id: int, sid: str, data: dict = {}, db: Session = De
         _pve(host).cluster.ha.resources(sid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update ha resource', e)
 
 
 @router.delete("/{host_id}/cluster/ha/resources/{sid}")
@@ -423,7 +426,7 @@ def remove_ha_resource(host_id: int, sid: str, db: Session = Depends(get_db),
         _pve(host).cluster.ha.resources(sid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not remove ha resource', e)
 
 
 # ── HA rules (Proxmox VE 9+; they replace HA groups) ──────────────────────────
@@ -519,7 +522,7 @@ def ha_rules(host_id: int, db: Session = Depends(get_db), current_user=Depends(g
     except Exception as e:
         if major is None:
             return {"supported": False, "pve_version": version, "rules": []}
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ha rules', e)
     return {"supported": True, "pve_version": version, "rules": rules}
 
 
@@ -586,7 +589,7 @@ def create_ha_group(host_id: int, data: dict = {}, db: Session = Depends(get_db)
         _pve(host).cluster.ha.groups.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create ha group', e)
 
 
 @router.put("/{host_id}/cluster/ha/groups/{groupid}")
@@ -597,7 +600,7 @@ def update_ha_group(host_id: int, groupid: str, data: dict = {}, db: Session = D
         _pve(host).cluster.ha.groups(groupid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update ha group', e)
 
 
 @router.delete("/{host_id}/cluster/ha/groups/{groupid}")
@@ -608,7 +611,7 @@ def delete_ha_group(host_id: int, groupid: str, db: Session = Depends(get_db),
         _pve(host).cluster.ha.groups(groupid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete ha group', e)
 
 
 @router.get("/{host_id}/cluster/ha/status")
@@ -647,7 +650,7 @@ def ha_status(host_id: int, db: Session = Depends(get_db), current_user=Depends(
             "lrm_status": wrapper.get("lrm_status") or {},
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ha status', e)
 
 
 _HA_SERVICES = ("pve-ha-crm", "pve-ha-lrm")
@@ -680,7 +683,7 @@ def ha_services(host_id: int, db: Session = Depends(get_db), current_user=Depend
     try:
         nodes = _ha_service_states(_pve(host))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ha services', e)
     online = [n for n in nodes if n["online"]]
     running = [n for n in online if n["crm"] == "running" and n["lrm"] == "running"]
     return {"nodes": nodes, "online": len(online), "running": len(running),
@@ -695,7 +698,7 @@ def start_ha_services(host_id: int, db: Session = Depends(get_db), current_user=
     try:
         status = pve.cluster.status.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not start ha services', e)
     cluster = next((x for x in status if x.get("type") == "cluster"), None)
     if not cluster:
         raise HTTPException(status_code=400, detail="This host is not part of a cluster; HA needs a Proxmox cluster.")
@@ -714,7 +717,7 @@ def start_ha_services(host_id: int, db: Session = Depends(get_db), current_user=
                                       user_id=getattr(current_user, "id", None))
                 started.append(f"{svc} on {n['node']}")
             except Exception as e:
-                failed.append(f"{svc} on {n['node']}: {e}")
+                failed.append(f"{svc} on {n['node']}: {error_brief(e)}")
     if failed:
         raise HTTPException(status_code=500, detail="Could not start " + "; ".join(failed))
     return {"started": started,
@@ -729,7 +732,7 @@ def list_pve_users(host_id: int, db: Session = Depends(get_db), current_user=Dep
     try:
         return _pve(host).access.users.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list pve users', e)
 
 
 @router.post("/{host_id}/access/users")
@@ -740,7 +743,7 @@ def create_pve_user(host_id: int, user: dict, db: Session = Depends(get_db),
         _pve(host).access.users.post(**user)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create pve user', e)
 
 
 @router.put("/{host_id}/access/users/{userid}")
@@ -751,7 +754,7 @@ def update_pve_user(host_id: int, userid: str, user: dict, db: Session = Depends
         _pve(host).access.users(userid).put(**user)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update pve user', e)
 
 
 @router.delete("/{host_id}/access/users/{userid}")
@@ -762,7 +765,7 @@ def delete_pve_user(host_id: int, userid: str, db: Session = Depends(get_db),
         _pve(host).access.users(userid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete pve user', e)
 
 
 @router.get("/{host_id}/access/users/{userid}/tokens")
@@ -772,7 +775,7 @@ def list_user_tokens(host_id: int, userid: str, db: Session = Depends(get_db),
     try:
         return _pve(host).access.users(userid).token.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list user tokens', e)
 
 
 @router.post("/{host_id}/access/users/{userid}/tokens/{tokenid}")
@@ -783,7 +786,7 @@ def create_user_token(host_id: int, userid: str, tokenid: str, token: dict = {},
         result = _pve(host).access.users(userid).token(tokenid).post(**token)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create user token', e)
 
 
 @router.delete("/{host_id}/access/users/{userid}/tokens/{tokenid}")
@@ -794,7 +797,7 @@ def delete_user_token(host_id: int, userid: str, tokenid: str, db: Session = Dep
         _pve(host).access.users(userid).token(tokenid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete user token', e)
 
 
 @router.get("/{host_id}/access/roles")
@@ -803,7 +806,7 @@ def list_roles(host_id: int, db: Session = Depends(get_db), current_user=Depends
     try:
         return _pve(host).access.roles.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list roles', e)
 
 
 @router.post("/{host_id}/access/roles")
@@ -814,7 +817,7 @@ def create_role(host_id: int, data: dict, db: Session = Depends(get_db),
         _pve(host).access.roles.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create role', e)
 
 
 @router.put("/{host_id}/access/roles/{roleid}")
@@ -825,7 +828,7 @@ def update_role(host_id: int, roleid: str, data: dict, db: Session = Depends(get
         _pve(host).access.roles(roleid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update role', e)
 
 
 @router.delete("/{host_id}/access/roles/{roleid}")
@@ -836,7 +839,7 @@ def delete_role(host_id: int, roleid: str, db: Session = Depends(get_db),
         _pve(host).access.roles(roleid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete role', e)
 
 
 @router.get("/{host_id}/access/acl")
@@ -845,7 +848,7 @@ def get_acl(host_id: int, db: Session = Depends(get_db), current_user=Depends(re
     try:
         return _pve(host).access.acl.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get acl', e)
 
 
 @router.put("/{host_id}/access/acl")
@@ -856,7 +859,7 @@ def update_acl(host_id: int, acl: dict, db: Session = Depends(get_db),
         _pve(host).access.acl.put(**acl)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update acl', e)
 
 
 # ── Access groups ─────────────────────────────────────────────────────────────
@@ -867,7 +870,7 @@ def list_groups(host_id: int, db: Session = Depends(get_db), current_user=Depend
     try:
         return _pve(host).access.groups.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list groups', e)
 
 
 @router.post("/{host_id}/access/groups")
@@ -878,7 +881,7 @@ def create_group(host_id: int, data: dict, db: Session = Depends(get_db),
         _pve(host).access.groups.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create group', e)
 
 
 @router.put("/{host_id}/access/groups/{groupid}")
@@ -889,7 +892,7 @@ def update_group(host_id: int, groupid: str, data: dict, db: Session = Depends(g
         _pve(host).access.groups(groupid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update group', e)
 
 
 @router.delete("/{host_id}/access/groups/{groupid}")
@@ -900,7 +903,7 @@ def delete_group(host_id: int, groupid: str, db: Session = Depends(get_db),
         _pve(host).access.groups(groupid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete group', e)
 
 
 # ── Resource pools ────────────────────────────────────────────────────────────
@@ -911,7 +914,7 @@ def list_pools(host_id: int, db: Session = Depends(get_db), current_user=Depends
     try:
         return _pve(host).pools.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list pools', e)
 
 
 @router.get("/{host_id}/pools/{poolid}")
@@ -921,7 +924,7 @@ def get_pool(host_id: int, poolid: str, db: Session = Depends(get_db),
     try:
         return _pve(host).pools(poolid).get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get pool', e)
 
 
 @router.post("/{host_id}/pools")
@@ -932,7 +935,7 @@ def create_pool(host_id: int, pool: dict, db: Session = Depends(get_db),
         _pve(host).pools.post(**pool)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create pool', e)
 
 
 @router.put("/{host_id}/pools/{poolid}")
@@ -943,7 +946,7 @@ def update_pool(host_id: int, poolid: str, pool: dict, db: Session = Depends(get
         _pve(host).pools(poolid).put(**pool)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update pool', e)
 
 
 @router.delete("/{host_id}/pools/{poolid}")
@@ -954,7 +957,7 @@ def delete_pool(host_id: int, poolid: str, db: Session = Depends(get_db),
         _pve(host).pools(poolid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete pool', e)
 
 
 # ── Node status & RRD ─────────────────────────────────────────────────────────
@@ -973,8 +976,8 @@ def node_status(host_id: int, node: str, db: Session = Depends(get_db),
         return result
     except Exception as e:
         if _is_offline_error(e):
-            return {"status": "offline", "error": str(e)}
-        raise HTTPException(status_code=500, detail=str(e))
+            return {"status": "offline", "error": error_message('Request failed: node status', e)}
+        raise api_error(500, 'Request failed: node status', e)
 
 
 @router.get("/{host_id}/nodes/{node}/rrddata")
@@ -990,7 +993,7 @@ def node_rrddata(host_id: int, node: str, timeframe: str = "hour", cf: str = "AV
         pve_cache.set(cache_key, result, ttl=60)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node rrddata', e)
 
 
 @router.get("/{host_id}/nodes/{node}/vms")
@@ -1019,7 +1022,7 @@ def node_vms(host_id: int, node: str, db: Session = Depends(get_db),
     except Exception as e:
         if _is_offline_error(e):
             return {"vms": [], "containers": [], "offline": True}
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node vms', e)
 
 
 # ── Tasks ─────────────────────────────────────────────────────────────────────
@@ -1038,9 +1041,9 @@ def node_tasks(host_id: int, node: str, limit: int = 50, start: int = 0,
         return _pve(host).nodes(node).tasks.get(**params)
     except Exception as e:
         if _is_offline_error(e):
-            logger.debug("node_tasks: %s/%s offline (%s) — returning empty list", host_id, node, e)
+            logger.debug('node_tasks: %s/%s offline (%s) — returning empty list', log_safe(host_id), log_safe(node), log_safe(e))
             return []
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node tasks', e)
 
 
 @router.get("/{host_id}/nodes/{node}/tasks/{upid}/status")
@@ -1056,7 +1059,7 @@ def task_status(host_id: int, node: str, upid: str, db: Session = Depends(get_db
     try:
         return _pve(host).nodes(node).tasks(upid).status.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: task status', e)
 
 
 @router.get("/{host_id}/nodes/{node}/tasks/{upid}/log")
@@ -1073,7 +1076,7 @@ def task_log(host_id: int, node: str, upid: str, start: int = 0, limit: int = 50
         lines = _pve(host).nodes(node).tasks(upid).log.get(start=start, limit=limit)
         return {"lines": [l.get("t", "") for l in lines]}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: task log', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/tasks/{upid}")
@@ -1084,7 +1087,7 @@ def stop_task(host_id: int, node: str, upid: str, db: Session = Depends(get_db),
         _pve(host).nodes(node).tasks(upid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not stop task', e)
 
 
 # ── Storage content ───────────────────────────────────────────────────────────
@@ -1118,7 +1121,7 @@ def node_storage(host_id: int, node: str, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=60)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node storage', e)
 
 
 @router.get("/{host_id}/nodes/{node}/storage/{storage}/content")
@@ -1137,7 +1140,7 @@ def storage_content(host_id: int, node: str, storage: str, content: Optional[str
         err = str(e).lower()
         if any(k in err for k in ("not found", "does not exist", "storage", "permission", "500")):
             return []
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: storage content', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/storage/{storage}/content/{volid:path}")
@@ -1151,7 +1154,7 @@ def delete_storage_volume(host_id: int, node: str, storage: str, volid: str,
         _pve(host).nodes(node).storage(storage).content(volid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete storage volume', e)
 
 
 # ── Network management ────────────────────────────────────────────────────────
@@ -1170,7 +1173,7 @@ def node_network(host_id: int, node: str, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=60)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node network', e)
 
 
 @router.post("/{host_id}/nodes/{node}/network")
@@ -1182,7 +1185,7 @@ def create_network_iface(host_id: int, node: str, iface: dict,
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create network iface', e)
 
 
 @router.put("/{host_id}/nodes/{node}/network/{iface}")
@@ -1194,7 +1197,7 @@ def update_network_iface(host_id: int, node: str, iface: str, config: dict,
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update network iface', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/network/{iface}")
@@ -1206,7 +1209,7 @@ def delete_network_iface(host_id: int, node: str, iface: str,
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete network iface', e)
 
 
 @router.put("/{host_id}/nodes/{node}/network")
@@ -1219,7 +1222,7 @@ def apply_network_config(host_id: int, node: str, db: Session = Depends(get_db),
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not apply network config', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/network")
@@ -1232,7 +1235,7 @@ def revert_network_config(host_id: int, node: str, db: Session = Depends(get_db)
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: revert network config', e)
 
 
 # ── Node shell termproxy ──────────────────────────────────────────────────────
@@ -1246,7 +1249,7 @@ def node_termproxy(host_id: int, node: str, db: Session = Depends(get_db),
         result = _pve(host).nodes(node).termproxy.post()
         return {**result, "host": host.hostname, "pve_port": host.port}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node termproxy', e)
 
 
 # ── Backup (vzdump) ───────────────────────────────────────────────────────────
@@ -1267,7 +1270,7 @@ def run_vzdump(host_id: int, node: str, backup: dict,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not run vzdump', e)
 
 
 @router.get("/{host_id}/cluster/backup")
@@ -1277,7 +1280,7 @@ def list_backup_schedules(host_id: int, db: Session = Depends(get_db),
     try:
         return _pve(host).cluster.backup.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list backup schedules', e)
 
 
 @router.post("/{host_id}/cluster/backup")
@@ -1288,7 +1291,7 @@ def create_backup_schedule(host_id: int, schedule: dict, db: Session = Depends(g
         _pve(host).cluster.backup.post(**schedule)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create backup schedule', e)
 
 
 @router.put("/{host_id}/cluster/backup/{id}")
@@ -1299,7 +1302,7 @@ def update_backup_schedule(host_id: int, id: str, schedule: dict,
         _pve(host).cluster.backup(id).put(**schedule)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update backup schedule', e)
 
 
 @router.delete("/{host_id}/cluster/backup/{id}")
@@ -1310,7 +1313,7 @@ def delete_backup_schedule(host_id: int, id: str, db: Session = Depends(get_db),
         _pve(host).cluster.backup(id).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete backup schedule', e)
 
 
 @router.post("/{host_id}/cluster/backup/{id}/run")
@@ -1350,7 +1353,7 @@ def run_backup_schedule_now(host_id: int, id: str, data: dict = Body(default={})
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not run backup schedule now', e)
 
 
 @router.get("/{host_id}/backup/history")
@@ -1385,7 +1388,7 @@ def backup_task_history(host_id: int, node: Optional[str] = None,
         all_tasks.sort(key=lambda t: t.get("starttime", 0), reverse=True)
         return all_tasks[:limit]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: backup task history', e)
 
 
 # ── LXC containers ────────────────────────────────────────────────────────────
@@ -1405,7 +1408,7 @@ def list_containers(host_id: int, node: str, db: Session = Depends(get_db),
     except Exception as e:
         if _is_offline_error(e):
             return []
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list containers', e)
 
 
 @router.get("/{host_id}/nodes/{node}/lxc/{vmid}/config")
@@ -1415,7 +1418,7 @@ def get_ct_config(host_id: int, node: str, vmid: int, db: Session = Depends(get_
     try:
         return _pve(host).nodes(node).lxc(vmid).config.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get ct config', e)
 
 
 @router.put("/{host_id}/nodes/{node}/lxc/{vmid}/config")
@@ -1426,7 +1429,7 @@ def update_ct_config(host_id: int, node: str, vmid: int, config: dict,
         _pve(host).nodes(node).lxc(vmid).config.put(**config)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update ct config', e)
 
 
 @router.get("/{host_id}/nodes/{node}/lxc/{vmid}/status")
@@ -1436,7 +1439,7 @@ def get_ct_status(host_id: int, node: str, vmid: int, db: Session = Depends(get_
     try:
         return _pve(host).nodes(node).lxc(vmid).status.current.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get ct status', e)
 
 
 # Registered after the other POST /lxc/{vmid}/<name> routes (below create_lxc):
@@ -1460,7 +1463,7 @@ def ct_action(host_id: int, node: str, vmid: int, action: str,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ct action', e)
 
 
 @router.get("/{host_id}/nodes/{node}/lxc/{vmid}/snapshots")
@@ -1470,7 +1473,7 @@ def list_ct_snapshots(host_id: int, node: str, vmid: int, db: Session = Depends(
     try:
         return _pve(host).nodes(node).lxc(vmid).snapshot.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list ct snapshots', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/snapshots")
@@ -1488,7 +1491,7 @@ def create_ct_snapshot(host_id: int, node: str, vmid: int, snap: dict,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create ct snapshot', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/snapshots/{snapname}/rollback")
@@ -1506,7 +1509,7 @@ def rollback_ct_snapshot(host_id: int, node: str, vmid: int, snapname: str,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: rollback ct snapshot', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/termproxy")
@@ -1518,7 +1521,7 @@ def ct_termproxy(host_id: int, node: str, vmid: int, db: Session = Depends(get_d
         result = _pve(host).nodes(node).lxc(vmid).termproxy.post()
         return {**result, "host": host.hostname, "pve_port": host.port}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ct termproxy', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/lxc/{vmid}")
@@ -1537,7 +1540,7 @@ def delete_ct(host_id: int, node: str, vmid: int,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete ct', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/clone")
@@ -1558,7 +1561,7 @@ def clone_ct(host_id: int, node: str, vmid: int, data: dict,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not clone ct', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/migrate")
@@ -1586,7 +1589,7 @@ def migrate_ct(host_id: int, node: str, vmid: int, data: dict,
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not migrate ct', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/lxc/{vmid}/snapshots/{snapname}")
@@ -1598,7 +1601,7 @@ def delete_ct_snapshot(host_id: int, node: str, vmid: int, snapname: str,
         upid = _pve(host).nodes(node).lxc(vmid).snapshot(snapname).delete()
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete ct snapshot', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/resize")
@@ -1611,7 +1614,7 @@ def resize_ct_disk(host_id: int, node: str, vmid: int, data: dict,
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not resize ct disk', e)
 
 
 # ── LXC Firewall ──────────────────────────────────────────────────────────────
@@ -1623,7 +1626,7 @@ def list_ct_firewall_rules(host_id: int, node: str, vmid: int,
     try:
         return _pve(host).nodes(node).lxc(vmid).firewall.rules.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list ct firewall rules', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/firewall/rules")
@@ -1634,7 +1637,7 @@ def add_ct_firewall_rule(host_id: int, node: str, vmid: int, rule: dict,
         _pve(host).nodes(node).lxc(vmid).firewall.rules.post(**rule)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not add ct firewall rule', e)
 
 
 @router.put("/{host_id}/nodes/{node}/lxc/{vmid}/firewall/rules/{pos}")
@@ -1645,7 +1648,7 @@ def update_ct_firewall_rule(host_id: int, node: str, vmid: int, pos: int, rule: 
         _pve(host).nodes(node).lxc(vmid).firewall.rules(pos).put(**rule)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update ct firewall rule', e)
 
 
 @router.delete("/{host_id}/nodes/{node}/lxc/{vmid}/firewall/rules/{pos}")
@@ -1656,7 +1659,7 @@ def delete_ct_firewall_rule(host_id: int, node: str, vmid: int, pos: int,
         _pve(host).nodes(node).lxc(vmid).firewall.rules(pos).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete ct firewall rule', e)
 
 
 @router.get("/{host_id}/nodes/{node}/lxc/{vmid}/firewall/options")
@@ -1666,7 +1669,7 @@ def get_ct_firewall_options(host_id: int, node: str, vmid: int,
     try:
         return _pve(host).nodes(node).lxc(vmid).firewall.options.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get ct firewall options', e)
 
 
 @router.put("/{host_id}/nodes/{node}/lxc/{vmid}/firewall/options")
@@ -1677,7 +1680,7 @@ def update_ct_firewall_options(host_id: int, node: str, vmid: int, opts: dict,
         _pve(host).nodes(node).lxc(vmid).firewall.options.put(**opts)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update ct firewall options', e)
 
 
 @router.get("/{host_id}/nodes/{node}/lxc/{vmid}/rrddata")
@@ -1695,7 +1698,7 @@ def ct_rrddata(host_id: int, node: str, vmid: int,
         pve_cache.set(cache_key, result, ttl=60)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ct rrddata', e)
 
 
 # ── VM restore from backup ────────────────────────────────────────────────────
@@ -1710,7 +1713,7 @@ def restore_vm_backup(host_id: int, node: str, vmid: int, restore: dict,
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not restore vm backup', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc/{vmid}/restore")
@@ -1723,7 +1726,7 @@ def restore_lxc_backup(host_id: int, node: str, vmid: int, restore: dict,
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not restore lxc backup', e)
 
 
 # ── VM / LXC create ───────────────────────────────────────────────────────────
@@ -1746,7 +1749,7 @@ def create_vm(host_id: int, node: str, data: dict,
     try:
         _validate_vm_create_fields(data)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise api_error(422, 'Could not create vm', exc)
 
     try:
         upid = _pve(host).nodes(node).qemu.post(**data)
@@ -1763,7 +1766,7 @@ def create_vm(host_id: int, node: str, data: dict,
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create vm', e)
 
 
 @router.post("/{host_id}/nodes/{node}/lxc")
@@ -1783,7 +1786,7 @@ def create_lxc(host_id: int, node: str, data: dict,
     try:
         _validate_lxc_create_fields(data)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise api_error(422, 'Could not create lxc', exc)
 
     try:
         upid = _pve(host).nodes(node).lxc.post(**data)
@@ -1800,7 +1803,7 @@ def create_lxc(host_id: int, node: str, data: dict,
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create lxc', e)
 
 
 router.post("/{host_id}/nodes/{node}/lxc/{vmid}/{action}")(ct_action)
@@ -1816,7 +1819,7 @@ def list_lxc_templates(host_id: int, node: str, storage: str,
     try:
         return _pve(host).nodes(node).storage(storage).content.get(content="vztmpl")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list lxc templates', e)
 
 
 @router.get("/{host_id}/nodes/{node}/storage/{storage}/templates")
@@ -1828,7 +1831,7 @@ def list_storage_templates(host_id: int, node: str, storage: str,
         items = _pve(host).nodes(node).storage(storage).content.get(content="vztmpl")
         return items if items else []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list storage templates', e)
 
 
 @router.get("/{host_id}/nodes/{node}/pveam/available")
@@ -1843,7 +1846,7 @@ def list_pveam_available(host_id: int, node: str, section: Optional[str] = None,
         result = _pve(host).nodes(node).pveam.available.get(**params)
         return result if result else []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list pveam available', e)
 
 
 @router.post("/{host_id}/nodes/{node}/pveam/download")
@@ -1859,7 +1862,7 @@ def download_pveam_template(host_id: int, node: str, data: dict = Body(default={
         result = _pve(host).nodes(node).pveam.post(storage=storage, template=template)
         return {"task": result} if result else {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not download pveam template', e)
 
 
 @router.get("/{host_id}/pveam/available")
@@ -1881,7 +1884,7 @@ def list_all_pveam_available(host_id: int, section: Optional[str] = None,
         result = _pve(host).nodes(node).pveam.available.get(**params)
         return result if result else []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list all pveam available', e)
 
 
 # ── VM templates ──────────────────────────────────────────────────────────────
@@ -1895,7 +1898,7 @@ def list_vm_templates(host_id: int, node: str,
         vms = _pve(host).nodes(node).qemu.get()
         return [v for v in vms if v.get("template") == 1]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list vm templates', e)
 
 
 # ── Disk / SMART ──────────────────────────────────────────────────────────────
@@ -1908,7 +1911,7 @@ def node_disk_list(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).disks.list.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node disk list', e)
 
 
 @router.get("/{host_id}/nodes/{node}/disks/{disk}/smart")
@@ -1919,7 +1922,7 @@ def node_disk_smart(host_id: int, node: str, disk: str, db: Session = Depends(ge
     try:
         return _pve(host).nodes(node).disks.smart.get(disk=disk)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: node disk smart', e)
 
 
 # ── Services ──────────────────────────────────────────────────────────────────
@@ -1932,7 +1935,7 @@ def list_services(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).services.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list services', e)
 
 
 @router.post("/{host_id}/nodes/{node}/services/{service}/{command}")
@@ -1947,7 +1950,7 @@ def service_action(host_id: int, node: str, service: str, command: str,
         result = getattr(_pve(host).nodes(node).services(service), command).post()
         return {"upid": result} if result else {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: service action', e)
 
 
 # ── Certificates ──────────────────────────────────────────────────────────────
@@ -1960,7 +1963,7 @@ def get_certificates(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).certificates.info.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get certificates', e)
 
 
 # ── Storage upload ────────────────────────────────────────────────────────────
@@ -1992,7 +1995,7 @@ async def upload_to_storage(host_id: int, node: str, storage: str,
         result = _pve(host).nodes(node).storage(storage).upload.post(content=content, filename=data)
         return {"upid": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not upload to storage', e)
 
 
 # ── Storage download-url ──────────────────────────────────────────────────────
@@ -2012,7 +2015,7 @@ def download_url_to_storage(host_id: int, node: str, storage: str,
         result = _pve(host).nodes(node).storage(storage)("download-url").post(**data)
         return {"upid": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not download url to storage', e)
 
 
 # ── Storage management (cluster-wide) ─────────────────────────────────────────
@@ -2031,7 +2034,7 @@ def list_all_storage(host_id: int, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=30)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list all storage', e)
 
 
 @router.post("/{host_id}/storage")
@@ -2045,7 +2048,7 @@ def create_storage(host_id: int, data: dict = Body(default={}),
         pve_cache.clear_prefix(f"pve:{host_id}:storage")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create storage', e)
 
 
 @router.put("/{host_id}/storage/{storage_id}")
@@ -2059,7 +2062,7 @@ def update_storage(host_id: int, storage_id: str, data: dict = Body(default={}),
         pve_cache.clear_prefix(f"pve:{host_id}:storage")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update storage', e)
 
 
 @router.delete("/{host_id}/storage/{storage_id}")
@@ -2073,7 +2076,7 @@ def delete_storage(host_id: int, storage_id: str,
         pve_cache.clear_prefix(f"pve:{host_id}:storage")
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete storage', e)
 
 
 # ── ZFS pool management ───────────────────────────────────────────────────────
@@ -2086,7 +2089,7 @@ def list_zfs_pools(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).disks.zfs.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list zfs pools', e)
 
 
 @router.post("/{host_id}/nodes/{node}/disks/zfs")
@@ -2100,7 +2103,7 @@ def create_zfs_pool(host_id: int, node: str, data: dict = Body(default={}),
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"upid": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create zfs pool', e)
 
 
 @router.get("/{host_id}/nodes/{node}/disks/zfs/{name}")
@@ -2111,7 +2114,7 @@ def get_zfs_pool(host_id: int, node: str, name: str, db: Session = Depends(get_d
     try:
         return _pve(host).nodes(node).disks.zfs(name).get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get zfs pool', e)
 
 
 @router.post("/{host_id}/nodes/{node}/disks/zfs/{name}/scrub")
@@ -2124,7 +2127,7 @@ def scrub_zfs_pool(host_id: int, node: str, name: str,
         result = _pve(host).nodes(node).disks.zfs(name).scrub.post()
         return {"upid": result} if result else {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: scrub zfs pool', e)
 
 
 # ── Ceph management ───────────────────────────────────────────────────────────
@@ -2209,8 +2212,10 @@ def _ceph_task(result, host_id: int, node: str, user, description: str) -> dict:
 
 def _ceph_fail(request: Request, db: Session, user, action: str, host_id: int, node: str, exc: Exception,
                **details):
-    _ceph_audit(request, db, user, action, host_id, node, success=False, error=str(exc)[:500], **details)
-    raise HTTPException(status_code=500, detail=str(exc))
+    err = api_error(500, f"Ceph {action} failed", exc)
+    # The audit record carries the same safe text and reference id as the response.
+    _ceph_audit(request, db, user, action, host_id, node, success=False, error=err.detail, **details)
+    raise err
 
 
 def _cmd_safety(pve, node: str, service: str, ident, action: str):
@@ -2218,7 +2223,7 @@ def _cmd_safety(pve, node: str, service: str, ident, action: str):
     try:
         res = pve.nodes(node).ceph("cmd-safety").get(service=service, id=str(ident), action=action)
     except Exception as e:  # older PVE, or the check itself failed: rely on our checks and PVE's
-        logger.info("ceph cmd-safety %s %s %s on %s unavailable: %s", service, ident, action, node, e)
+        logger.info('ceph cmd-safety %s %s %s on %s unavailable: %s', log_safe(service), log_safe(ident), log_safe(action), log_safe(node), log_safe(e))
         return None
     if isinstance(res, dict) and "safe" in res:
         return bool(res["safe"]) and res["safe"] not in (0, "0"), res.get("status") or ""
@@ -2263,7 +2268,7 @@ def ceph_setup_state(host_id: int, node: str, db: Session = Depends(get_db),
                 "fsid": (status or {}).get("fsid"), "message": None}
     except Exception as e:
         if _is_offline_error(e):
-            raise HTTPException(status_code=502, detail=f"Node {node} is unreachable: {e}")
+            raise api_error(502, 'Node', e)
         state = ceph_svc.classify_status_error(str(e))
         if state == "no_monitor":
             # Monitors that exist but do not answer are a quorum problem, not a
@@ -2274,7 +2279,7 @@ def ceph_setup_state(host_id: int, node: str, db: Session = Depends(get_db),
             except Exception:
                 pass
         return {**out, "state": state, "installed": state != "not_installed",
-                "initialised": state in ("no_monitor", "no_quorum"), "fsid": None, "message": str(e)}
+                "initialised": state in ("no_monitor", "no_quorum"), "fsid": None, "message": error_message('Request failed: ceph setup state', e)}
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/init")
@@ -2335,7 +2340,7 @@ def ceph_status(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).ceph.status.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph status', e)
 
 
 @router.get("/{host_id}/nodes/{node}/ceph/osd")
@@ -2346,7 +2351,7 @@ def ceph_osd(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).ceph.osd.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph osd', e)
 
 
 @router.get("/{host_id}/nodes/{node}/ceph/disks")
@@ -2358,7 +2363,7 @@ def ceph_candidate_disks(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         disks = _pve(host).nodes(node).disks.list.get(**{"include-partitions": 0})
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph candidate disks', e)
     return ceph_svc.classify_disks(disks)
 
 
@@ -2452,7 +2457,7 @@ def ceph_mon(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).ceph.mon.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph mon', e)
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/mon/{monid}")
@@ -2526,7 +2531,7 @@ def ceph_mgr(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).ceph.mgr.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph mgr', e)
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/mgr/{mgrid}")
@@ -2584,7 +2589,7 @@ def ceph_mds(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).ceph.mds.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph mds', e)
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/mds/{name}")
@@ -2646,7 +2651,7 @@ def ceph_fs(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pve(host).nodes(node).ceph.fs.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph fs', e)
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/fs/{name}")
@@ -2720,7 +2725,7 @@ def ceph_pools(host_id: int, node: str, db: Session = Depends(get_db),
     try:
         return _pool_api(_pve(host), node, "get")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: ceph pools', e)
 
 
 @router.post("/{host_id}/nodes/{node}/ceph/pools")
@@ -2820,7 +2825,7 @@ def apt_list_updates(host_id: int, node: str, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=120)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: apt list updates', e)
 
 
 @router.post("/{host_id}/nodes/{node}/apt/update")
@@ -2839,7 +2844,7 @@ def apt_refresh_packages(host_id: int, node: str, db: Session = Depends(get_db),
         )
         return {"upid": upid}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: apt refresh packages', e)
 
 
 @router.post("/{host_id}/nodes/{node}/apt/upgrade")
@@ -2861,9 +2866,9 @@ def apt_upgrade_all(host_id: int, node: str, data: dict = Body(default={}),
         job = host_upgrade.start_pve_upgrade(
             _pve(host), host, node, packages, user_id=getattr(current_user, "id", None))
     except host_upgrade.UpgradeError as e:
-        raise HTTPException(status_code=e.status_code, detail=str(e))
+        raise api_error(e.status_code, 'Request failed: apt upgrade all', e)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: apt upgrade all', e)
     pve_cache.clear_prefix(f"pve:{host_id}:nodes/{node}/apt")
     return {"upid": job["id"]}
 
@@ -2882,7 +2887,7 @@ def apt_installed_versions(host_id: int, node: str, db: Session = Depends(get_db
         pve_cache.set(cache_key, result, ttl=300)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: apt installed versions', e)
 
 
 # ── Hardware info ──────────────────────────────────────────────────────────────
@@ -2901,7 +2906,7 @@ def list_pci_devices(host_id: int, node: str, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=300)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list pci devices', e)
 
 
 @router.get("/{host_id}/nodes/{node}/hardware/usb")
@@ -2918,7 +2923,7 @@ def list_usb_devices(host_id: int, node: str, db: Session = Depends(get_db),
         pve_cache.set(cache_key, result, ttl=300)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list usb devices', e)
 
 
 @router.get("/{host_id}/nodes/{node}/hardware/pci/{pciid}")
@@ -2936,7 +2941,7 @@ def get_pci_device_detail(host_id: int, node: str, pciid: str,
         pve_cache.set(cache_key, result, ttl=120)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get pci device detail', e)
 
 
 @router.get("/{host_id}/nodes/{node}/hardware/pci/{pciid}/mdev")
@@ -2954,7 +2959,7 @@ def list_pci_mdev_types(host_id: int, node: str, pciid: str,
         pve_cache.set(cache_key, result, ttl=300)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list pci mdev types', e)
 
 
 # ── Node power (Proxmox OS-level: shutdown / reboot) ─────────────────────────
@@ -2977,10 +2982,7 @@ def node_power_command(
     host = _get_host(host_id, db)
     try:
         _pve(host).nodes(node).status.post(command=command)
-        logger.info(
-            "PVE node %s on host %s by %s",
-            command, host_id, current_user.username,
-        )
+        logger.info('PVE node %s on host %s by %s', log_safe(command), log_safe(host_id), log_safe(current_user.username))
         return {"status": "success", "command": command, "node": node}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Proxmox error: {e}")
+        raise api_error(502, 'Proxmox error', e)

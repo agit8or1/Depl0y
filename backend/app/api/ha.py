@@ -4,6 +4,7 @@ HA management itself is per cluster and lives under /pve-node/{host_id}/cluster/
 (resources, groups, status, services) and /ha-wizard. This router only answers the
 Settings page's "is HA in use anywhere?" question.
 """
+from app.core.errors import error_brief
 import logging
 
 from fastapi import APIRouter, Depends
@@ -52,7 +53,7 @@ def _host_status(host: ProxmoxHost) -> dict:
     except Exception as e:
         logger.warning("HA status for host %s failed: %s", host.id, e)
         entry.update(enabled=False, protected_vms=0, manager_status="unknown", quorum=False,
-                     master_node=None, nodes_online=0, nodes_total=0, error=str(e))
+                     master_node=None, nodes_online=0, nodes_total=0, error=error_brief(e))
     return entry
 
 

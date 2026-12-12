@@ -7,6 +7,8 @@ from typing import List, Optional
 from datetime import datetime
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error, error_brief
 from app.core.security import encrypt_data
 from app.models import VirtualMachine, VMStatus, OSType, User
 from app.api.auth import ensure_host_access, get_current_user, require_operator, scope_to_hosts
@@ -301,7 +303,7 @@ async def adopt_vm(
     db.commit()
     db.refresh(adopted_vm)
 
-    logger.info(f"VM {vmid} ({vm_name}) adopted into Depl0y by user {current_user.username}")
+    logger.info('VM %s (%s) adopted into Depl0y by user %s', log_safe(vmid), log_safe(vm_name), log_safe(current_user.username))
     return adopted_vm
 
 
@@ -334,7 +336,7 @@ async def create_vm(
             try:
                 check_cpu_baseline(image.os_type, image.name, image.filename, vm_data.cpu_type)
             except CPUBaselineError as e:
-                raise HTTPException(status_code=400, detail=str(e))
+                raise api_error(400, 'Could not create vm', e)
 
     # Convert os_type string to enum
     try:
@@ -342,7 +344,7 @@ async def create_vm(
     except ValueError:
         # If not a valid enum value, default to OTHER
         os_type_enum = OSType.OTHER
-        logger.warning(f"Unknown os_type '{vm_data.os_type}', defaulting to OTHER")
+        logger.warning("Unknown os_type '%s', defaulting to OTHER", log_safe(vm_data.os_type))
 
     # Create VM record
     new_vm = VirtualMachine(
@@ -821,7 +823,7 @@ async def delete_vm_by_vmid(
     import logging
 
     logger = logging.getLogger(__name__)
-    logger.info(f"Delete request for VM {vmid} on node {node_name} by user {current_user.username}")
+    logger.info('Delete request for VM %s on node %s by user %s', log_safe(vmid), log_safe(node_name), log_safe(current_user.username))
 
     active_hosts = scope_to_hosts(
         db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True), ProxmoxHost.id, current_user, db
@@ -836,7 +838,7 @@ async def delete_vm_by_vmid(
                 # Delete VM from Proxmox
                 try:
                     service.proxmox.nodes(node_name).qemu(vmid).delete()
-                    logger.info(f"Successfully deleted VM {vmid} from node {node_name}")
+                    logger.info('Successfully deleted VM %s from node %s', log_safe(vmid), log_safe(node_name))
 
                     # Also remove from database if it exists
                     vm_record = db.query(VirtualMachine).filter(
@@ -845,12 +847,12 @@ async def delete_vm_by_vmid(
                     if vm_record:
                         db.delete(vm_record)
                         db.commit()
-                        logger.info(f"Removed VM {vmid} record from database")
+                        logger.info('Removed VM %s record from database', log_safe(vmid))
 
                     return {"status": "success", "message": f"VM {vmid} deleted successfully"}
                 except Exception as e:
-                    error_msg = str(e)
-                    logger.error(f"Failed to delete VM {vmid}: {error_msg}")
+                    error_msg = error_brief(e)
+                    logger.error('Failed to delete VM %s: %s', log_safe(vmid), log_safe(error_msg))
                     raise HTTPException(status_code=500, detail=f"Failed to delete VM: {error_msg}")
         except Exception as e:
             logger.error(f"Error accessing host {host.name}: {e}")

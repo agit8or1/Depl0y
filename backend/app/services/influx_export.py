@@ -24,6 +24,7 @@ values saved by older versions in plain text are still read.
 """
 from __future__ import annotations
 
+from app.core.errors import error_brief
 import json
 import logging
 import math
@@ -260,7 +261,7 @@ def write_lines(s: Dict[str, Any], lines: List[str], client: Optional[httpx.Clie
                 else:
                     result["errors"].append(f"HTTP {resp.status_code}: {resp.text[:200]}")
             except Exception as exc:
-                result["errors"].append(f"{type(exc).__name__}: {exc}")
+                result["errors"].append(error_brief(exc))
     finally:
         if own:
             client.close()

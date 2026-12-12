@@ -33,6 +33,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
 from app.models import User
 from app.models.database import UserOidcIdentity
 from app.services import oidc as svc
@@ -68,7 +69,7 @@ def _audit(db: Session, action: str, user_id: Optional[int], details: dict, ip: 
 def _fail(db: Session, code: str, ip: str, ua: str, *, user: Optional[User] = None,
           attempted: str = "", count: bool = False, detail: str = "") -> RedirectResponse:
     """Refuse a sign-in: log, record, and send the browser back with a fixed error code."""
-    logger.warning("OIDC sign-in refused (%s) from %s%s", code, ip, f": {detail}" if detail else "")
+    logger.warning('OIDC sign-in refused (%s) from %s%s', log_safe(code), log_safe(ip), log_safe(f': {detail}' if detail else ''))
     attempted = (attempted or (user.username if user else "") or "(oidc)")[:100]
     ip_now_blocked = auth_api._ip_check_and_record_failure(ip) if count else False
     auth_api._record_login_attempt(db, user.id if user else None, attempted, ip, ua, False, f"oidc_{code}")

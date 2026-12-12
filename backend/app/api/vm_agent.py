@@ -19,6 +19,9 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api.auth import ensure_host_access, get_current_user, require_admin, scope_to_hosts
+from app.core.logsafe import log_safe
+from app.core.errors import api_error
+from app.core.errors import InvalidInput
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.database import (
@@ -203,7 +206,7 @@ def validate_action(action) -> str:
 
     The agent applies the same check before running anything."""
     if not isinstance(action, str):
-        raise ValueError("Action must be a string")
+        raise InvalidInput("Action must be a string")
     if action in SIMPLE_ACTIONS:
         return action
     if action.startswith(RESTART_PREFIX):
@@ -211,8 +214,8 @@ def validate_action(action) -> str:
         if (_UNIT_NAME.fullmatch(name) and ".." not in name
                 and not name.endswith(_NON_SERVICE_SUFFIXES)):
             return action
-        raise ValueError("Invalid service name: use a systemd service unit name such as nginx or nginx.service")
-    raise ValueError("Action is not allowed. Allowed: " + ", ".join(SIMPLE_ACTIONS) + ", restart_service:<name>")
+        raise InvalidInput("Invalid service name: use a systemd service unit name such as nginx or nginx.service")
+    raise InvalidInput("Action is not allowed. Allowed: " + ", ".join(SIMPLE_ACTIONS) + ", restart_service:<name>")
 
 
 # ---------------------------------------------------------------------------
@@ -427,7 +430,7 @@ def register_agent(
     db.refresh(agent)
     _audit(db, "vm_agent_registered", request, resource_id=agent.id, vm_id=vm_id,
            enrollment_id=enrollment_id, hostname=payload.hostname)
-    logger.info(f"VM agent registered: hostname={payload.hostname}, agent_id={agent.id}, vm_id={vm_id}")
+    logger.info('VM agent registered: hostname=%s, agent_id=%s, vm_id=%s', log_safe(payload.hostname), log_safe(agent.id), log_safe(vm_id))
     return AgentRegisterResponse(agent_id=agent.id, token=agent.token,
                                  hostname=agent.hostname or "", vm_id=vm_id)
 
@@ -481,7 +484,7 @@ def report_scans(
     ).delete(synchronize_session=False)
 
     db.commit()
-    logger.info(f"Agent {agent.id} ({agent.hostname}) reported {len(payload.scans)} scan(s)")
+    logger.info('Agent %s (%s) reported %s scan(s)', log_safe(agent.id), log_safe(agent.hostname), log_safe(len(payload.scans)))
     return {"received": len(payload.scans)}
 
 
@@ -566,7 +569,7 @@ def report_action_result(
         raise HTTPException(status_code=409, detail="Action result already recorded or action not dispatched")
     _audit(db, "vm_agent_action_result", request, resource_id=agent.id, action_id=a.id,
            agent_action=a.action, status=payload.status, exit_code=payload.exit_code, vm_id=agent.vm_id)
-    logger.info(f"Agent {agent.id} action {a.id} ({a.action}): {payload.status} (exit {payload.exit_code})")
+    logger.info('Agent %s action %s (%s): %s (exit %s)', log_safe(agent.id), log_safe(a.id), log_safe(a.action), log_safe(payload.status), log_safe(payload.exit_code))
     return {"recorded": a.id, "status": payload.status}
 
 
@@ -1327,7 +1330,7 @@ def queue_action(
     except ValueError as e:
         _audit(db, "vm_agent_action_refused", request, user_id=current_user.id, resource_id=agent.id,
                agent_action=payload.action[:160], reason=str(e))
-        raise HTTPException(status_code=422, detail=str(e))
+        raise api_error(422, 'Request failed: queue action', e)
     if not agent.enabled:
         raise HTTPException(status_code=409, detail="Agent is disabled")
     if not agent.remediation_enabled:

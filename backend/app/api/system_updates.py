@@ -4,6 +4,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from typing import Optional, List
 from app.api.auth import get_current_user, require_admin
+from app.core.errors import api_error
 from app.core.config import settings
 from app.services.github_updates import GitHubUpdateService
 import logging
@@ -63,10 +64,7 @@ def check_for_updates(current_user=Depends(get_current_user)):
 
     except Exception as e:
         logger.error(f"Failed to check for updates: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to check for updates: {str(e)}"
-        )
+        raise api_error(500, 'Failed to check for updates', e)
 
 
 @router.get("/version")

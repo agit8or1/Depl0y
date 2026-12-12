@@ -1,4 +1,6 @@
 """VM update management service"""
+from app.core.errors import PublicError, clean_text, error_brief
+from app.core.logsafe import log_safe
 from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
 from app.models import VirtualMachine, UpdateLog, OSType
@@ -114,7 +116,7 @@ class UpdateService:
         try:
             vm = self.db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
             if not vm:
-                logger.error(f"VM {vm_id} not found")
+                logger.error('VM %s not found', log_safe(vm_id))
                 return None
 
             client = self._get_ssh_client(vm, override_ip, override_user, override_pass)
@@ -154,7 +156,7 @@ class UpdateService:
         try:
             vm = self.db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
             if not vm:
-                logger.error(f"VM {vm_id} not found")
+                logger.error('VM %s not found', log_safe(vm_id))
                 return None
 
             ip = override_ip or vm.ip_address
@@ -176,7 +178,7 @@ class UpdateService:
                 actual_password = override_pass or self._get_ssh_password(vm)
                 client = self._get_ssh_client(vm, override_ip, override_user, override_pass)
                 if not client:
-                    raise Exception("Failed to connect via SSH")
+                    raise PublicError("Failed to connect via SSH", 502)
 
                 commands = self._get_update_commands(vm.os_type)
 
@@ -214,7 +216,8 @@ class UpdateService:
                 )
 
                 if exit_status != 0:
-                    raise Exception(f"Update failed (exit {exit_status}): {real_errors or 'check VM logs'}")
+                    raise PublicError(f"Update failed (exit {exit_status}): "
+                                      f"{clean_text(real_errors, 500) if real_errors else 'check VM logs'}", 502)
 
                 update_log.status = "completed"
                 update_log.output = output
@@ -234,7 +237,7 @@ class UpdateService:
             except Exception as e:
                 logger.error(f"Failed to install updates on VM {vm_id}: {e}")
                 update_log.status = "failed"
-                update_log.error_message = str(e)
+                update_log.error_message = error_brief(e)
                 update_log.completed_at = datetime.utcnow()
                 self.db.commit()
                 return None
@@ -319,8 +322,8 @@ class UpdateService:
             return results
 
         except Exception as e:
-            logger.error(f"Security scan failed for VM {vm_id}: {e}")
-            return {"error": str(e)}
+            logger.error('Security scan failed for VM %s: %s', log_safe(vm_id), log_safe(e))
+            return {"error": error_brief(e)}
 
     def get_update_history(self, vm_id: int) -> list:
         """Get update history for a VM"""
@@ -368,7 +371,7 @@ class UpdateService:
             self._sudo_exec(client, "systemctl start qemu-guest-agent", actual_password)[1].channel.recv_exit_status()
             self._sudo_exec(client, "systemctl enable qemu-guest-agent", actual_password)[1].channel.recv_exit_status()
             client.close()
-            logger.info(f"Successfully installed QEMU guest agent on VM {vm_id}")
+            logger.info('Successfully installed QEMU guest agent on VM %s', log_safe(vm_id))
             return True
 
         except Exception as e:

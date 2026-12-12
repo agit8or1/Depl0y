@@ -6,6 +6,8 @@ from typing import List, Optional
 from datetime import datetime, timezone
 
 from app.core.database import get_db
+from app.core.logsafe import log_safe
+from app.core.errors import api_error
 from app.api.auth import require_admin, get_current_user, get_totp_policy, TOTP_POLICY_VALUES
 from app.models.database import SystemSettings
 from app.models.security import (
@@ -237,7 +239,7 @@ async def lookup_ip_country(
                 }
             return {"ip": ip_address, "country": None, "country_code": None, "error": "Private or reserved IP"}
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"GeoIP lookup failed: {str(e)}")
+        raise api_error(502, 'GeoIP lookup failed', e)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -333,7 +335,7 @@ async def create_ip_entry(
     db.add(entry)
     db.commit()
     db.refresh(entry)
-    logger.info(f"IP {data.list_type} entry added: {data.ip_address} by {current_user.username}")
+    logger.info('IP %s entry added: %s by %s', log_safe(data.list_type), log_safe(data.ip_address), log_safe(current_user.username))
     return entry
 
 
@@ -407,7 +409,7 @@ async def create_geoip_rule(
     db.add(rule)
     db.commit()
     db.refresh(rule)
-    logger.info(f"GeoIP rule added: {code} ({data.action}) by {current_user.username}")
+    logger.info('GeoIP rule added: %s (%s) by %s', log_safe(code), log_safe(data.action), log_safe(current_user.username))
     return rule
 
 

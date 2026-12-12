@@ -1,4 +1,5 @@
 """Webhook dispatcher — automatic event dispatch to configured webhook endpoints, Slack, and PagerDuty"""
+from app.core.logsafe import log_safe
 import httpx
 import hmac
 import hashlib
@@ -187,7 +188,7 @@ class WebhookDispatcher:
             if resp.status_code >= 400:
                 logger.warning(f"Slack webhook returned HTTP {resp.status_code}: {resp.text[:200]}")
                 return False
-            logger.info(f"Slack message sent: {message[:80]}")
+            logger.info('Slack message sent: %s', log_safe(message[:80]))
             return True
         except Exception as exc:
             logger.error(f"Failed to send Slack message: {exc}")

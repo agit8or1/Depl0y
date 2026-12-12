@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_admin
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.models.database import PBSServer, ProxmoxHost, SystemSettings, TlsCertificate, User
 from app.services import tls_trust
@@ -90,7 +91,7 @@ def scan_certificate(body: ScanRequest, db: Session = Depends(get_db),
     try:
         row = tls_trust.enroll(db, body.host, body.port, current_user.id)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not read the TLS certificate: {exc}")
+        raise api_error(502, 'Could not read the TLS certificate', exc)
     return _out(row, _users_of(db))
 
 

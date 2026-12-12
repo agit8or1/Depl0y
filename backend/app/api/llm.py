@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import ensure_host_access, get_current_user, require_operator, scope_to_hosts
+from app.core.errors import api_error, error_message, error_brief
 from app.core.database import get_db
 from app.core.security import encrypt_data
 from app.models import (
@@ -979,7 +980,7 @@ def get_gpu_devices(
         raise
     except Exception as e:
         logger.error(f"GPU device query failed: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to query GPU devices: {e}")
+        raise api_error(500, 'Failed to query GPU devices', e)
 
 
 @router.post("/deploy", status_code=status.HTTP_201_CREATED)
@@ -1183,7 +1184,7 @@ def _deploy_llm_background(
         vm = task_db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
         if vm:
             vm.status = VMStatus.ERROR
-            vm.error_message = str(e)
+            vm.error_message = error_brief(e)
             task_db.commit()
     finally:
         task_db.close()
@@ -1361,7 +1362,7 @@ def get_llm_setup_status(
     except Exception as e:
         # Agent not up yet (VM booting / cloud-init still installing it) or
         # the script has not written its first status yet.
-        return {"available": False, "state": "pending", "error": f"Guest agent: {e}"}
+        return {"available": False, "state": "pending", "error": error_message('Guest agent', e)}
     return _parse_setup_status(raw)
 
 
@@ -1443,7 +1444,7 @@ async def ai_tune_vm(
     except paramiko.AuthenticationException:
         raise HTTPException(status_code=401, detail="SSH authentication failed — check credentials")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"AI tune failed: {str(e)}")
+        raise api_error(500, 'AI tune failed', e)
 
 
 # Pre-approved tuning actions (SSH commands run server-side)
@@ -1576,7 +1577,7 @@ def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password
 
     except Exception as e:
         job["status"] = "failed"
-        job["error"] = str(e)
+        job["error"] = error_brief(e)
 
 
 def _cleanup_apply_jobs():
@@ -1748,7 +1749,7 @@ async def get_vm_models(
     except paramiko.AuthenticationException:
         raise HTTPException(status_code=401, detail="SSH authentication failed")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list models: {e}")
+        raise api_error(500, 'Failed to list models', e)
 
 
 def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
@@ -1822,7 +1823,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
                     return
 
             except Exception as poll_err:
-                job["output"] += f"\n[poll: {poll_err}]\n"
+                job["output"] += f"\n[poll: {error_brief(poll_err)}]\n"
 
         # Timed out
         job["status"] = "failed"
@@ -1830,7 +1831,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
 
     except Exception as e:
         job["status"] = "failed"
-        job["error"] = str(e)
+        job["error"] = error_brief(e)
 
 
 @router.post("/ai-tune/{vm_id}/models/pull")
@@ -1943,7 +1944,7 @@ async def delete_ollama_model(
     except paramiko.AuthenticationException:
         raise HTTPException(status_code=401, detail="SSH authentication failed")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete model: {e}")
+        raise api_error(500, 'Failed to delete model', e)
 
 
 # ---------------------------------------------------------------------------
@@ -2014,7 +2015,7 @@ async def get_conv_logs(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to read logs: {e}")
+        raise api_error(500, 'Failed to read logs', e)
 
 
 @router.get("/ai-tune/{vm_id}/conv-logs/status")
@@ -2047,7 +2048,7 @@ async def get_conv_logger_status(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to check logger status: {e}")
+        raise api_error(500, 'Failed to check logger status', e)
 
 
 @router.post("/ai-tune/{vm_id}/conv-logs/install")
@@ -2224,7 +2225,7 @@ async def clear_conv_logs(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to clear logs: {e}")
+        raise api_error(500, 'Failed to clear logs', e)
 
 
 # ---------------------------------------------------------------------------
@@ -2272,7 +2273,7 @@ async def get_rag_status(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to check RAG status: {e}")
+        raise api_error(500, 'Failed to check RAG status', e)
 
 
 @router.post("/ai-tune/{vm_id}/rag/install")
@@ -2437,9 +2438,9 @@ async def rag_ingest(
         with _ur.urlopen(req, timeout=60) as r:
             return __import__("json").loads(r.read())
     except _ue.URLError as e:
-        raise HTTPException(status_code=503, detail=f"RAG service unavailable: {e}")
+        raise api_error(503, 'RAG service unavailable', e)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: rag ingest', e)
 
 
 @router.post("/ai-tune/{vm_id}/rag/query")
@@ -2464,9 +2465,9 @@ async def rag_query(
         with _ur.urlopen(req, timeout=60) as r:
             return __import__("json").loads(r.read())
     except _ue.URLError as e:
-        raise HTTPException(status_code=503, detail=f"RAG service unavailable: {e}")
+        raise api_error(503, 'RAG service unavailable', e)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: rag query', e)
 
 
 @router.get("/ai-tune/{vm_id}/rag/docs")
@@ -2482,9 +2483,9 @@ async def rag_list_docs(
         with _ur.urlopen(f"http://{ip}:11501/docs", timeout=10) as r:
             return __import__("json").loads(r.read())
     except _ue.URLError as e:
-        raise HTTPException(status_code=503, detail=f"RAG service unavailable: {e}")
+        raise api_error(503, 'RAG service unavailable', e)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: rag list docs', e)
 
 
 @router.delete("/ai-tune/{vm_id}/rag/docs/{doc_id}")
@@ -2504,9 +2505,9 @@ async def rag_delete_doc(
         with _ur.urlopen(req, timeout=10) as r:
             return __import__("json").loads(r.read())
     except _ue.URLError as e:
-        raise HTTPException(status_code=503, detail=f"RAG service unavailable: {e}")
+        raise api_error(503, 'RAG service unavailable', e)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: rag delete doc', e)
 
 
 def _generate_ai_tune_recommendations(diag: dict) -> dict:
@@ -2770,7 +2771,7 @@ async def get_instance_models(
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="Ollama did not respond in time.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Ollama proxy error: {e}")
+        raise api_error(502, 'Ollama proxy error', e)
 
 
 @router.post("/instances/{host_id}/{node}/{vmid}/pull")
@@ -2809,7 +2810,7 @@ async def pull_instance_model(
             yield json.dumps({"error": "Ollama not reachable on VM"}).encode()
         except Exception as e:
             import json
-            yield json.dumps({"error": str(e)}).encode()
+            yield json.dumps({"error": error_brief(e)}).encode()
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
@@ -2845,7 +2846,7 @@ async def delete_instance_model(
     except httpx.ConnectError:
         raise HTTPException(status_code=503, detail="Ollama is not reachable on this VM.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Ollama proxy error: {e}")
+        raise api_error(502, 'Ollama proxy error', e)
 
 
 @router.get("/instances/{host_id}/{node}/{vmid}/status")
@@ -2888,7 +2889,7 @@ async def get_instance_status(
     except httpx.TimeoutException:
         return {"reachable": False, "ip": ip, "models_loaded": [], "models_installed": [], "error": "Timeout"}
     except Exception as e:
-        return {"reachable": False, "ip": ip, "models_loaded": [], "models_installed": [], "error": str(e)}
+        return {"reachable": False, "ip": ip, "models_loaded": [], "models_installed": [], "error": error_message('Could not get instance status', e)}
 
 
 @router.get("/instances/{host_id}/{node}/{vmid}/version")
@@ -2916,7 +2917,7 @@ async def get_instance_version(
     except httpx.ConnectError:
         return {"version": None, "error": "not reachable"}
     except Exception as e:
-        return {"version": None, "error": str(e)}
+        return {"version": None, "error": error_message('Could not get instance version', e)}
 
 
 @router.post("/instances/{host_id}/{node}/{vmid}/unload/{model:path}")
@@ -2945,4 +2946,4 @@ async def unload_instance_model(
     except httpx.ConnectError:
         raise HTTPException(status_code=503, detail="Ollama is not reachable on this VM.")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Unload error: {e}")
+        raise api_error(502, 'Unload error', e)

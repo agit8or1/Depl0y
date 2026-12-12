@@ -1,10 +1,12 @@
 """Notifications API — in-app notifications + webhook management"""
+from app.core.errors import error_brief
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
 from app.core.database import get_db
+from app.core.logsafe import log_safe
 from app.api.auth import require_admin, get_current_user
 from app.models.database import SystemSettings, Notification, WebhookDelivery, User, UserRole
 import logging
@@ -292,7 +294,7 @@ async def update_webhook(
     webhooks[idx] = updated
     setting.value = json.dumps(webhooks)
     db.commit()
-    logger.info(f"Webhook updated: {hook_id} by user {current_user.username}")
+    logger.info('Webhook updated: %s by user %s', log_safe(hook_id), log_safe(current_user.username))
     return updated
 
 
@@ -313,7 +315,7 @@ async def delete_webhook(
         raise HTTPException(status_code=404, detail="Webhook not found")
     setting.value = json.dumps(webhooks)
     db.commit()
-    logger.info(f"Webhook deleted: {hook_id} by user {current_user.username}")
+    logger.info('Webhook deleted: %s by user %s', log_safe(hook_id), log_safe(current_user.username))
     return {"status": "deleted"}
 
 
@@ -358,7 +360,7 @@ async def test_webhook(
         response_text = resp.text[:500]
         logger.info(f"Test webhook sent to {hook['url']}: HTTP {resp.status_code}")
     except Exception as e:
-        response_text = str(e)[:500]
+        response_text = error_brief(e)[:500]
         logger.error(f"Failed to send test webhook to {hook['url']}: {e}")
     finally:
         # Record delivery

@@ -2,6 +2,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse, JSONResponse, FileResponse
 from app.api.auth import get_current_user
+from app.core.logsafe import log_safe
+from app.core.errors import api_error
 import logging
 import os
 import markdown
@@ -90,11 +92,8 @@ def get_documentation(
             return PlainTextResponse(content, media_type="text/markdown")
 
     except Exception as e:
-        logger.error(f"Failed to read documentation {doc_id}: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to read documentation: {str(e)}"
-        )
+        logger.error('Failed to read documentation %s: %s', log_safe(doc_id), log_safe(e))
+        raise api_error(500, 'Failed to read documentation', e)
 
 
 def _get_title(doc_id: str) -> str:
@@ -350,7 +349,4 @@ def download_documentation_pdf(current_user=Depends(get_current_user)):
 
     except Exception as e:
         logger.error(f"Failed to generate PDF: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to generate PDF: {str(e)}"
-        )
+        raise api_error(500, 'Failed to generate PDF', e)

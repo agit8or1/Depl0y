@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from typing import Optional, List
 from pydantic import BaseModel
 from app.core.database import get_db
+from app.core.errors import api_error, error_brief
 from app.models import ProxmoxHost
 from app.api.auth import get_current_user, require_operator, require_admin
 from app.services.proxmox import ProxmoxService
@@ -69,7 +70,7 @@ def cluster_status(
             "node_count": len(nodes),
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster status', e)
 
 
 @router.get("/{host_id}/config")
@@ -83,7 +84,7 @@ def cluster_config(
     try:
         return _pve(host).cluster.config.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster config', e)
 
 
 @router.get("/{host_id}/config/join")
@@ -112,7 +113,7 @@ def cluster_config_join(
             preferred_addr = first.get("pve_addr") or first.get("ring0_addr")
         return {**result, "fingerprint": fingerprint, "preferred_node_addr": preferred_addr}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster config join', e)
 
 
 @router.post("/{host_id}/config/join")
@@ -140,7 +141,7 @@ def join_cluster(
         result = _pve(host).cluster.config.join.post(**params)
         return {"success": True, "join_initiated": True, "result": result}
     except Exception as e:
-        err = str(e)
+        err = error_brief(e)
         # pve-cluster restarts on join — the API connection may drop mid-call.
         # A connection reset/timeout here still means the join was initiated.
         if any(s in err.lower() for s in ("connection", "reset", "timeout", "eof", "broken pipe", "remotedisconnected")):
@@ -164,7 +165,7 @@ def remove_cluster_node(
         result = _pve(host).cluster.config.nodes(node).delete()
         return {"success": True, "result": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not remove cluster node', e)
 
 
 @router.post("/{host_id}/config")
@@ -183,7 +184,7 @@ def create_cluster(
         result = _pve(host).cluster.config.post(clustername=body.clustername)
         return {"success": True, "result": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create cluster', e)
 
 
 # ── Cluster tasks ─────────────────────────────────────────────────────────────
@@ -204,7 +205,7 @@ def list_cluster_tasks(
     try:
         nodes = pve.nodes.get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list nodes: {e}")
+        raise api_error(500, 'Failed to list nodes', e)
 
     all_tasks = []
     params = {"limit": limit, "start": start}
@@ -281,7 +282,7 @@ def create_replication(
         pve.cluster.replication.post(**job)
         return {"success": True, "id": job.get("id")}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create replication', e)
 
 
 @router.put("/{host_id}/replication/{job_id}")
@@ -298,7 +299,7 @@ def update_replication(
         _pve(host).cluster.replication(job_id).put(**job)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update replication', e)
 
 
 @router.delete("/{host_id}/replication/{job_id}")
@@ -314,7 +315,7 @@ def delete_replication(
         _pve(host).cluster.replication(job_id).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete replication', e)
 
 
 @router.post("/{host_id}/replication/{job_id}/schedule_now")
@@ -335,7 +336,7 @@ def force_replication(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: force replication', e)
 
 
 # ── Node maintenance: preview and verified evacuation ────────────────────────
@@ -373,7 +374,7 @@ def maintenance_preview(
     try:
         facts = node_evacuation.gather_facts(pve, node)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not read the cluster from Proxmox: {e}")
+        raise api_error(502, 'Could not read the cluster from Proxmox', e)
     if node not in facts["cluster"]["nodes"]:
         raise HTTPException(status_code=404, detail=f"Node {node} is not in this cluster")
     return node_evacuation.store_plan(host_id, node_evacuation.build_preview(facts), current_user.id)
@@ -425,7 +426,7 @@ def evacuate_node(
     try:
         job = node_evacuation.start_job(host_id, node, body.plan_id, current_user.id, entries, pve)
     except RuntimeError as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise api_error(409, 'Request failed: evacuate node', e)
     return {"job_id": job.id, "guests": [e["sid"] for e in entries]}
 
 
@@ -477,7 +478,7 @@ def cluster_log(
     try:
         return _pve(host).cluster.log.get(max=max)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: cluster log', e)
 
 
 # ── Node replication status ───────────────────────────────────────────────────
@@ -500,4 +501,4 @@ def replication_job_log(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Request failed: replication job log', e)

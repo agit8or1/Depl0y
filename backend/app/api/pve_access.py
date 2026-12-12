@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.orm import Session
 from typing import Optional, List
 from app.core.database import get_db
+from app.core.errors import api_error
 from app.models import ProxmoxHost
 from app.api.auth import get_current_user, require_admin
 from app.services.proxmox import ProxmoxService
@@ -51,7 +52,7 @@ def list_users(
         result = _pve(host).access.users.get(**params)
         return result or []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list users', e)
 
 
 @router.post("/{host_id}/users")
@@ -67,7 +68,7 @@ def create_user(
         _pve(host).access.users.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create user', e)
 
 
 @router.put("/{host_id}/users/{userid:path}")
@@ -84,7 +85,7 @@ def update_user(
         _pve(host).access.users(userid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update user', e)
 
 
 # ── User tokens ───────────────────────────────────────────────────────────────
@@ -101,7 +102,7 @@ def list_user_tokens(
     try:
         return _pve(host).access.users(userid).token.get() or []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list user tokens', e)
 
 
 @router.post("/{host_id}/users/{userid:path}/tokens/{tokenid}")
@@ -118,7 +119,7 @@ def create_user_token(
     try:
         return _pve(host).access.users(userid).token(tokenid).post(**data)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create user token', e)
 
 
 @router.delete("/{host_id}/users/{userid:path}/tokens/{tokenid}")
@@ -135,7 +136,7 @@ def delete_user_token(
         _pve(host).access.users(userid).token(tokenid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete user token', e)
 
 
 # Registered after the token routes: the greedy {userid:path} would
@@ -153,7 +154,7 @@ def delete_user(
         _pve(host).access.users(userid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete user', e)
 
 
 # ── Groups ────────────────────────────────────────────────────────────────────
@@ -169,7 +170,7 @@ def list_groups(
     try:
         return _pve(host).access.groups.get() or []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list groups', e)
 
 
 @router.get("/{host_id}/groups/{groupid}")
@@ -184,7 +185,7 @@ def get_group(
     try:
         return _pve(host).access.groups(groupid).get()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get group', e)
 
 
 @router.post("/{host_id}/groups")
@@ -200,7 +201,7 @@ def create_group(
         _pve(host).access.groups.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create group', e)
 
 
 @router.put("/{host_id}/groups/{groupid}")
@@ -217,7 +218,7 @@ def update_group(
         _pve(host).access.groups(groupid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update group', e)
 
 
 @router.delete("/{host_id}/groups/{groupid}")
@@ -233,7 +234,7 @@ def delete_group(
         _pve(host).access.groups(groupid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete group', e)
 
 
 # ── Roles ─────────────────────────────────────────────────────────────────────
@@ -249,7 +250,7 @@ def list_roles(
     try:
         return _pve(host).access.roles.get() or []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not list roles', e)
 
 
 @router.post("/{host_id}/roles")
@@ -265,7 +266,7 @@ def create_role(
         _pve(host).access.roles.post(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not create role', e)
 
 
 @router.put("/{host_id}/roles/{roleid}")
@@ -282,7 +283,7 @@ def update_role(
         _pve(host).access.roles(roleid).put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update role', e)
 
 
 @router.delete("/{host_id}/roles/{roleid}")
@@ -298,7 +299,7 @@ def delete_role(
         _pve(host).access.roles(roleid).delete()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not delete role', e)
 
 
 # ── ACL ───────────────────────────────────────────────────────────────────────
@@ -314,7 +315,7 @@ def get_acl(
     try:
         return _pve(host).access.acl.get() or []
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not get acl', e)
 
 
 @router.put("/{host_id}/acl")
@@ -335,4 +336,4 @@ def update_acl(
         _pve(host).access.acl.put(**data)
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise api_error(500, 'Could not update acl', e)

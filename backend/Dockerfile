@@ -3,12 +3,17 @@ FROM python:3.11-slim
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies
+# Install system dependencies. Pango/HarfBuzz are runtime libraries for WeasyPrint (PDF
+# export): app.main imports it at startup, so without them the backend cannot start.
 RUN apt-get update && apt-get install -y \
     gcc \
     g++ \
     libmariadb-dev \
     pkg-config \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libharfbuzz0b \
+    libharfbuzz-subset0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy the hash-pinned lockfile (generated from requirements.in by scripts/lock-deps.sh)

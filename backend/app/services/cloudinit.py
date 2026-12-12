@@ -98,6 +98,10 @@ class UnsupportedOSError(ValueError):
     """The image's OS cannot be provisioned by depl0y's cloud-image deploy."""
 
 
+class CPUBaselineError(UnsupportedOSError):
+    """The image needs a newer x86-64 microarchitecture level than the VM's CPU type."""
+
+
 IGNITION_SPEC_VERSION = "3.3.0"
 
 
@@ -265,7 +269,7 @@ _OS_NAME_HINTS = [
     (re.compile(r"rocky"), "rocky"),
     (re.compile(r"alma"), "alma"),
     (re.compile(r"debian"), "debian"),
-    (re.compile(r"ubuntu|noble|jammy|focal"), "ubuntu"),
+    (re.compile(r"ubuntu|resolute|noble|jammy|focal"), "ubuntu"),
     (re.compile(r"freebsd"), "freebsd"),
 ]
 
@@ -291,6 +295,65 @@ def resolve_os_family(os_type: Optional[str], name: str = "", filename: str = ""
             f"'{filename}' does not read Ignition from the Proxmox cloud-init drive."
         )
     return family
+
+
+# x86-64 microarchitecture levels.  The RHEL 10 family (Rocky Linux 10, CentOS Stream
+# 10, AlmaLinux 10's standard x86_64 build) is built for x86-64-v3 and does not boot on
+# a lower CPU model (Rocky Linux 10.0 release notes: "makes the x86-64-v3
+# microarchitecture level the baseline").  AlmaLinux also publishes an x86_64_v2 build.
+_EL_FAMILY_TYPES = {"rocky", "alma", "almalinux", "centos", "rhel", "oracle"}
+_EL10 = re.compile(r"(?<![\d.])10(?![\d])")
+_V2_BUILD = re.compile(r"x86[_-]64[_-]v2")
+
+# Proxmox CPU models below x86-64-v3 (no AVX2/BMI/FMA).  Unknown and newer named models
+# (Haswell and later, EPYC, ...) are allowed rather than refused on a guess.
+_CPU_BELOW_V3 = {
+    "kvm32", "kvm64", "qemu32", "qemu64", "486", "pentium", "pentium2", "pentium3",
+    "coreduo", "core2duo", "athlon", "phenom", "conroe", "penryn",
+    "nehalem", "nehalem-ibrs", "westmere", "westmere-ibrs",
+    "sandybridge", "sandybridge-ibrs", "ivybridge", "ivybridge-ibrs",
+    "opteron_g1", "opteron_g2", "opteron_g3", "opteron_g4", "opteron_g5",
+}
+
+
+def required_x86_level(os_type: Optional[str], name: str = "", filename: str = "") -> int:
+    """Minimum x86-64 level the image needs from the VM's CPU type (0 = no requirement checked)."""
+    key = (os_type or "").strip().lower()
+    hay = f"{name or ''} {filename or ''}".lower()
+    if key not in _EL_FAMILY_TYPES:
+        hint = next((t for rx, t in _OS_NAME_HINTS if rx.search(hay)), "")
+        if hint not in _EL_FAMILY_TYPES:
+            return 0
+    if _EL10.search(hay.replace("x86_64", " ").replace("x86-64", " ")) and not _V2_BUILD.search(hay):
+        return 3
+    return 0
+
+
+def cpu_type_level_ok(cpu_type: Optional[str], level: int) -> bool:
+    """Whether a Proxmox `cpu` value provides x86-64 `level` (``host``/``max`` always do)."""
+    if level <= 1:
+        return True
+    model = (cpu_type or "host").split(",", 1)[0].strip().lower()
+    if model in ("host", "max"):
+        return True
+    m = re.fullmatch(r"x86-64-v(\d)(?:-aes)?", model)
+    if m:
+        return int(m.group(1)) >= level
+    if level >= 3:
+        return model not in _CPU_BELOW_V3
+    return True
+
+
+def check_cpu_baseline(os_type: Optional[str], name: str, filename: str, cpu_type: Optional[str]) -> int:
+    """Raise CPUBaselineError if the image cannot boot on `cpu_type`; return the required level."""
+    level = required_x86_level(os_type, name, filename)
+    if level and not cpu_type_level_ok(cpu_type, level):
+        raise CPUBaselineError(
+            f"{name or filename} needs an x86-64-v{level} CPU, but the VM's CPU type is "
+            f"'{(cpu_type or 'host').split(',', 1)[0]}'. Choose CPU type 'host' or "
+            f"'x86-64-v{level}-AES' (or newer), or use an image built for older CPUs."
+        )
+    return level
 
 
 def deploy_snippet_extension(os_family: str) -> str:

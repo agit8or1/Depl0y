@@ -61,7 +61,7 @@
             <p class="catalog-model-desc">{{ m.description }}</p>
             <div class="catalog-model-meta">
               <span class="meta-chip">{{ m.params }}</span>
-              <span class="meta-chip">{{ m.context_len }}</span>
+              <span v-if="m.context_len" class="meta-chip">{{ m.context_len }}</span>
               <span class="meta-chip vram">VRAM: {{ m.vram }}</span>
               <span v-if="m.size_gb >= 4" class="meta-chip ram-warn">8+ GB RAM req.</span>
             </div>
@@ -1650,22 +1650,26 @@ import {
 } from '@/utils/llmCompat'
 
 // ─── Static model catalog for the catalog browser tab ────────────────────
+// Browse-only catalogue (Catalog tab). Every tag was verified on registry.ollama.ai on
+// 2026-12-12 and size_gb is the real download; backend/tests/test_llm_catalog_tags.py checks
+// that each tag here is also in the backend catalogues (app/api/llm.py).
 const CATALOG_CATEGORIES = [
   {
     id: 'chat',
     label: 'Chat / General',
     icon: '💬',
     models: [
-      { id: 'llama3.2:1b',    name: 'Llama 3.2 1B',       params: '1B',   size_gb: 0.8,  context_len: '128K', vram: '2 GB',  description: "Meta's smallest Llama 3.2. Fastest responses, minimal RAM. Great for quick Q&A and testing." },
-      { id: 'llama3.2:3b',    name: 'Llama 3.2 3B',       params: '3B',   size_gb: 2.0,  context_len: '128K', vram: '3 GB',  description: 'Balanced speed and quality. Solid CPU-only choice for chat and document tasks.' },
-      { id: 'llama3.2:8b',    name: 'Llama 3.2 8B',       params: '8B',   size_gb: 4.7,  context_len: '128K', vram: '6 GB',  description: "Meta's 8B Llama 3.2. Excellent quality-to-cost ratio. Ideal general-purpose model." },
-      { id: 'qwen2.5:0.5b',   name: 'Qwen 2.5 0.5B',      params: '0.5B', size_gb: 0.4,  context_len: '32K',  vram: '1 GB',  description: 'Alibaba Qwen 2.5 ultra-small. Runs anywhere, good for simple completions.' },
-      { id: 'qwen2.5:1.5b',   name: 'Qwen 2.5 1.5B',      params: '1.5B', size_gb: 1.0,  context_len: '32K',  vram: '2 GB',  description: 'Qwen 2.5 1.5B. Strong multilingual support for its size.' },
-      { id: 'qwen2.5:3b',     name: 'Qwen 2.5 3B',        params: '3B',   size_gb: 1.9,  context_len: '32K',  vram: '3 GB',  description: 'Alibaba Qwen 2.5 3B. Excellent multilingual support, strong benchmarks.' },
-      { id: 'qwen2.5:7b',     name: 'Qwen 2.5 7B',        params: '7B',   size_gb: 4.4,  context_len: '128K', vram: '5 GB',  description: 'Qwen 2.5 7B — among the best 7B models for multilingual tasks and reasoning.' },
-      { id: 'phi3.5',         name: 'Phi-3.5 Mini',       params: '3.8B', size_gb: 2.2,  context_len: '128K', vram: '3 GB',  description: "Microsoft Phi-3.5 Mini. Surprisingly capable reasoning for its compact size." },
-      { id: 'gemma2:2b',      name: 'Gemma 2 2B',         params: '2B',   size_gb: 1.6,  context_len: '8K',   vram: '2 GB',  description: "Google Gemma 2 2B. Very efficient for basic tasks, fast on CPU." },
-      { id: 'gemma2:9b',      name: 'Gemma 2 9B',         params: '9B',   size_gb: 5.4,  context_len: '8K',   vram: '8 GB',  description: 'Google Gemma 2 9B. Strong quality with manageable resource needs.' },
+      { id: 'llama3.2:1b', name: 'Llama 3.2 1B', params: '1B', size_gb: 1.3, context_len: '128K', vram: '2 GB', description: 'Meta\'s smallest Llama 3.2. Fastest responses, minimal RAM. Great for quick Q&A and testing.' },
+      { id: 'gemma3:1b', name: 'Gemma 3 1B', params: '1B', size_gb: 0.8, vram: '2 GB', description: 'Google Gemma 3 1B. Very fast text model for low-memory VMs.' },
+      { id: 'qwen3:1.7b', name: 'Qwen3 1.7B', params: '1.7B', size_gb: 1.4, vram: '2 GB', description: 'Small Qwen3 with optional thinking mode. Strong for its size on CPU.' },
+      { id: 'qwen2.5:3b', name: 'Qwen 2.5 3B', params: '3B', size_gb: 1.9, context_len: '32K', vram: '3 GB', description: 'Alibaba Qwen 2.5 3B. Good multilingual support; used by Meme Maker.' },
+      { id: 'llama3.2:3b', name: 'Llama 3.2 3B', params: '3B', size_gb: 2.0, context_len: '128K', vram: '3 GB', description: 'Balanced speed and quality. Solid CPU-only choice for chat and document tasks.' },
+      { id: 'granite4.2:3b', name: 'Granite 4.2 3B', params: '3B', size_gb: 2.2, vram: '3 GB', description: 'IBM Granite 4.2 3B (Apache-2.0). Long context and tool calling.' },
+      { id: 'phi4-mini', name: 'Phi-4 Mini', params: '3.8B', size_gb: 2.5, vram: '4 GB', description: 'Microsoft Phi-4 mini. Capable reasoning and maths for its compact size.' },
+      { id: 'qwen3:8b', name: 'Qwen3 8B', params: '8B', size_gb: 5.2, vram: '7 GB', description: 'Qwen3 8B. Best quality/size balance here. Requires 16 GB RAM or a GPU.' },
+      { id: 'granite4.2:8b', name: 'Granite 4.2 8B', params: '8B', size_gb: 5.4, vram: '7 GB', description: 'IBM Granite 4.2 8B, tuned for enterprise tasks and tool use.' },
+      { id: 'ministral-3:8b', name: 'Ministral 3 8B', params: '8B', size_gb: 6.0, vram: '8 GB', description: 'Mistral\'s current 8B model, replacing Mistral 7B.' },
+      { id: 'gemma4:12b', name: 'Gemma 4 12B', params: '12B', size_gb: 8.0, vram: '10 GB', description: 'Google Gemma 4 12B (Apache-2.0). Needs a 12 GB GPU for good speed.' },
     ],
   },
   {
@@ -1673,11 +1677,10 @@ const CATALOG_CATEGORIES = [
     label: 'Code',
     icon: '💻',
     models: [
-      { id: 'codellama:7b',         name: 'Code Llama 7B',        params: '7B',   size_gb: 3.8,  context_len: '16K',  vram: '5 GB',  description: "Meta's Code Llama 7B. Purpose-built for code generation, completion, and debugging." },
-      { id: 'deepseek-coder:1.3b',  name: 'DeepSeek Coder 1.3B',  params: '1.3B', size_gb: 0.8,  context_len: '16K',  vram: '2 GB',  description: 'Lightweight DeepSeek Coder. Fast code completions on CPU.' },
-      { id: 'deepseek-coder:6.7b',  name: 'DeepSeek Coder 6.7B',  params: '6.7B', size_gb: 3.8,  context_len: '16K',  vram: '5 GB',  description: 'DeepSeek Coder 6.7B. Excellent at multi-language code tasks.' },
-      { id: 'qwen2.5-coder:1.5b',   name: 'Qwen2.5-Coder 1.5B',   params: '1.5B', size_gb: 1.0,  context_len: '32K',  vram: '2 GB',  description: 'Qwen2.5-Coder 1.5B. Strong coding benchmarks in a tiny package.' },
-      { id: 'qwen2.5-coder:7b',     name: 'Qwen2.5-Coder 7B',     params: '7B',   size_gb: 4.4,  context_len: '128K', vram: '5 GB',  description: 'Qwen2.5-Coder 7B. Excellent across 92+ languages. Top coding benchmark scores.' },
+      { id: 'qwen2.5-coder:1.5b', name: 'Qwen2.5-Coder 1.5B', params: '1.5B', size_gb: 1.0, context_len: '32K', vram: '2 GB', description: 'Qwen2.5-Coder 1.5B. Strong coding benchmarks in a tiny package.' },
+      { id: 'qwen2.5-coder:3b', name: 'Qwen2.5-Coder 3B', params: '3B', size_gb: 1.9, context_len: '32K', vram: '3 GB', description: 'Small coding model for completion and code chat on CPU.' },
+      { id: 'qwen2.5-coder:7b', name: 'Qwen2.5-Coder 7B', params: '7B', size_gb: 4.7, context_len: '32K', vram: '6 GB', description: 'Qwen2.5-Coder 7B. Excellent across many languages.' },
+      { id: 'qwen3-coder:30b', name: 'Qwen3 Coder 30B', params: '30B', size_gb: 18.6, vram: '24 GB', description: 'Large mixture-of-experts coding model. Needs a 24 GB GPU.' },
     ],
   },
   {
@@ -1685,8 +1688,10 @@ const CATALOG_CATEGORIES = [
     label: 'Vision',
     icon: '👁️',
     models: [
-      { id: 'llava:7b',      name: 'LLaVA 7B',     params: '7B',  size_gb: 4.5,  context_len: '4K',  vram: '6 GB',  description: 'LLaVA 7B — multimodal model for visual question answering and image understanding.' },
-      { id: 'bakllava',      name: 'BakLLaVA',     params: '7B',  size_gb: 4.1,  context_len: '4K',  vram: '6 GB',  description: 'BakLLaVA — Mistral-based visual model. Capable image description and chat.' },
+      { id: 'qwen3-vl:2b', name: 'Qwen3-VL 2B', params: '2B', size_gb: 1.9, vram: '3 GB', description: 'Small vision-language model: describes images and reads screenshots.' },
+      { id: 'moondream', name: 'Moondream 2', params: '1.9B', size_gb: 1.7, vram: '3 GB', description: 'Tiny vision model for image captions and visual Q&A on CPU.' },
+      { id: 'gemma3:4b', name: 'Gemma 3 4B', params: '4B', size_gb: 3.4, vram: '5 GB', description: 'Gemma 3 4B with image understanding.' },
+      { id: 'qwen3-vl:8b', name: 'Qwen3-VL 8B', params: '8B', size_gb: 6.2, vram: '8 GB', description: 'Qwen3 vision-language model for images, charts and documents.' },
     ],
   },
   {
@@ -1694,10 +1699,11 @@ const CATALOG_CATEGORIES = [
     label: 'Reasoning',
     icon: '🧠',
     models: [
-      { id: 'deepseek-r1:7b',  name: 'DeepSeek R1 7B',    params: '7B',   size_gb: 4.7,  context_len: '128K', vram: '5 GB',  description: 'DeepSeek R1 reasoning model. Shows chain-of-thought. Great for complex problems. Requires 8+ GB RAM.' },
-      { id: 'deepseek-r1:1.5b', name: 'DeepSeek R1 1.5B',  params: '1.5B', size_gb: 1.1,  context_len: '128K', vram: '2 GB',  description: 'Compact reasoning model. Surprising CoT capability in a small package.' },
-      { id: 'phi3:mini',        name: 'Phi-3 Mini',         params: '3.8B', size_gb: 2.3,  context_len: '128K', vram: '3 GB',  description: 'Microsoft Phi-3 Mini. Exceptional step-by-step reasoning for its size. Runs well on CPU.' },
-      { id: 'mistral:7b',       name: 'Mistral 7B',         params: '7B',   size_gb: 4.1,  context_len: '32K',  vram: '5 GB',  description: 'Highly capable 7B model with strong reasoning. One of the most popular choices. Requires 8+ GB RAM.' },
+      { id: 'deepseek-r1:1.5b', name: 'DeepSeek R1 1.5B', params: '1.5B', size_gb: 1.1, vram: '2 GB', description: 'Compact reasoning model that shows its chain of thought.' },
+      { id: 'qwen3:4b', name: 'Qwen3 4B', params: '4B', size_gb: 2.5, vram: '4 GB', description: 'Qwen3 4B with thinking mode: good reasoning on modest hardware.' },
+      { id: 'phi4-mini-reasoning', name: 'Phi-4 Mini Reasoning', params: '3.8B', size_gb: 3.2, vram: '4 GB', description: 'Phi-4 mini tuned for step-by-step maths and logic.' },
+      { id: 'deepseek-r1:8b', name: 'DeepSeek R1 8B', params: '8B', size_gb: 5.2, vram: '7 GB', description: 'DeepSeek R1 distilled to 8B. Requires 16 GB RAM or a GPU.' },
+      { id: 'gpt-oss:20b', name: 'gpt-oss 20B', params: '20B', size_gb: 13.8, vram: '16 GB', description: 'OpenAI open-weight reasoning model (Apache-2.0). Needs a 16 GB GPU.' },
     ],
   },
   {
@@ -1705,59 +1711,60 @@ const CATALOG_CATEGORIES = [
     label: 'Embedding',
     icon: '🔢',
     models: [
-      { id: 'nomic-embed-text',   name: 'Nomic Embed Text',   params: '137M', size_gb: 0.3, context_len: '8K',  vram: '0.5 GB', description: 'High-quality text embeddings for RAG pipelines and semantic search. Very fast.' },
-      { id: 'mxbai-embed-large',  name: 'mxbai-embed-large',  params: '335M', size_gb: 0.7, context_len: '512', vram: '1 GB',   description: 'State-of-the-art sentence embeddings. Best retrieval quality for RAG.' },
+      { id: 'nomic-embed-text', name: 'Nomic Embed Text', params: '137M', size_gb: 0.3, context_len: '8K', vram: '0.5 GB', description: 'High-quality text embeddings for RAG pipelines and semantic search. Very fast.' },
+      { id: 'embeddinggemma', name: 'EmbeddingGemma', params: '308M', size_gb: 0.6, vram: '1 GB', description: 'Google multilingual embedding model for RAG.' },
+      { id: 'qwen3-embedding:0.6b', name: 'Qwen3 Embedding 0.6B', params: '0.6B', size_gb: 0.6, vram: '1 GB', description: 'Multilingual embeddings from the Qwen3 family.' },
+      { id: 'mxbai-embed-large', name: 'mxbai-embed-large', params: '335M', size_gb: 0.7, context_len: '512', vram: '1 GB', description: 'Strong English sentence embeddings for retrieval.' },
+      { id: 'bge-m3', name: 'BGE-M3', params: '568M', size_gb: 1.2, vram: '2 GB', description: 'Multilingual embeddings with long inputs.' },
     ],
   },
 ]
 
-// Simple mode model choices per use-case
+// Simple mode model choices per use-case. `model` must be an exact id from the backend
+// catalogue (LLM_CATALOG ollama models), or the deploy is refused.
 const USE_CASE_MODELS = {
   chat: [
-    { model: 'llama3.2:1b',  modelName: 'Llama 3.2 1B',       tier: 'light',    desc: 'Fastest responses. Great for quick Q&A.',              size: '1.3 GB', cpu_cores: 2, memory: 6144,  disk_size: 20 },
-    { model: 'phi3',          modelName: 'Phi-3 Mini',         tier: 'light',    desc: 'Microsoft. Surprisingly capable for its size.',        size: '2.2 GB', cpu_cores: 2, memory: 8192,  disk_size: 25 },
-    { model: 'mistral',       modelName: 'Mistral 7B',         tier: 'balanced', desc: 'Fast and capable all-rounder.', size: '4.1 GB', cpu_cores: 4, memory: 12288, disk_size: 30, recommended: true },
-    { model: 'llama3.1',      modelName: 'Llama 3.1 8B',       tier: 'balanced', desc: 'Meta. Strong reasoning, long context window.',         size: '4.7 GB', cpu_cores: 4, memory: 12288, disk_size: 35 },
-    { model: 'gemma2',        modelName: 'Gemma 2 9B',         tier: 'balanced', desc: 'Google. Excellent quality-to-size ratio.',             size: '5.5 GB', cpu_cores: 4, memory: 16384, disk_size: 35 },
-    { model: 'qwen2.5',       modelName: 'Qwen 2.5 7B',        tier: 'balanced', desc: 'Multilingual, strong benchmarks.',                     size: '4.7 GB', cpu_cores: 4, memory: 12288, disk_size: 35 },
-    { model: 'llama3.1:70b',  modelName: 'Llama 3.1 70B',      tier: 'quality',  desc: 'Best-in-class quality. Requires ~48 GB RAM.',          size: '40 GB',  cpu_cores: 8, memory: 49152, disk_size: 80 },
+    { model: 'llama3.2:1b', modelName: 'Llama 3.2 1B', tier: 'light', desc: 'Fastest responses. Great for quick Q&A.', size: '1.3 GB', cpu_cores: 2, memory: 6144, disk_size: 20 },
+    { model: 'qwen3:1.7b', modelName: 'Qwen3 1.7B', tier: 'light', desc: 'Small, capable, optional thinking mode.', size: '1.4 GB', cpu_cores: 2, memory: 6144, disk_size: 20 },
+    { model: 'llama3.2:3b', modelName: 'Llama 3.2 3B', tier: 'balanced', desc: 'Solid all-rounder on CPU.', size: '2.0 GB', cpu_cores: 4, memory: 12288, disk_size: 25, recommended: true },
+    { model: 'granite4.2:3b', modelName: 'Granite 4.2 3B', tier: 'balanced', desc: 'IBM. Long context and tool calling.', size: '2.2 GB', cpu_cores: 4, memory: 12288, disk_size: 25 },
+    { model: 'qwen3:8b', modelName: 'Qwen3 8B', tier: 'quality', desc: 'Best quality/size balance. 16 GB RAM or a GPU.', size: '5.2 GB', cpu_cores: 8, memory: 16384, disk_size: 40 },
+    { model: 'gemma4:12b', modelName: 'Gemma 4 12B', tier: 'quality', desc: 'Google. High quality; a 12 GB GPU recommended.', size: '8.0 GB', cpu_cores: 8, memory: 24576, disk_size: 50 },
   ],
   code: [
-    { model: 'phi3',          modelName: 'Phi-3 Mini',         tier: 'light',    desc: 'Microsoft. Strong at code for its size.',              size: '2.2 GB', cpu_cores: 2, memory: 8192,  disk_size: 25 },
-    { model: 'llama3.2:3b',   modelName: 'Llama 3.2 3B',       tier: 'light',    desc: 'Quick code snippets and explanations.',                size: '2 GB',   cpu_cores: 2, memory: 8192,  disk_size: 25 },
-    { model: 'codellama',     modelName: 'Code Llama 7B',      tier: 'balanced', desc: 'Meta. Purpose-built for code generation.', size: '3.8 GB', cpu_cores: 4, memory: 12288, disk_size: 30, recommended: true },
-    { model: 'qwen2.5',       modelName: 'Qwen 2.5 Coder 7B',  tier: 'balanced', desc: 'Top coding benchmark scores. Multi-language.',         size: '4.7 GB', cpu_cores: 4, memory: 12288, disk_size: 35 },
-    { model: 'llama3.1',      modelName: 'Llama 3.1 8B',       tier: 'quality',  desc: 'Broad knowledge plus strong coding ability.',          size: '4.7 GB', cpu_cores: 8, memory: 16384, disk_size: 40 },
+    { model: 'qwen2.5-coder:3b', modelName: 'Qwen 2.5 Coder 3B', tier: 'light', desc: 'Quick code snippets and explanations on CPU.', size: '1.9 GB', cpu_cores: 4, memory: 8192, disk_size: 25 },
+    { model: 'qwen2.5-coder:7b', modelName: 'Qwen 2.5 Coder 7B', tier: 'balanced', desc: 'Strong coding model across many languages.', size: '4.7 GB', cpu_cores: 8, memory: 16384, disk_size: 40, recommended: true },
+    { model: 'qwen3-coder:30b', modelName: 'Qwen3 Coder 30B', tier: 'quality', desc: 'Large coding model. Needs a 24 GB GPU.', size: '18.6 GB', cpu_cores: 16, memory: 49152, disk_size: 80 },
   ],
   docs: [
-    { model: 'llama3.2:3b',   modelName: 'Llama 3.2 3B',       tier: 'light',    desc: 'Fast summaries of short documents.',                   size: '2 GB',   cpu_cores: 2, memory: 8192,  disk_size: 25 },
-    { model: 'mistral',       modelName: 'Mistral 7B',         tier: 'balanced', desc: 'Good at extraction and summarization.',                size: '4.1 GB', cpu_cores: 4, memory: 12288, disk_size: 30 },
-    { model: 'llama3.1',      modelName: 'Llama 3.1 8B',       tier: 'balanced', desc: 'Long context, accurate analysis.', size: '4.7 GB', cpu_cores: 4, memory: 12288, disk_size: 35, recommended: true },
-    { model: 'gemma2',        modelName: 'Gemma 2 9B',         tier: 'quality',  desc: 'Google. Thorough, structured analysis.',               size: '5.5 GB', cpu_cores: 8, memory: 16384, disk_size: 40 },
-    { model: 'llama3.1:70b',  modelName: 'Llama 3.1 70B',      tier: 'quality',  desc: 'Maximum comprehension. ~48 GB RAM.',                   size: '40 GB',  cpu_cores: 8, memory: 49152, disk_size: 80 },
+    { model: 'llama3.2:3b', modelName: 'Llama 3.2 3B', tier: 'light', desc: 'Fast summaries of short documents.', size: '2.0 GB', cpu_cores: 4, memory: 8192, disk_size: 25 },
+    { model: 'granite4.2:3b', modelName: 'Granite 4.2 3B', tier: 'balanced', desc: 'Long context for document work. Light on resources.', size: '2.2 GB', cpu_cores: 4, memory: 12288, disk_size: 25, recommended: true },
+    { model: 'granite4.2:8b', modelName: 'Granite 4.2 8B', tier: 'quality', desc: 'More accurate extraction and analysis.', size: '5.4 GB', cpu_cores: 8, memory: 16384, disk_size: 40 },
+    { model: 'qwen3:14b', modelName: 'Qwen3 14B', tier: 'quality', desc: 'Thorough analysis. GPU strongly recommended.', size: '9.3 GB', cpu_cores: 8, memory: 24576, disk_size: 50 },
   ],
   reasoning: [
-    { model: 'phi3',          modelName: 'Phi-3 Mini',         tier: 'light',    desc: 'Microsoft. Efficient step-by-step reasoning.',         size: '2.2 GB', cpu_cores: 2, memory: 8192,  disk_size: 25 },
-    { model: 'deepseek-r1',   modelName: 'DeepSeek R1 7B',     tier: 'balanced', desc: 'Chain-of-thought specialist. Shows its work.', size: '4.7 GB', cpu_cores: 4, memory: 12288, disk_size: 35, recommended: true },
-    { model: 'llama3.1',      modelName: 'Llama 3.1 8B',       tier: 'balanced', desc: 'Meta. Strong multi-step problem solving.',             size: '4.7 GB', cpu_cores: 4, memory: 12288, disk_size: 35 },
-    { model: 'llama3.1:70b',  modelName: 'Llama 3.1 70B',      tier: 'quality',  desc: 'Best reasoning capability. ~48 GB RAM.',               size: '40 GB',  cpu_cores: 8, memory: 49152, disk_size: 80 },
+    { model: 'deepseek-r1:1.5b', modelName: 'DeepSeek R1 1.5B', tier: 'light', desc: 'Compact chain-of-thought model.', size: '1.1 GB', cpu_cores: 2, memory: 8192, disk_size: 20 },
+    { model: 'qwen3:4b', modelName: 'Qwen3 4B', tier: 'balanced', desc: 'Thinking mode on modest hardware.', size: '2.5 GB', cpu_cores: 4, memory: 12288, disk_size: 25, recommended: true },
+    { model: 'phi4-mini', modelName: 'Phi-4 Mini 3.8B', tier: 'balanced', desc: 'Microsoft. Efficient step-by-step reasoning.', size: '2.5 GB', cpu_cores: 4, memory: 12288, disk_size: 25 },
+    { model: 'deepseek-r1:8b', modelName: 'DeepSeek R1 8B', tier: 'quality', desc: 'Shows its work. 16 GB RAM or a GPU.', size: '5.2 GB', cpu_cores: 8, memory: 16384, disk_size: 40 },
+    { model: 'gpt-oss:20b', modelName: 'gpt-oss 20B', tier: 'quality', desc: 'OpenAI open-weight reasoning. Needs a 16 GB GPU.', size: '13.8 GB', cpu_cores: 8, memory: 32768, disk_size: 60 },
   ],
 }
 
 // Simple mode recommendation table (used for memes + fallback)
 const SIMPLE_RECS = {
-  'chat-light':      { model: 'llama3.2:1b',        modelName: 'Llama 3.2 1B',          cpu_cores: 2,  memory: 6144,  disk_size: 20 },
-  'chat-balanced':   { model: 'llama3.2:3b',        modelName: 'Llama 3.2 3B',          cpu_cores: 4,  memory: 12288, disk_size: 25 },
-  'chat-quality':    { model: 'llama3.1:8b',        modelName: 'Llama 3.1 8B',          cpu_cores: 8,  memory: 16384, disk_size: 40 },
-  'code-light':      { model: 'llama3.2:3b',        modelName: 'Llama 3.2 3B',          cpu_cores: 4,  memory: 12288, disk_size: 25 },
-  'code-balanced':   { model: 'codellama:7b',       modelName: 'Code Llama 7B',         cpu_cores: 8,  memory: 16384, disk_size: 35 },
-  'code-quality':    { model: 'qwen2.5-coder:7b',   modelName: 'Qwen 2.5 Coder 7B',    cpu_cores: 8,  memory: 16384, disk_size: 35 },
-  'docs-light':      { model: 'llama3.2:3b',        modelName: 'Llama 3.2 3B',          cpu_cores: 4,  memory: 12288, disk_size: 25 },
-  'docs-balanced':   { model: 'llama3.1:8b',        modelName: 'Llama 3.1 8B',          cpu_cores: 8,  memory: 16384, disk_size: 40 },
-  'docs-quality':    { model: 'llama3.1:8b',        modelName: 'Llama 3.1 8B',          cpu_cores: 8,  memory: 24576, disk_size: 40 },
-  'reasoning-light':    { model: 'deepseek-r1:7b', modelName: 'DeepSeek R1 7B',       cpu_cores: 8,  memory: 16384, disk_size: 40 },
-  'reasoning-balanced': { model: 'deepseek-r1:7b', modelName: 'DeepSeek R1 7B',       cpu_cores: 8,  memory: 16384, disk_size: 40 },
-  'reasoning-quality':  { model: 'deepseek-r1:7b', modelName: 'DeepSeek R1 7B',       cpu_cores: 8,  memory: 16384, disk_size: 40 },
+  'chat-light': { model: 'llama3.2:1b', modelName: 'Llama 3.2 1B', cpu_cores: 2, memory: 6144, disk_size: 20 },
+  'chat-balanced': { model: 'llama3.2:3b', modelName: 'Llama 3.2 3B', cpu_cores: 4, memory: 12288, disk_size: 25 },
+  'chat-quality': { model: 'qwen3:8b', modelName: 'Qwen3 8B', cpu_cores: 8, memory: 16384, disk_size: 40 },
+  'code-light': { model: 'qwen2.5-coder:3b', modelName: 'Qwen 2.5 Coder 3B', cpu_cores: 4, memory: 8192, disk_size: 25 },
+  'code-balanced': { model: 'qwen2.5-coder:7b', modelName: 'Qwen 2.5 Coder 7B', cpu_cores: 8, memory: 16384, disk_size: 40 },
+  'code-quality': { model: 'qwen3-coder:30b', modelName: 'Qwen3 Coder 30B', cpu_cores: 16, memory: 49152, disk_size: 80 },
+  'docs-light': { model: 'llama3.2:3b', modelName: 'Llama 3.2 3B', cpu_cores: 4, memory: 8192, disk_size: 25 },
+  'docs-balanced': { model: 'granite4.2:3b', modelName: 'Granite 4.2 3B', cpu_cores: 4, memory: 12288, disk_size: 25 },
+  'docs-quality': { model: 'granite4.2:8b', modelName: 'Granite 4.2 8B', cpu_cores: 8, memory: 16384, disk_size: 40 },
+  'reasoning-light': { model: 'deepseek-r1:1.5b', modelName: 'DeepSeek R1 1.5B', cpu_cores: 2, memory: 8192, disk_size: 20 },
+  'reasoning-balanced': { model: 'qwen3:4b', modelName: 'Qwen3 4B', cpu_cores: 4, memory: 12288, disk_size: 25 },
+  'reasoning-quality': { model: 'deepseek-r1:8b', modelName: 'DeepSeek R1 8B', cpu_cores: 8, memory: 16384, disk_size: 40 },
   'memes-light':        { engine: 'stable-diffusion', model: 'sd-v1.5',       modelName: 'SD v1.5',        cpu_cores: 4,  memory: 8192,  disk_size: 30 },
   'memes-balanced':     { engine: 'stable-diffusion', model: 'dreamshaper-8', modelName: 'DreamShaper 8',  cpu_cores: 4,  memory: 12288, disk_size: 40 },
   'memes-quality':      { engine: 'stable-diffusion', model: 'sdxl',          modelName: 'SDXL 1.0',       cpu_cores: 8,  memory: 24576, disk_size: 60 },
@@ -1765,14 +1772,15 @@ const SIMPLE_RECS = {
 
 // Quick-pull model list shown as chips in the instance panel
 const QUICK_PULL_MODELS = [
-  { id: 'llama3.2:1b',     label: 'Llama 3.2 1B  (0.8 GB, CPU)' },
-  { id: 'llama3.2:3b',     label: 'Llama 3.2 3B  (2.0 GB, CPU)' },
-  { id: 'qwen2.5:3b',      label: 'Qwen 2.5 3B  (1.9 GB, CPU)' },
-  { id: 'phi3:mini',       label: 'Phi-3 Mini  (2.3 GB, CPU)' },
-  { id: 'gemma2:2b',       label: 'Gemma 2 2B  (1.6 GB, CPU)' },
-  { id: 'mistral:7b',      label: 'Mistral 7B  (4.1 GB, 8+ GB RAM)' },
-  { id: 'qwen2.5:7b',      label: 'Qwen 2.5 7B  (4.7 GB, 8+ GB RAM)' },
-  { id: 'deepseek-r1:7b',  label: 'DeepSeek R1 7B  (4.7 GB, reasoning)' },
+  { id: 'llama3.2:1b', label: 'Llama 3.2 1B  (1.3 GB, CPU)' },
+  { id: 'qwen3:1.7b', label: 'Qwen3 1.7B  (1.4 GB, CPU)' },
+  { id: 'gemma3:1b', label: 'Gemma 3 1B  (0.8 GB, CPU)' },
+  { id: 'qwen2.5:3b', label: 'Qwen 2.5 3B  (1.9 GB, CPU)' },
+  { id: 'llama3.2:3b', label: 'Llama 3.2 3B  (2.0 GB, CPU)' },
+  { id: 'phi4-mini', label: 'Phi-4 Mini  (2.5 GB, CPU)' },
+  { id: 'qwen3:4b', label: 'Qwen3 4B  (2.5 GB, reasoning)' },
+  { id: 'qwen3:8b', label: 'Qwen3 8B  (5.2 GB, 16+ GB RAM)' },
+  { id: 'deepseek-r1:8b', label: 'DeepSeek R1 8B  (5.2 GB, reasoning)' },
   { id: 'nomic-embed-text', label: 'Nomic Embed  (0.3 GB, embeddings)' },
 ]
 

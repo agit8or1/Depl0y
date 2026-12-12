@@ -9,13 +9,13 @@
       </div>
       <div class="quick-download-body">
         <div class="quick-download-presets">
-          <button @click="openQuickDownload('Ubuntu 24.04 LTS')" class="quick-preset-btn">
+          <button @click="openQuickDownload('Ubuntu 26.04 LTS')" class="quick-preset-btn">
             <span class="preset-icon">🟠</span>
-            <span class="preset-label">Ubuntu 24.04 LTS</span>
+            <span class="preset-label">Ubuntu 26.04 LTS</span>
           </button>
-          <button @click="openQuickDownload('Debian 12')" class="quick-preset-btn">
+          <button @click="openQuickDownload('Debian 13')" class="quick-preset-btn">
             <span class="preset-icon">🔴</span>
-            <span class="preset-label">Debian 12</span>
+            <span class="preset-label">Debian 13</span>
           </button>
           <button @click="openQuickDownload('AlmaLinux 9')" class="quick-preset-btn">
             <span class="preset-icon">🔵</span>
@@ -1067,6 +1067,7 @@
 
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ISO_PRESETS } from '@/config/isoPresets'
 import api from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { useToast } from 'vue-toastification'
@@ -1144,27 +1145,7 @@ export default {
     const uploadForm = ref({ name: '', os_type: '', version: '', architecture: 'amd64' })
     const downloadForm = ref({ url: '', name: '', os_type: '', version: '', architecture: 'amd64' })
 
-    const predefinedISOs = ref([
-      { name: 'Ubuntu 24.04 LTS Server', filename: 'ubuntu-24.04.3-live-server-amd64.iso', os_type: 'ubuntu', version: '24.04.3', architecture: 'amd64', download_url: 'https://releases.ubuntu.com/24.04/ubuntu-24.04.3-live-server-amd64.iso', icon: '🟠' },
-      { name: 'Ubuntu 22.04 LTS Server', filename: 'ubuntu-22.04-live-server-amd64.iso', os_type: 'ubuntu', version: '22.04', architecture: 'amd64', download_url: 'https://releases.ubuntu.com/22.04/ubuntu-22.04.5-live-server-amd64.iso', icon: '🟠' },
-      { name: 'Ubuntu 20.04 LTS Server', filename: 'ubuntu-20.04-live-server-amd64.iso', os_type: 'ubuntu', version: '20.04', architecture: 'amd64', download_url: 'https://releases.ubuntu.com/20.04/ubuntu-20.04.6-live-server-amd64.iso', icon: '🟠' },
-      { name: 'Debian 13 (Trixie)', filename: 'debian-13.2.0-amd64-netinst.iso', os_type: 'debian', version: '13.2', architecture: 'amd64', download_url: 'https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-13.2.0-amd64-netinst.iso', icon: '🔴' },
-      { name: 'Rocky Linux 9', filename: 'Rocky-9-latest-x86_64-minimal.iso', os_type: 'rocky', version: '9', architecture: 'amd64', download_url: 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', icon: '🟢' },
-      { name: 'Rocky Linux 8', filename: 'Rocky-8-x86_64-minimal.iso', os_type: 'rocky', version: '8', architecture: 'amd64', download_url: 'https://download.rockylinux.org/pub/rocky/8/isos/x86_64/Rocky-8.10-x86_64-minimal.iso', icon: '🟢' },
-      { name: 'AlmaLinux 9', filename: 'AlmaLinux-9-latest-x86_64-minimal.iso', os_type: 'alma', version: '9', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/9/isos/x86_64/AlmaLinux-9-latest-x86_64-minimal.iso', icon: '🔵' },
-      { name: 'AlmaLinux 8', filename: 'AlmaLinux-8-x86_64-minimal.iso', os_type: 'alma', version: '8', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/8/isos/x86_64/AlmaLinux-8.10-x86_64-minimal.iso', icon: '🔵' },
-      { name: 'Fedora Server 41', filename: 'Fedora-Server-41.iso', os_type: 'fedora', version: '41', architecture: 'amd64', download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/41/Server/x86_64/iso/Fedora-Server-netinst-x86_64-41-1.4.iso', icon: '🔷' },
-      { name: 'CentOS Stream 9', filename: 'CentOS-Stream-9.iso', os_type: 'centos', version: '9', architecture: 'amd64', download_url: 'https://mirrors.ocf.berkeley.edu/centos-stream/9-stream/BaseOS/x86_64/iso/CentOS-Stream-9-latest-x86_64-dvd1.iso', icon: '🟣' },
-      { name: 'openSUSE Leap 15.6', filename: 'openSUSE-Leap-15.6-NET-x86_64-Media.iso', os_type: 'other', version: '15.6', architecture: 'amd64', download_url: 'https://download.opensuse.org/distribution/leap/15.6/iso/openSUSE-Leap-15.6-NET-x86_64-Media.iso', icon: '🟢' },
-      { name: 'pfSense CE 2.7.2', filename: 'pfSense-CE-2.7.2-RELEASE-amd64.iso', os_type: 'pfsense', version: '2.7.2', architecture: 'amd64', download_url: 'https://repo.ialab.dsu.edu/pfsense/pfSense-CE-2.7.2-RELEASE-amd64.iso.gz', icon: '🔥' },
-      { name: 'OPNsense 24.7', filename: 'OPNsense-24.7-dvd-amd64.iso', os_type: 'opnsense', version: '24.7', architecture: 'amd64', download_url: 'https://mirrors.dotsrc.org/opnsense/releases/24.7/OPNsense-24.7-dvd-amd64.iso.bz2', icon: '🛡️' },
-      { name: 'FreeBSD 14.2', filename: 'FreeBSD-14.2-RELEASE-amd64-disc1.iso', os_type: 'freebsd', version: '14.2', architecture: 'amd64', download_url: 'https://download.freebsd.org/releases/amd64/amd64/ISO-IMAGES/14.2/FreeBSD-14.2-RELEASE-amd64-disc1.iso', icon: '👹' },
-      { name: 'TrueNAS CORE 13.0-U6.2', filename: 'TrueNAS-13.0-U6.2.iso', os_type: 'truenas', version: '13.0-U6.2', architecture: 'amd64', download_url: 'https://download-core.sys.truenas.net/13.0/STABLE/U6.2/x64/TrueNAS-13.0-U6.2.iso', icon: '💾' },
-      { name: 'Proxmox VE 8.3', filename: 'proxmox-ve_8.3-1.iso', os_type: 'proxmox', version: '8.3', architecture: 'amd64', download_url: 'https://www.proxmox.com/en/downloads?task=callelement&format=raw&item_id=859&element=f85c494b-2b32-4109-b8c1-083cca2b7db6&method=download', icon: '📦' },
-      { name: 'Untangle NG Firewall 16.3', filename: 'ngfw-untangle-16.3.2-amd64.iso', os_type: 'other', version: '16.3.2', architecture: 'amd64', download_url: 'https://downloads.untangle.com/public/current-release/NGFW/ngfw-untangle-16.3.2-amd64.iso', icon: '🛡️' },
-      { name: 'Alpine Linux 3.21', filename: 'alpine-virt-3.21.0-x86_64.iso', os_type: 'other', version: '3.21.0', architecture: 'amd64', download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso', icon: '⛰️' },
-      { name: 'Zentyal Server 8.0', filename: 'zentyal-8.0-development-amd64.iso', os_type: 'other', version: '8.0', architecture: 'amd64', download_url: 'https://download.zentyal.com/zentyal-8.0-development-amd64.iso', icon: '🏢' }
-    ])
+    const predefinedISOs = ref(ISO_PRESETS.map(p => ({ ...p })))
 
     const sortedPredefinedISOs = computed(() =>
       [...predefinedISOs.value].sort((a, b) => a.name.localeCompare(b.name))
@@ -1366,20 +1347,24 @@ export default {
     const setupForm = ref({ selectedNodeId: '', selectedImageIds: [] })
 
     const predefinedImages = ref([
+      { name: 'Ubuntu 26.04 LTS (Resolute)', filename: 'resolute-server-cloudimg-amd64.img', os_type: 'ubuntu', version: '26.04', architecture: 'amd64', download_url: 'https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img', icon: '🟠' },
       { name: 'Ubuntu 24.04 LTS (Noble)', filename: 'noble-server-cloudimg-amd64.img', os_type: 'ubuntu', version: '24.04', architecture: 'amd64', download_url: 'https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img', icon: '🟠' },
       { name: 'Ubuntu 22.04 LTS (Jammy)', filename: 'jammy-server-cloudimg-amd64.img', os_type: 'ubuntu', version: '22.04', architecture: 'amd64', download_url: 'https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img', icon: '🟠' },
-      { name: 'Ubuntu 20.04 LTS (Focal)', filename: 'focal-server-cloudimg-amd64.img', os_type: 'ubuntu', version: '20.04', architecture: 'amd64', download_url: 'https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img', icon: '🟠' },
+      { name: 'Debian 13 (Trixie)', filename: 'debian-13-generic-amd64.qcow2', os_type: 'debian', version: '13', architecture: 'amd64', download_url: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2', icon: '🔴' },
       { name: 'Debian 12 (Bookworm)', filename: 'debian-12-generic-amd64.qcow2', os_type: 'debian', version: '12', architecture: 'amd64', download_url: 'https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2', icon: '🔴' },
-      { name: 'Debian 11 (Bullseye)', filename: 'debian-11-generic-amd64.qcow2', os_type: 'debian', version: '11', architecture: 'amd64', download_url: 'https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2', icon: '🔴' },
+      { name: 'Rocky Linux 10', filename: 'Rocky-10-GenericCloud-Base.latest.x86_64.qcow2', os_type: 'rocky', version: '10', architecture: 'amd64', download_url: 'https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2', icon: '🟢' },
       { name: 'Rocky Linux 9', filename: 'Rocky-9-GenericCloud-Base.latest.x86_64.qcow2', os_type: 'rocky', version: '9', architecture: 'amd64', download_url: 'https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2', icon: '🟢' },
       { name: 'Rocky Linux 8', filename: 'Rocky-8-GenericCloud-Base.latest.x86_64.qcow2', os_type: 'rocky', version: '8', architecture: 'amd64', download_url: 'https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2', icon: '🟢' },
+      { name: 'AlmaLinux 10 (x86-64-v2)', filename: 'AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2', os_type: 'alma', version: '10', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/10/cloud/x86_64_v2/images/AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2', icon: '🔵' },
       { name: 'AlmaLinux 9', filename: 'AlmaLinux-9-GenericCloud-latest.x86_64.qcow2', os_type: 'alma', version: '9', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2', icon: '🔵' },
       { name: 'AlmaLinux 8', filename: 'AlmaLinux-8-GenericCloud-latest.x86_64.qcow2', os_type: 'alma', version: '8', architecture: 'amd64', download_url: 'https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2', icon: '🔵' },
       { name: 'Fedora Cloud 45', filename: 'Fedora-Cloud-Base-45.qcow2', os_type: 'fedora', version: '45', architecture: 'amd64', download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2', icon: '🔷' },
+      { name: 'Fedora Cloud 44', filename: 'Fedora-Cloud-Base-44.qcow2', os_type: 'fedora', version: '44', architecture: 'amd64', download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2', icon: '🔷' },
+      { name: 'CentOS Stream 10', filename: 'CentOS-Stream-GenericCloud-10.qcow2', os_type: 'centos', version: '10', architecture: 'amd64', download_url: 'https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2', icon: '🟣' },
       { name: 'CentOS Stream 9', filename: 'CentOS-Stream-GenericCloud-9.qcow2', os_type: 'centos', version: '9', architecture: 'amd64', download_url: 'https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2', icon: '🟣' },
-      { name: 'openSUSE Leap 15.6', filename: 'openSUSE-Leap-15.6-Minimal-VM.qcow2', os_type: 'opensuse', version: '15.6', architecture: 'amd64', download_url: 'https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2', icon: '🟢' },
+      { name: 'openSUSE Leap 16.0', filename: 'openSUSE-Leap-16.0-Minimal-VM.qcow2', os_type: 'opensuse', version: '16.0', architecture: 'amd64', download_url: 'https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2', icon: '🟢' },
       { name: 'Arch Linux', filename: 'Arch-Linux-x86_64-cloudimg.qcow2', os_type: 'arch', version: 'latest', architecture: 'amd64', download_url: 'https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2', icon: '🔵' },
-      { name: 'Alpine Linux 3.21', filename: 'alpine-virt-3.21.0-x86_64.qcow2', os_type: 'alpine', version: '3.21', architecture: 'amd64', download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2', icon: '⛰️' },
+      { name: 'Alpine Linux 3.25', filename: 'alpine-3.25.0-x86_64-cloudinit-r0.qcow2', os_type: 'alpine', version: '3.25', architecture: 'amd64', download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2', icon: '⛰️' },
       { name: 'Flatcar Container Linux', filename: 'flatcar_production_proxmoxve_image.img', os_type: 'flatcar', version: 'stable', architecture: 'amd64', download_url: 'https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img', icon: '🐋' }
     ])
 

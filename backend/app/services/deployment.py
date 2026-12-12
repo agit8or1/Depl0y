@@ -11,7 +11,8 @@ from app.models import (
 )
 from app.services.proxmox import ProxmoxService
 from app.services.cloudinit import (
-    CloudInitService, build_deploy_user_data, deploy_snippet_extension, resolve_os_family,
+    CloudInitService, build_deploy_user_data, check_cpu_baseline, deploy_snippet_extension,
+    resolve_os_family,
 )
 from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.core.security import encrypt_data, decrypt_data
@@ -724,6 +725,9 @@ class DeploymentService:
             # Decide the provisioning format (cloud-init per family, or Ignition for
             # Flatcar) before touching Proxmox, so an unsupported image fails fast.
             os_family = resolve_os_family(cloud_image.os_type, cloud_image.name, cloud_image.filename)
+            # EL10 images need an x86-64-v3 CPU; refuse a lower CPU type before cloning.
+            required_level = check_cpu_baseline(cloud_image.os_type, cloud_image.name,
+                                                cloud_image.filename, vm.cpu_type)
             logger.info(f"Deploying VM {vmid} from cloud image {cloud_image.name} "
                         f"(os_type={cloud_image.os_type}, family={os_family})")
             # The cicustom user-data snippet: create the user with password and keys,
@@ -983,6 +987,10 @@ class DeploymentService:
             # CPU options
             if vm.cpu_type and vm.cpu_type != "host":
                 config_update['cpu'] = vm.cpu_type
+            elif required_level:
+                # "host" normally means "leave the template's CPU model", which is
+                # Proxmox's default (below x86-64-v3); set it explicitly here.
+                config_update['cpu'] = 'host'
             if vm.cpu_flags:
                 cpu_val = config_update.get('cpu', 'host')
                 config_update['cpu'] = f"{cpu_val},{vm.cpu_flags}"

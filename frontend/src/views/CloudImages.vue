@@ -376,6 +376,15 @@ export default {
 
     const predefinedImages = ref([
       {
+        name: 'Ubuntu 26.04 LTS (Resolute)',
+        filename: 'resolute-server-cloudimg-amd64.img',
+        os_type: 'ubuntu',
+        version: '26.04',
+        architecture: 'amd64',
+        download_url: 'https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img',
+        icon: '🟠'
+      },
+      {
         name: 'Ubuntu 24.04 LTS (Noble)',
         filename: 'noble-server-cloudimg-amd64.img',
         os_type: 'ubuntu',
@@ -394,13 +403,13 @@ export default {
         icon: '🟠'
       },
       {
-        name: 'Ubuntu 20.04 LTS (Focal)',
-        filename: 'focal-server-cloudimg-amd64.img',
-        os_type: 'ubuntu',
-        version: '20.04',
+        name: 'Debian 13 (Trixie)',
+        filename: 'debian-13-generic-amd64.qcow2',
+        os_type: 'debian',
+        version: '13',
         architecture: 'amd64',
-        download_url: 'https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img',
-        icon: '🟠'
+        download_url: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2',
+        icon: '🔴'
       },
       {
         name: 'Debian 12 (Bookworm)',
@@ -412,13 +421,13 @@ export default {
         icon: '🔴'
       },
       {
-        name: 'Debian 11 (Bullseye)',
-        filename: 'debian-11-generic-amd64.qcow2',
-        os_type: 'debian',
-        version: '11',
+        name: 'Rocky Linux 10',
+        filename: 'Rocky-10-GenericCloud-Base.latest.x86_64.qcow2',
+        os_type: 'rocky',
+        version: '10',
         architecture: 'amd64',
-        download_url: 'https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2',
-        icon: '🔴'
+        download_url: 'https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2',
+        icon: '🟢'
       },
       {
         name: 'Rocky Linux 9',
@@ -437,6 +446,15 @@ export default {
         architecture: 'amd64',
         download_url: 'https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2',
         icon: '🟢'
+      },
+      {
+        name: 'AlmaLinux 10 (x86-64-v2)',
+        filename: 'AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2',
+        os_type: 'alma',
+        version: '10',
+        architecture: 'amd64',
+        download_url: 'https://repo.almalinux.org/almalinux/10/cloud/x86_64_v2/images/AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2',
+        icon: '🔵'
       },
       {
         name: 'AlmaLinux 9',
@@ -466,6 +484,24 @@ export default {
         icon: '🔷'
       },
       {
+        name: 'Fedora Cloud 44',
+        filename: 'Fedora-Cloud-Base-44.qcow2',
+        os_type: 'fedora',
+        version: '44',
+        architecture: 'amd64',
+        download_url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2',
+        icon: '🔷'
+      },
+      {
+        name: 'CentOS Stream 10',
+        filename: 'CentOS-Stream-GenericCloud-10.qcow2',
+        os_type: 'centos',
+        version: '10',
+        architecture: 'amd64',
+        download_url: 'https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2',
+        icon: '🟣'
+      },
+      {
         name: 'CentOS Stream 9',
         filename: 'CentOS-Stream-GenericCloud-9.qcow2',
         os_type: 'centos',
@@ -475,12 +511,12 @@ export default {
         icon: '🟣'
       },
       {
-        name: 'openSUSE Leap 15.6',
-        filename: 'openSUSE-Leap-15.6-Minimal-VM.qcow2',
+        name: 'openSUSE Leap 16.0',
+        filename: 'openSUSE-Leap-16.0-Minimal-VM.qcow2',
         os_type: 'opensuse',
-        version: '15.6',
+        version: '16.0',
         architecture: 'amd64',
-        download_url: 'https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2',
+        download_url: 'https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2',
         icon: '🟢'
       },
       {
@@ -493,12 +529,12 @@ export default {
         icon: '🔵'
       },
       {
-        name: 'Alpine Linux 3.21',
-        filename: 'alpine-virt-3.21.0-x86_64.qcow2',
+        name: 'Alpine Linux 3.25',
+        filename: 'alpine-3.25.0-x86_64-cloudinit-r0.qcow2',
         os_type: 'alpine',
-        version: '3.21',
+        version: '3.25',
         architecture: 'amd64',
-        download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2',
+        download_url: 'https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2',
         icon: '⛰️'
       },
       {

@@ -341,6 +341,7 @@
                   <option value="EPYC-Milan">AMD EPYC Milan</option>
                 </optgroup>
               </select>
+              <p v-if="cpuWarning" class="cpu-baseline-warning" role="alert">⚠️ {{ cpuWarning }}</p>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
@@ -1023,6 +1024,7 @@ import { useRouter } from 'vue-router'
 import api from '@/services/api'
 import { useToast } from 'vue-toastification'
 import { rules, validate } from '@/utils/formValidation'
+import { cpuBaselineWarning } from '@/utils/cpuBaseline'
 
 export default {
   name: 'CreateVM',
@@ -1168,6 +1170,12 @@ export default {
     const nodes = ref([])
     const isos = ref([])
     const cloudImages = ref([])
+    // Rocky Linux 10 / CentOS Stream 10 need an x86-64-v3 CPU type (the backend refuses lower).
+    const cpuWarning = computed(() => {
+      if (imageSource.value !== 'cloud_image') return ''
+      const image = cloudImages.value.find(i => i.id === formData.value.cloud_image_id)
+      return cpuBaselineWarning(image, formData.value.cpu_type)
+    })
     const imageSource = ref('iso')
     const storageList = ref([])
     const networkList = ref([])
@@ -1680,7 +1688,7 @@ export default {
       nics, addNic, removeNic,
       bridgeSupportsVlan, nicBridgeSupportsVlan, validateMac,
       storageTypeIcon, storageHasSpace,
-      hosts, nodes, isos, cloudImages, imageSource,
+      hosts, nodes, isos, cloudImages, imageSource, cpuWarning,
       storageList, networkList,
       sortedStorageList, sortedISOStorageList, sortedNetworkList,
       selectedHostId, selectedStorage, selectedBridge,
@@ -2020,4 +2028,5 @@ export default {
 .progress-bar-background { width: 100%; height: 32px; background: #e5e7eb; border-radius: 16px; overflow: hidden; }
 .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #2563eb); transition: width 0.3s; display: flex; align-items: center; justify-content: center; }
 .progress-bar-text { color: white; font-weight: 600; font-size: 0.875rem; }
+.cpu-baseline-warning { margin-top: 0.4rem; font-size: 0.85rem; color: var(--warning-color, #b45309); }
 </style>

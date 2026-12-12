@@ -47,7 +47,9 @@ beforeEach(() => {
 })
 afterEach(() => { view?.wrapper.unmount(); view = null; vi.clearAllTimers(); vi.useRealTimers() })
 
-const open = async () => { view = await mountView(CreateVM, { location: '/vms/create' }); return view.wrapper }
+// Attached to the document: since jsdom 31, getComputedStyle of a detached element is
+// empty (as in browsers), so isVisible() could not see v-show's display:none.
+const open = async () => { view = await mountView(CreateVM, { location: '/vms/create', attachTo: document.body }); return view.wrapper }
 const next = async (w) => { await w.findAll('.tab-nav-footer button').find(b => b.text().startsWith('Next')).trigger('click'); await flushPromises() }
 const step = (w) => w.find('.tab-position').text()
 const toastErrors = () => toast.error.mock.calls.map(c => c[0])

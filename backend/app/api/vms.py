@@ -324,6 +324,17 @@ async def create_vm(
     ensure_host_access(current_user, vm_data.proxmox_host_id, db)
     if vm_data.node_id:
         _ensure_node_on_host(db, vm_data.node_id, vm_data.proxmox_host_id)
+    if vm_data.cloud_image_id:
+        # Refuse up front what the deploy would refuse later (e.g. an x86-64-v3 image
+        # on a CPU type below v3), instead of failing in the background.
+        from app.models import CloudImage
+        from app.services.cloudinit import CPUBaselineError, check_cpu_baseline
+        image = db.query(CloudImage).filter(CloudImage.id == vm_data.cloud_image_id).first()
+        if image:
+            try:
+                check_cpu_baseline(image.os_type, image.name, image.filename, vm_data.cpu_type)
+            except CPUBaselineError as e:
+                raise HTTPException(status_code=400, detail=str(e))
 
     # Convert os_type string to enum
     try:

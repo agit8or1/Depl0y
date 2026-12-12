@@ -162,11 +162,11 @@ Cloud images are now fully configured!
 3. **Installation Method**
    - Select **"Cloud Image (Fast)"**
    - Choose a cloud image from the dropdown:
+     - Ubuntu 26.04 LTS
      - Ubuntu 24.04 LTS
      - Ubuntu 22.04 LTS
-     - Ubuntu 20.04 LTS
+     - Debian 13
      - Debian 12
-     - Debian 11
 
 4. **Resources**
    - **CPU Cores**: 2 (or more)
@@ -238,33 +238,45 @@ ssh username@vm-ip-address
 
 | Image | Version | Use Case | LTS Until |
 |-------|---------|----------|-----------|
-| Ubuntu 24.04 LTS | Noble Numbat | Latest features | April 2029 |
-| Ubuntu 22.04 LTS | Jammy Jellyfish | Stable production | April 2027 |
-| Ubuntu 20.04 LTS | Focal Fossa | Legacy apps | April 2025 |
+| Ubuntu 26.04 LTS | Resolute Raccoon | Latest LTS | May 2031 |
+| Ubuntu 24.04 LTS | Noble Numbat | Stable production | May 2029 |
+| Ubuntu 22.04 LTS | Jammy Jellyfish | Legacy apps | June 2027 |
 
 ### Debian
 
 | Image | Version | Use Case |
 |-------|---------|----------|
-| Debian 12 | Bookworm | Latest stable |
-| Debian 11 | Bullseye | Previous stable |
+| Debian 13 | Trixie | Latest stable |
+| Debian 12 | Bookworm | Previous stable (LTS to June 2028) |
 
 ### RHEL family, openSUSE, Arch, Alpine, Flatcar
 
 | Image | os_type | Provisioning family |
 |-------|---------|---------------------|
-| Rocky Linux 9 / 8 | `rocky` | RHEL (dnf, systemd) |
-| AlmaLinux 9 / 8 | `alma` | RHEL (dnf, systemd) |
-| CentOS Stream 9 | `centos` | RHEL (dnf, systemd) |
-| Fedora Cloud 45 | `fedora` | RHEL (dnf, systemd) |
-| openSUSE Leap 15.6 (Minimal-VM Cloud) | `opensuse` | SUSE (zypper, systemd) |
+| Rocky Linux 10 / 9 / 8 | `rocky` | RHEL (dnf, systemd) |
+| AlmaLinux 10 (x86_64_v2 build) / 9 / 8 | `alma` | RHEL (dnf, systemd) |
+| CentOS Stream 10 / 9 | `centos` | RHEL (dnf, systemd) |
+| Fedora Cloud 45 / 44 | `fedora` | RHEL (dnf, systemd) |
+| openSUSE Leap 16.0 (Minimal-VM Cloud) | `opensuse` | SUSE (zypper, systemd) |
 | Arch Linux (cloudimg) | `arch` | Arch (pacman, systemd) |
-| Alpine Linux 3.21 (nocloud, cloud-init build) | `alpine` | Alpine (apk, OpenRC) |
+| Alpine Linux 3.25 (cloud-init build) | `alpine` | Alpine (apk, OpenRC) |
 | Flatcar Container Linux (Proxmox VE image) | `flatcar` | Ignition (no cloud-init) |
 
-**All 15 catalogue images are added** when you click "Fetch Latest" on an empty
-catalogue (`CLOUD_IMAGE_CATALOGUE` in `backend/app/api/cloud_images.py`, mirrored by
-the presets in the Images and Cloud Images views; a test keeps them identical).
+**The catalogue (19 images) is kept in sync automatically**: on every backend start and
+on "Fetch Latest", depl0y adds catalogue entries that are missing, updates the URL and
+details of entries that are not downloaded or in use, and removes end-of-life entries
+(Ubuntu 20.04, Debian 11, openSUSE Leap 15.6, Alpine 3.21) that are not downloaded and
+not used by any VM. Downloaded images and images you added yourself are never changed
+(`CLOUD_IMAGE_CATALOGUE` / `RETIRED_CLOUD_IMAGES` in `backend/app/api/cloud_images.py`,
+mirrored by the presets in the Images, Cloud Images and Templates views; a test keeps
+them identical).
+
+**CPU type for Rocky Linux 10 and CentOS Stream 10.** The RHEL 10 family is built for
+the x86-64-v3 microarchitecture level and does not boot on a lower CPU model (Proxmox's
+default `x86-64-v2-AES`, `kvm64`, `qemu64`, Sandy/Ivy Bridge models, ...). Choose CPU
+type `host` or `x86-64-v3` (or newer). Depl0y refuses a lower CPU type when the VM is
+created and again at deploy time, and the Create VM form warns. AlmaLinux 10 is offered
+as AlmaLinux's official `x86_64_v2` build, which runs on x86-64-v2 CPU types.
 
 ### How each OS is provisioned
 
@@ -705,12 +717,7 @@ If you need pre-customized images, consider using Packer to build custom images.
 - You can disable SSH after all templates are created (though you'll need to re-enable for new cloud image types)
 
 ### Q: How do I know which template ID corresponds to which cloud image?
-**A:** Template ID = 9000 + cloud_image_id. You can check cloud image IDs in the database or via the API. Common mappings:
-- 9001: Ubuntu 24.04 LTS
-- 9002: Ubuntu 22.04 LTS
-- 9003: Ubuntu 20.04 LTS
-- 9004: Debian 12
-- 9005: Debian 11
+**A:** Template ID = 9000 + cloud_image_id. Cloud image IDs depend on the order the images were added to your installation, so look them up with `GET /api/v1/cloud-images/` (or on the Cloud Images page) rather than assuming a fixed mapping.
 
 ---
 

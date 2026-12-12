@@ -11,6 +11,7 @@ export function detectOs(name) {
   if (n.includes('fedora')) return { name: 'Fedora', color: '#294172', icon: '🔵' }
   if (n.includes('opensuse') || n.includes('suse')) return { name: 'openSUSE', color: '#73BA25', icon: '🟢' }
   if (n.includes('arch')) return { name: 'Arch', color: '#1793D1', icon: '🔵' }
+  if (n.includes('flatcar')) return { name: 'Flatcar', color: '#09BAC8', icon: '🐋' }
   if (n.includes('windows')) return { name: 'Windows', color: '#00A4EF', icon: '🔷' }
   if (n.includes('devuan')) return { name: 'Devuan', color: '#404FA2', icon: '🔴' }
   if (n.includes('gentoo')) return { name: 'Gentoo', color: '#54487A', icon: '🔵' }

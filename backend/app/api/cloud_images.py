@@ -71,42 +71,172 @@ def _img(name, filename, os_type, version, url):
             "architecture": "amd64", "download_url": url}
 
 
-# The built-in catalogue.  Must match the presets in frontend/src/views/Images.vue and
-# CloudImages.vue (same name/filename/os_type/url); every os_type must resolve to a
-# deployable family in app.services.cloudinit (tests/test_cloud_image_os_families.py).
+# The built-in catalogue.  Must match the presets in frontend/src/views/Images.vue,
+# CloudImages.vue and Templates.vue (same name/filename/os_type/url); every os_type must
+# resolve to a deployable family in app.services.cloudinit
+# (tests/test_cloud_image_os_families.py).  Only releases still supported upstream.
 CLOUD_IMAGE_CATALOGUE = [
+    _img("Ubuntu 26.04 LTS (Resolute)", "resolute-server-cloudimg-amd64.img", "ubuntu", "26.04",
+         "https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img"),
     _img("Ubuntu 24.04 LTS (Noble)", "noble-server-cloudimg-amd64.img", "ubuntu", "24.04",
          "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"),
     _img("Ubuntu 22.04 LTS (Jammy)", "jammy-server-cloudimg-amd64.img", "ubuntu", "22.04",
          "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img"),
-    _img("Ubuntu 20.04 LTS (Focal)", "focal-server-cloudimg-amd64.img", "ubuntu", "20.04",
-         "https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img"),
+    _img("Debian 13 (Trixie)", "debian-13-generic-amd64.qcow2", "debian", "13",
+         "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"),
     _img("Debian 12 (Bookworm)", "debian-12-generic-amd64.qcow2", "debian", "12",
          "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"),
-    _img("Debian 11 (Bullseye)", "debian-11-generic-amd64.qcow2", "debian", "11",
-         "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2"),
+    # Rocky Linux 10 and CentOS Stream 10 need an x86-64-v3 CPU type (see
+    # app.services.cloudinit.required_x86_level); deploys check it.
+    _img("Rocky Linux 10", "Rocky-10-GenericCloud-Base.latest.x86_64.qcow2", "rocky", "10",
+         "https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"),
     _img("Rocky Linux 9", "Rocky-9-GenericCloud-Base.latest.x86_64.qcow2", "rocky", "9",
          "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"),
     _img("Rocky Linux 8", "Rocky-8-GenericCloud-Base.latest.x86_64.qcow2", "rocky", "8",
          "https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2"),
+    # AlmaLinux's x86_64_v2 build of 10, so it also runs on CPU types below x86-64-v3.
+    _img("AlmaLinux 10 (x86-64-v2)", "AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2", "alma", "10",
+         "https://repo.almalinux.org/almalinux/10/cloud/x86_64_v2/images/AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2"),
     _img("AlmaLinux 9", "AlmaLinux-9-GenericCloud-latest.x86_64.qcow2", "alma", "9",
          "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"),
     _img("AlmaLinux 8", "AlmaLinux-8-GenericCloud-latest.x86_64.qcow2", "alma", "8",
          "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"),
     _img("Fedora Cloud 45", "Fedora-Cloud-Base-45.qcow2", "fedora", "45",
          "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"),
+    _img("Fedora Cloud 44", "Fedora-Cloud-Base-44.qcow2", "fedora", "44",
+         "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2"),
+    _img("CentOS Stream 10", "CentOS-Stream-GenericCloud-10.qcow2", "centos", "10",
+         "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2"),
     _img("CentOS Stream 9", "CentOS-Stream-GenericCloud-9.qcow2", "centos", "9",
          "https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2"),
-    _img("openSUSE Leap 15.6", "openSUSE-Leap-15.6-Minimal-VM.qcow2", "opensuse", "15.6",
-         "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2"),
+    _img("openSUSE Leap 16.0", "openSUSE-Leap-16.0-Minimal-VM.qcow2", "opensuse", "16.0",
+         "https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2"),
     _img("Arch Linux", "Arch-Linux-x86_64-cloudimg.qcow2", "arch", "latest",
          "https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"),
-    _img("Alpine Linux 3.21", "alpine-virt-3.21.0-x86_64.qcow2", "alpine", "3.21",
-         "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2"),
+    _img("Alpine Linux 3.25", "alpine-3.25.0-x86_64-cloudinit-r0.qcow2", "alpine", "3.25",
+         "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2"),
     # Flatcar: the Proxmox VE build, which reads Ignition from the cloud-init drive.
     _img("Flatcar Container Linux", "flatcar_production_proxmoxve_image.img", "flatcar", "stable",
          "https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img"),
 ]
+
+# Catalogue entries of earlier releases that are now end of life upstream.  The sync
+# removes them only while they are not downloaded and no VM references them.
+RETIRED_CLOUD_IMAGES = {
+    "focal-server-cloudimg-amd64.img",        # Ubuntu 20.04: standard support ended 2025-05-31
+    "debian-11-generic-amd64.qcow2",          # Debian 11: LTS ended 2026-08-31
+    "openSUSE-Leap-15.6-Minimal-VM.qcow2",    # openSUSE Leap 15.6: EOL 2026-04-30
+    "alpine-virt-3.21.0-x86_64.qcow2",        # Alpine 3.21: EOL 2026-11-01
+}
+
+_CATALOGUE_FIELDS = ("name", "os_type", "version", "architecture", "download_url")
+
+# Download URLs earlier releases shipped for catalogue filenames (2.2.127 catalogue).
+# The sync only changes or removes a row whose URL is one Depl0y shipped: an admin can
+# edit a catalogue row (PUT /cloud-images/{id}), e.g. to point it at a local mirror,
+# and such an edit must survive restarts and upgrades.
+_PREVIOUSLY_SHIPPED_URLS = (
+    ("noble-server-cloudimg-amd64.img",
+     "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"),
+    ("jammy-server-cloudimg-amd64.img",
+     "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img"),
+    ("focal-server-cloudimg-amd64.img",
+     "https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img"),
+    ("debian-12-generic-amd64.qcow2",
+     "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"),
+    ("debian-11-generic-amd64.qcow2",
+     "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2"),
+    ("Rocky-9-GenericCloud-Base.latest.x86_64.qcow2",
+     "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"),
+    ("Rocky-8-GenericCloud-Base.latest.x86_64.qcow2",
+     "https://download.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2"),
+    ("AlmaLinux-9-GenericCloud-latest.x86_64.qcow2",
+     "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"),
+    ("AlmaLinux-8-GenericCloud-latest.x86_64.qcow2",
+     "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"),
+    ("Fedora-Cloud-Base-45.qcow2",
+     "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"),
+    ("CentOS-Stream-GenericCloud-9.qcow2",
+     "https://cloud.centos.org/centos/9-stream/x86_64/images/CentOS-Stream-GenericCloud-9-latest.x86_64.qcow2"),
+    ("openSUSE-Leap-15.6-Minimal-VM.qcow2",
+     "https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2"),
+    ("Arch-Linux-x86_64-cloudimg.qcow2",
+     "https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"),
+    ("alpine-virt-3.21.0-x86_64.qcow2",
+     "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/nocloud_alpine-3.21.0-x86_64-bios-cloudinit-r0.qcow2"),
+    ("flatcar_production_proxmoxve_image.img",
+     "https://stable.release.flatcar-linux.net/amd64-usr/current/flatcar_production_proxmoxve_image.img"),
+)
+
+
+def _shipped_urls(filename: str) -> set:
+    urls = {u for f, u in _PREVIOUSLY_SHIPPED_URLS if f == filename}
+    urls |= {i["download_url"] for i in CLOUD_IMAGE_CATALOGUE if i["filename"] == filename}
+    return urls
+
+
+def _user_modified(row) -> bool:
+    """A catalogue row whose URL Depl0y never shipped was edited by an admin."""
+    return bool(row.download_url) and row.download_url not in _shipped_urls(row.filename)
+
+
+def _image_in_use(db: Session, image: CloudImage) -> bool:
+    """Downloaded, downloading, or referenced by a VM: never changed by the sync."""
+    from app.models import VirtualMachine
+    if image.is_downloaded or (image.download_status or "pending") not in ("pending", "error"):
+        return True
+    return db.query(VirtualMachine).filter(VirtualMachine.cloud_image_id == image.id).count() > 0
+
+
+def sync_cloud_image_catalogue(db: Session) -> dict:
+    """Bring the cloud_images table in line with CLOUD_IMAGE_CATALOGUE.  Idempotent.
+
+    - adds catalogue entries that are missing (matched by filename);
+    - updates name/os_type/version/url of catalogue rows that are not in use;
+    - deletes RETIRED_CLOUD_IMAGES rows that are not in use;
+    - never touches rows that are in use, or rows the catalogue does not know
+      (images users added themselves).
+    """
+    result = {"added": [], "updated": [], "removed": [], "kept_in_use": []}
+    by_name = {i["filename"]: i for i in CLOUD_IMAGE_CATALOGUE}
+    rows = {r.filename: r for r in db.query(CloudImage).filter(
+        CloudImage.filename.in_(list(by_name) + list(RETIRED_CLOUD_IMAGES))).all()}
+    for filename, entry in by_name.items():
+        row = rows.get(filename)
+        if row is None:
+            db.add(CloudImage(**{k: entry[k] for k in _CATALOGUE_FIELDS}, filename=filename,
+                              download_status="pending", is_downloaded=False, is_available=True))
+            result["added"].append(entry["name"])
+            continue
+        changed = [k for k in _CATALOGUE_FIELDS if getattr(row, k) != entry[k]]
+        if not changed:
+            continue
+        if _image_in_use(db, row):
+            result["kept_in_use"].append(row.name)
+            continue
+        if _user_modified(row):
+            result.setdefault("kept_user_modified", []).append(row.name)
+            continue
+        for k in changed:
+            setattr(row, k, entry[k])
+        result["updated"].append(entry["name"])
+    for filename in RETIRED_CLOUD_IMAGES:
+        row = rows.get(filename)
+        if row is None:
+            continue
+        if _image_in_use(db, row):
+            result["kept_in_use"].append(row.name)
+            continue
+        if _user_modified(row):
+            result.setdefault("kept_user_modified", []).append(row.name)
+            continue
+        db.delete(row)
+        result["removed"].append(row.name)
+    if result["added"] or result["updated"] or result["removed"]:
+        db.commit()
+        logger.info("Cloud image catalogue sync: added=%s updated=%s removed=%s",
+                    result["added"], result["updated"], result["removed"])
+    return result
 
 
 def _validate_os_type(v: str) -> str:
@@ -119,50 +249,12 @@ def _validate_os_type(v: str) -> str:
 
 
 def populate_default_cloud_images(db: Session):
-    """Populate the database with default cloud images"""
+    """Add the built-in catalogue to the database (see sync_cloud_image_catalogue)."""
     try:
-        default_images = CLOUD_IMAGE_CATALOGUE
-
-        added_images = []
-        errors = []
-
-        for img_data in default_images:
-            try:
-                # Check if image already exists
-                existing = db.query(CloudImage).filter(CloudImage.filename == img_data["filename"]).first()
-                if not existing:
-                    new_image = CloudImage(
-                        name=img_data["name"],
-                        filename=img_data["filename"],
-                        os_type=img_data["os_type"],
-                        version=img_data["version"],
-                        architecture=img_data["architecture"],
-                        download_url=img_data["download_url"],
-                        download_status="pending",
-                        is_downloaded=False,
-                        is_available=True
-                    )
-                    db.add(new_image)
-                    added_images.append(img_data["name"])
-                    logger.info(f"Added default cloud image: {img_data['name']}")
-            except Exception as e:
-                error_msg = f"Failed to add {img_data['name']}: {str(e)}"
-                logger.error(error_msg)
-                errors.append(error_msg)
-                continue
-
-        if added_images:
-            try:
-                db.commit()
-                logger.info(f"Successfully added {len(added_images)} default cloud images")
-            except Exception as e:
-                db.rollback()
-                logger.error(f"Failed to commit cloud images: {e}")
-                raise Exception(f"Database commit failed: {str(e)}")
-
-        return {"added": added_images, "errors": errors}
-
+        result = sync_cloud_image_catalogue(db)
+        return {"added": result["added"], "errors": []}
     except Exception as e:
+        db.rollback()
         logger.error(f"populate_default_cloud_images failed: {e}", exc_info=True)
         return {"added": [], "errors": [str(e)]}
 
@@ -181,26 +273,17 @@ def fetch_latest_cloud_images(
         updated_images = []
         errors = []
 
+        # Catalogue changes (new releases, retired ones, moved URLs) first.
+        sync = sync_cloud_image_catalogue(db)
+        for name in sync["added"]:
+            updated_images.append({"name": name, "status": "added"})
+        for name in sync["updated"]:
+            updated_images.append({"name": name, "status": "updated"})
+        for name in sync["removed"]:
+            updated_images.append({"name": name, "status": "removed (end of life)"})
+
         # Get all existing cloud images
         images = db.query(CloudImage).filter(CloudImage.is_available == True).all()
-
-        # If no cloud images exist, populate with defaults
-        if len(images) == 0:
-            logger.info("No cloud images found, populating with defaults...")
-            result = populate_default_cloud_images(db)
-
-            added_images = result["added"]
-            populate_errors = result["errors"]
-
-            # Re-query to get the newly added images
-            images = db.query(CloudImage).filter(CloudImage.is_available == True).all()
-
-            return {
-                "message": f"Added {len(added_images)} default cloud images to database" if added_images else "Failed to add cloud images",
-                "updated_count": len(added_images),
-                "updated_images": [{"name": name, "status": "added"} for name in added_images],
-                "errors": populate_errors
-            }
 
         for image in images:
             try:

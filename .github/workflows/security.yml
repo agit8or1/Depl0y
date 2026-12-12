@@ -72,6 +72,45 @@ jobs:
         with:
           fail-on-severity: high
 
+  # Build every container image, so Dockerfile and base-image changes (including
+  # Dependabot's) are tested, and check that the backend image installed the patched,
+  # hash-locked dependencies.
+  container-builds:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: backend, context: backend, file: backend/Dockerfile }
+          - { image: frontend, context: frontend, file: frontend/Dockerfile }
+          - { image: oss-scanner, context: ., file: .oss-scanner/Dockerfile }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: docker build
+        run: docker build --pull -f "${{ matrix.file }}" -t "depl0y-${{ matrix.image }}:ci" "${{ matrix.context }}"
+      - name: Backend image has the patched dependencies
+        if: matrix.image == 'backend'
+        run: |
+          docker run --rm -e DATABASE_URL=sqlite:////tmp/ci.db -e LOG_FILE=/tmp/app.log \
+            -e DEPL0Y_KEY_DIR=/tmp/keys -e DEPL0Y_SSH_KNOWN_HOSTS=/tmp/known_hosts depl0y-backend:ci sh -ec '
+            pip check
+            python - <<PY
+          from importlib.metadata import version
+          from packaging.version import Version
+          floors = {"pillow": "13.0.0", "pyasn1": "0.6.5", "cryptography": "50.0.0", "requests": "2.33.0"}
+          for dist, floor in floors.items():
+              v = version(dist)
+              assert Version(v) >= Version(floor), f"{dist} {v} < {floor}"
+              print(f"{dist} {v} >= {floor}")
+          import PIL.Image, cryptography.fernet, pyasn1.codec.der.decoder
+          from app.main import app
+          print("app imports")
+          PY'
+      - name: Frontend image serves the built app
+        if: matrix.image == 'frontend'
+        run: docker run --rm depl0y-frontend:ci test -s /usr/share/nginx/html/index.html
+
   frontend-tests:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04

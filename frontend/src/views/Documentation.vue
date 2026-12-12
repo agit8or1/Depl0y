@@ -192,6 +192,7 @@
 
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { htmlToText, highlight } from '@/utils/searchSnippet'
 import api from '@/services/api'
 import { useToast } from 'vue-toastification'
 
@@ -837,7 +838,7 @@ export default {
 
     const activeSectionTitle = computed(() => {
       const sec = sections.find(s => s.id === activeSection.value)
-      return sec ? sec.title.replace(/<[^>]*>/g, '') : ''
+      return sec ? htmlToText(sec.title) : ''
     })
 
     let observer = null
@@ -855,17 +856,16 @@ export default {
       if (!q) { searchResults.value = []; return }
       const results = []
       sections.forEach((section) => {
-        const plain = section.html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+        const plain = htmlToText(section.html)
         const idx = plain.toLowerCase().indexOf(q)
         if (idx !== -1) {
           const start = Math.max(0, idx - 40)
           const end = Math.min(plain.length, idx + 80)
-          let snippet = plain.slice(start, end)
-          const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-          snippet = snippet.replace(re, '<mark>$1</mark>')
+          // Escaped text with <mark> around matches; rendered with v-html.
+          const snippet = highlight(plain.slice(start, end), q)
           results.push({
             sectionId: section.id,
-            sectionTitle: section.title.replace(/<[^>]*>/g, ''),
+            sectionTitle: htmlToText(section.title),
             snippet: (start > 0 ? '...' : '') + snippet + (end < plain.length ? '...' : ''),
             index: idx
           })

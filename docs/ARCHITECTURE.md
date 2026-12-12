@@ -118,8 +118,8 @@ served from `/opt/depl0y/frontend/dist`.
 ```bash
 # Backend
 cd backend
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+python3 -m venv venv && source venv/bin/activate   # Python 3.11+
+pip install --require-hashes -r requirements.txt   # hash-pinned lockfile; edit requirements.in + scripts/lock-deps.sh
 uvicorn app.main:app --reload
 
 # Frontend

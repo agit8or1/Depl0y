@@ -225,7 +225,7 @@ const SECTIONS = [
 
       <h3>System Requirements</h3>
       <ul>
-        <li><strong>OS:</strong> Ubuntu 22.04/24.04 or Debian 12</li>
+        <li><strong>OS:</strong> Ubuntu 22.04/24.04 or Debian 12/13, with Python 3.11 or newer (the installer adds <code>python3.11</code> on Ubuntu 22.04)</li>
         <li><strong>RAM:</strong> 1 GB minimum (2 GB recommended)</li>
         <li><strong>Disk:</strong> 4 GB free (more if storing ISOs locally)</li>
         <li><strong>Network:</strong> Must be able to reach Proxmox API on port 8006</li>
@@ -237,7 +237,7 @@ const SECTIONS = [
       ${codeBlock('curl -fsSL https://raw.githubusercontent.com/agit8or1/Depl0y/main/install.sh -o install.sh\nless install.sh          # read it before running it\nsudo bash install.sh')}
       <p>The installer:</p>
       <ol>
-        <li>Installs Python 3, Node.js, nginx, and system dependencies</li>
+        <li>Installs Python 3.11+, Node.js, nginx, and system dependencies, then the backend's Python packages from a hash-pinned lockfile (every package is checked against its SHA-256)</li>
         <li>Creates <code>/opt/depl0y</code> (app) and <code>/var/lib/depl0y</code> (data)</li>
         <li>Builds the frontend and sets up nginx to serve it on port 80</li>
         <li>Creates a <code>depl0y-backend</code> systemd service that starts on boot</li>
@@ -278,7 +278,7 @@ const SECTIONS = [
       <p>Cloud images clone a pre-configured template, inject cloud-init, and boot in about 30 seconds.</p>
       ${step(1, 'Run one-time setup', `<p>SSH to your Depl0y host and run:</p>${codeBlock('sudo /tmp/enable_cloud_images.sh')}`)}
       ${step(2, 'Go to Deploy', '<p>Navigate to <strong>Deploy VM</strong> and select <strong>Cloud Image</strong>.</p>')}
-      ${step(3, 'Configure', '<p>Choose image (Ubuntu 24.04, Debian 12, etc.), set CPU/RAM/disk, enter credentials.</p>')}
+      ${step(3, 'Configure', '<p>Choose an image (Ubuntu 26.04/24.04/22.04, Debian 13/12, Rocky Linux and AlmaLinux 10/9/8, CentOS Stream 10/9, Fedora, openSUSE Leap 16, Arch, Alpine or Flatcar), set CPU/RAM/disk and enter credentials. On the Cloud-Init step you can set a <strong>DNS search domain</strong> (it also becomes the VM\'s FQDN suffix) and untick <strong>Upgrade packages on first boot</strong> to skip the full upgrade. Rocky Linux 10 and CentOS Stream 10 need CPU type <code>host</code> or <code>x86-64-v3</code> or newer.</p>')}
       ${step(4, 'Deploy', '<p>Click Create. The VM is cloned and started within ~30 seconds on subsequent runs.</p>')}
 
       <h3>VM Controls</h3>
@@ -803,7 +803,11 @@ const SECTIONS = [
         <li>Run the setup script again: <code>sudo /tmp/enable_cloud_images.sh</code>. It is idempotent.</li>
         <li>Check that the template VM exists on the target Proxmox node in the Templates section.</li>
         <li>Verify the storage pool has enough free space for the new VM.</li>
+        <li><strong>"needs an x86-64-v3 CPU"</strong> — Rocky Linux 10 and CentOS Stream 10 do not boot on older CPU models. Set the VM's CPU type to <code>host</code> or <code>x86-64-v3-AES</code>, or use AlmaLinux 10 (its x86-64-v2 build) or a 9.x image.</li>
       </ul>
+
+      <h3>Update Stops at "Installing Python dependencies" (Ubuntu 22.04)</h3>
+      <p>Since 2.2.124 Depl0y needs Python 3.11 or newer. An install whose virtualenv still runs Python 3.10 cannot update in-app; the updater restores the running version. Re-run <code>install.sh</code> from the new release (it installs <code>python3.11</code>, rebuilds the virtualenv and keeps your data and configuration), then update normally.</p>
 
       <h3>Viewing Backend Logs</h3>
       ${codeBlock('sudo journalctl -u depl0y-backend -n 100 --no-pager')}

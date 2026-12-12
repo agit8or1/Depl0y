@@ -15,6 +15,18 @@ sudo bash install.sh
 Then open `http://<server-ip>/` and sign in with `admin` / `admin`, changing that
 password immediately.
 
+**Python 3.11 or newer is required** (since 2.2.124: Pillow 13, the first release
+without critical advisories, dropped 3.10). Ubuntu 24.04 and Debian 12/13 ship it.
+On Ubuntu 22.04 the installer installs the distribution's `python3.11` and builds
+the backend virtualenv with it. An existing install on Python 3.10 cannot update
+in-app: the update stops at the dependency step and restores the running version.
+Re-run `install.sh` from the new release (it keeps your data and configuration),
+then update normally.
+
+Backend dependencies are installed from `backend/requirements.txt`, a lockfile
+with a sha256 hash for every package (`pip install --require-hashes`). The installer,
+the in-app updater, `deploy.sh` and the Dockerfiles all use it.
+
 ---
 
 ## About the Docker Compose path

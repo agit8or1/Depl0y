@@ -220,9 +220,10 @@ down with it.
 ## Deployment and import
 
 **Cloud images**
-Built-in catalogue of 15 generic cloud images — Ubuntu 20.04 / 22.04 / 24.04 LTS,
-Debian 11 / 12, Rocky Linux 8 / 9, AlmaLinux 8 / 9, CentOS Stream 9, Fedora Cloud
-45, openSUSE Leap 15.6, Arch Linux, Alpine 3.21 and Flatcar (Proxmox VE image) —
+Built-in catalogue of 19 generic cloud images — Ubuntu 22.04 / 24.04 / 26.04 LTS,
+Debian 12 / 13, Rocky Linux 8 / 9 / 10, AlmaLinux 8 / 9 / 10, CentOS Stream 9 / 10,
+Fedora Cloud 44 / 45, openSUSE Leap 16.0, Arch Linux, Alpine 3.25 and Flatcar
+(Proxmox VE image), kept current on existing installs by a catalogue sync —
 with per-OS provisioning: hostname, user, SSH key, static IP, DNS, package lists and
 the QEMU guest agent. Each image's OS family picks the generator: cloud-init with
 apt / dnf / zypper / pacman / apk package names and systemd or OpenRC (Alpine)

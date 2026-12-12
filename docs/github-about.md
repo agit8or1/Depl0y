@@ -108,10 +108,9 @@ gh api graphql -f query='{ repository(owner:"agit8or1", name:"Depl0y")
 - [x] Website cleared until a real project site resolves — applied 2026-09-15
 - [x] Topics set to the list above — applied 2026-09-15 (`high-availability` and the
       failover wizard in the description added with v2.2.95)
-- [ ] Social preview uploaded — **manual only** (no API); the correctly sized
+- [ ] Social preview uploaded — **manual only** (no API); regenerated for 2.2.128, the correctly sized
       image is committed at `docs/images/github/social-preview.png`.
-      Regenerated 2026-09-15 from the v2.2.76 dashboard capture; the previous
-      file predated the header layout fix and showed the overlapping search
-      controls, so do not upload a copy taken before that date.
-- [x] Walkthrough video attached to the v2.2.75 release and linked from the
-      README — applied 2026-09-15
+      Regenerated 2026-12-12 from the dashboard capture for 2.2.128; upload
+      this copy (older copies show the pre-2.2.128 UI).
+- [x] Walkthrough video attached to the v2.2.128 release and linked from the
+      README — recorded 2026-12-12 (3:45 walkthrough, 55 s highlight, captions)

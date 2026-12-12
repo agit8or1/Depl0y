@@ -11,10 +11,10 @@ Proxmox nodes.
 
 | | |
 |---|---|
-| OS | Ubuntu or Debian (the installer refuses anything else) |
+| OS | Ubuntu 22.04 / 24.04 or Debian 12 / 13 (the installer refuses anything else) |
 | CPU / RAM | 2 vCPU, 2 GB RAM is enough for a handful of endpoints |
 | Disk | 20 GB |
-| Installed for you | Python 3, Node.js, nginx, SQLite and supporting libraries |
+| Installed for you | Python 3.11+ (Ubuntu 22.04 gets its `python3.11` package), Node.js, nginx, SQLite and supporting libraries |
 | Ports | 80/tcp inbound (nginx); the backend listens on 127.0.0.1:8000 |
 
 **Reachability from the Depl0y server**

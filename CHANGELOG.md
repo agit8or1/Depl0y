@@ -5,6 +5,46 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.127] - 2026-12-12 🧩 Frontend framework upgrades, Create VM fields fixed, pip and setuptools locked
+
+### Fixed
+
+- **Create VM: "DNS Search Domain" and "Upgrade packages on first boot" did nothing.** Both were shown but never
+  sent. The backend always upgraded on first boot and always gave Proxmox `searchdomain=local`. Both now work:
+  - The search domain is validated as a DNS name and sent to Proxmox, and it becomes the VM's FQDN suffix.
+  - Unticking the upgrade box skips the first-boot full upgrade.
+  - The box now defaults to on, which matches what deployments always did.
+
+### Security
+
+- **pip and setuptools are now in the lockfile** (`pip>=26.2`, `setuptools>=84.1.0`, locked at 26.3.1 and 84.2.1).
+  After the 2.2.126 update, the production virtualenv still had setuptools 82.0.1 (PYSEC-2026-3447,
+  GHSA-xmj3-9gf7-h52w) and pip 25.3 (advisories fixed in 26.0 to 26.2). Neither was in the lockfile, so neither
+  the lockfile audits nor the update touched them. Neither is imported by the app. Every install and update now
+  upgrades both.
+
+### Changed
+
+- **Frontend frameworks:** pinia 2 to 4, vue-router 4 to 5, marked 17 to 18, jsdom 30 to 31 (tests only). No
+  application code changes were needed. Tested in Chromium on all 90 routes, old build against new: identical
+  behaviour, 0 uncaught errors, 0 Vue warnings.
+- **Frontend minor and patch updates:** vue 3.5.47, axios 1.22.0, chart.js 4.6.3, vite 8.4.2, vitest 5.1.2 and
+  others.
+- **Container images:**
+  - Backend: `python:3.13-slim`.
+  - OSS scanner: `python:3.13-bookworm`.
+  - Frontend build: `node:22-alpine`. Node 20 and the proposed 25 are both end of life.
+  - Frontend serving: `nginx:1.30-alpine`. The proposed 1.29 is end of life.
+- **GitHub Actions:** checkout v7.0.1, setup-python v7.1.0, setup-node v7.2.0. The pinned SHAs were checked
+  against the official release tags.
+
+### CI
+
+- The backend audit also scans a freshly installed environment (`pip freeze --all`), which covers pip and
+  setuptools.
+- The CreateVM unit tests now mount into the document. Since jsdom 31, `isVisible()` cannot see `v-show` on a
+  detached element.
+
 ## [2.2.126] - 2026-12-12 🔒 Security release: patched dependencies, hash-locked installs
 
 This is the first release since 2.2.123. It also contains 2.2.124 and 2.2.125 (below), which were not released

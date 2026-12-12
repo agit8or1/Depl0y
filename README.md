@@ -220,7 +220,7 @@ Full walkthrough, including BMC setup: **[docs/QUICKSTART.md](docs/QUICKSTART.md
 
 | | |
 |---|---|
-| Depl0y host | Ubuntu or Debian, 2 vCPU / 2 GB RAM / 20 GB disk |
+| Depl0y host | Ubuntu 22.04 / 24.04 or Debian 12 / 13 (Python 3.11+; on Ubuntu 22.04 the installer adds `python3.11`), 2 vCPU / 2 GB RAM / 20 GB disk |
 | Network | `8006` to the Proxmox API, `443` to each BMC, `22` to nodes for import and terminal features |
 | Outbound | `github.com` for in-app updates, `downloads.dell.com` for the optional Dell firmware check |
 | Browser | outbound access to `cdn.jsdelivr.net` for the noVNC console and to OpenStreetMap for the map view |

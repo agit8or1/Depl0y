@@ -23,7 +23,8 @@ This guide covers how to deploy Depl0y updates, make code changes, and manage th
 │   │   ├── core/                   # Core functionality
 │   │   ├── models/                 # Database models
 │   │   └── services/               # Business logic
-│   ├── requirements.txt
+│   ├── requirements.in             # Declared dependencies
+│   ├── requirements.txt            # Hash-pinned lockfile
 │   └── main.py
 ├── frontend/                        # Vue.js frontend
 │   ├── src/
@@ -303,6 +304,7 @@ A failed update restores it automatically.
    ls -la /var/backups/depl0y/
    B=/var/backups/depl0y/<previous-version>-YYYYMMDD-HHMMSS
    sudo -u depl0y rsync -a "$B/backend/" /opt/depl0y/backend/
+   # From 2.2.124 the file is a hash-pinned lockfile; pip checks the hashes automatically.
    sudo -u depl0y /opt/depl0y/backend/venv/bin/pip install -r /opt/depl0y/backend/requirements.txt
    sudo -u "$(stat -c %U /opt/depl0y/frontend/dist)" rsync -a --delete "$B/dist/" /opt/depl0y/frontend/dist/
    ```
@@ -354,7 +356,8 @@ sudo lsof -i :8000
 
 # Reinstall dependencies if needed
 cd /opt/depl0y/backend
-sudo -u depl0y venv/bin/pip install -r requirements.txt
+sudo -u depl0y venv/bin/pip install --require-hashes -r requirements.txt
+sudo -u depl0y venv/bin/pip check
 ```
 
 ### Issue: Frontend Shows Blank Page

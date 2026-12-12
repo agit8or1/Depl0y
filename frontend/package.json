@@ -18,7 +18,7 @@
     "dompurify": "^3.5.1",
     "leaflet": "^1.9.4",
     "marked": "^17.0.0",
-    "pinia": "^2.1.7",
+    "pinia": "^4.1.0",
     "qrcode.vue": "^3.4.1",
     "vis-data": "^8.0.3",
     "vis-network": "^10.0.2",

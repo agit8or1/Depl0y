@@ -125,9 +125,9 @@ def test_errors_carry_proxmox_status(env):
     env.pve.reply("POST", "cluster/sdn/vnets", PVEError("vnet v1 already exists", 400))
     r = env.client.post(f"{SDN}/vnets", headers=ADMIN, json={"vnet": "v1", "zone": "z1"})
     assert r.status_code == 400 and r.json()["detail"].startswith("SDN create vnet failed: 400 vnet v1 already exists (ref ")
-    env.pve.reply("PUT", "cluster/sdn", RuntimeError("no quorum"))
+    env.pve.reply("PUT", "cluster/sdn", PVEError("no quorum"))
     r = env.client.post(f"{SDN}/apply", headers=ADMIN)
-    assert r.status_code == 500 and r.json()["detail"] == "SDN apply SDN failed: no quorum"
+    assert r.status_code == 500 and r.json()["detail"].startswith("SDN apply SDN failed: 500 no quorum (ref ")
 
 
 @pytest.mark.parametrize("method,path,body", [

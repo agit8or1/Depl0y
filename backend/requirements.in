@@ -77,7 +77,7 @@ httpx==0.28.1
 weasyprint==70.0
 markdown==3.10
 apscheduler>=3.10.4
-geoip2==4.8.1
+geoip2==5.4.0
 
 # AI Reports subsystem
 openai>=1.35.0

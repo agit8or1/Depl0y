@@ -391,3 +391,45 @@ def test_download_verified_rejects_a_wrong_checksum(tmp_path):
     res, data = _run_helpers(tmp_path, f"download_verified file://{src} {dest2} {'0' * 64}")
     assert res.returncode != 0 and not dest2.exists()
     assert data["state"] == "failed" and "SHA-256 mismatch" in data["message"]
+
+
+# ── 2026-12 refresh: pinned installers and checksummed checkpoints ──────────
+
+def test_ollama_install_is_pinned_and_from_ollama_com():
+    from app.services.llm_cloudinit import OLLAMA_VERSION
+    for engine, model in (("ollama", "llama3.2:1b"), ("meme-maker", "meme-maker-v1")):
+        s = _script(engine, model)
+        assert f"curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION={OLLAMA_VERSION} sh" in s
+        assert "ollama.ai/install.sh" not in s
+
+
+@pytest.mark.parametrize("engine,model", [("stable-diffusion", "sd-v1.5"), ("stable-diffusion", "sdxl"),
+                                          ("meme-maker", "meme-maker-v1")])
+def test_comfyui_clone_is_pinned_to_a_release(engine, model):
+    from app.services.llm_cloudinit import COMFYUI_REF
+    s = _script(engine, model)
+    assert f"git clone --depth 1 --branch {COMFYUI_REF} https://github.com/Comfy-Org/ComfyUI /opt/comfyui" in s
+    assert "comfyanonymous" not in s
+
+
+@pytest.mark.parametrize("engine,model,key", [("stable-diffusion", "sd-v1.5", "sd-v1.5"),
+                                              ("stable-diffusion", "dreamshaper-8", "dreamshaper-8"),
+                                              ("stable-diffusion", "sdxl", "sdxl"),
+                                              ("meme-maker", "meme-maker-v1", "dreamshaper-8")])
+def test_sd_checkpoints_are_pinned_and_verified(engine, model, key):
+    from app.services.llm_cloudinit import SD_CHECKPOINTS, sd_checkpoint_url
+    c = SD_CHECKPOINTS[key]
+    s = _script(engine, model)
+    assert re.fullmatch(r"[0-9a-f]{64}", c["sha256"]) and re.fullmatch(r"[0-9a-f]{40}", c["revision"])
+    assert (f"download_verified {sd_checkpoint_url(key)} /opt/comfyui/models/checkpoints/{c['file']} "
+            f"{c['sha256']}") in s
+    assert "/resolve/main/" not in s and "runwayml" not in s
+
+
+def test_every_catalogue_model_has_a_pinned_source():
+    from app.services.llm_cloudinit import VLLM_MODELS
+    for m in LLM_CATALOG["models"]["llama.cpp"]:
+        src = GGUF_MODELS[m["id"]]
+        assert re.fullmatch(r"[0-9a-f]{40}", src["revision"]) and re.fullmatch(r"[0-9a-f]{64}", src["sha256"])
+    for m in LLM_CATALOG["models"]["vllm"]:
+        assert re.fullmatch(r"[0-9a-f]{40}", VLLM_MODELS[m["id"]]["revision"])

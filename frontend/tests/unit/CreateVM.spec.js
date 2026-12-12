@@ -218,6 +218,18 @@ describe('CreateVM', () => {
     }))
   })
 
+  it('warns when an x86-64-v3 cloud image meets a lower CPU type', async () => {
+    api.fixture('cloudImages.list', [{ id: 9, name: 'Rocky Linux 10', filename: 'Rocky-10-GenericCloud-Base.latest.x86_64.qcow2', os_type: 'rocky', version: '10' }])
+    const w = await open()
+    await w.find('input[type="radio"][value="cloud_image"]').setValue(true)
+    const imageSelect = w.findAll('select').find(s => s.text().includes('Select Cloud Image'))
+    await imageSelect.setValue(9)
+    expect(w.find('.cpu-baseline-warning').exists()).toBe(true)   // default x86-64-v2-AES
+    const cpu = w.findAll('select').find(s => s.html().includes('value="x86-64-v3"'))
+    await cpu.setValue('host')
+    expect(w.find('.cpu-baseline-warning').exists()).toBe(false)
+  })
+
   it('does not submit with a short password and marks the step', async () => {
     const w = await open()
     await fillGeneral(w)

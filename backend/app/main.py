@@ -290,6 +290,18 @@ async def startup_event():
     init_db()
     logger.info("Database initialized")
 
+    # Existing installs get catalogue changes (new releases, retired ones) on upgrade.
+    try:
+        from app.api.cloud_images import sync_cloud_image_catalogue
+        from app.core.database import SessionLocal as _SL
+        _db = _SL()
+        try:
+            sync_cloud_image_catalogue(_db)
+        finally:
+            _db.close()
+    except Exception as e:  # never block startup on the catalogue
+        logger.warning(f"Cloud image catalogue sync failed: {e}")
+
     # Start background scheduler for auto-checks
     from app.core.database import SessionLocal
     from app.models import SystemSettings

@@ -99,6 +99,16 @@ def test_cloudinit_service_default_output_is_pinned():
     ("other", "Alpine Linux 3.21", "alpine-virt-3.21.0-x86_64.qcow2", "alpine"),
     ("other", "Flatcar Container Linux", "flatcar_production_proxmoxve_image.img", "flatcar"),
     ("other", "openSUSE Leap 15.6", "openSUSE-Leap-15.6-Minimal-VM.qcow2", "suse"),
+    # releases added in the 2026-12 catalogue refresh, also by name only
+    ("other", "Ubuntu 26.04 LTS (Resolute)", "resolute-server-cloudimg-amd64.img", "debian"),
+    ("other", "", "resolute-server-cloudimg-amd64.img", "debian"),
+    ("other", "Debian 13 (Trixie)", "debian-13-generic-amd64.qcow2", "debian"),
+    ("other", "Rocky Linux 10", "Rocky-10-GenericCloud-Base.latest.x86_64.qcow2", "rhel"),
+    ("other", "AlmaLinux 10 (x86-64-v2)", "AlmaLinux-10-GenericCloud-latest.x86_64_v2.qcow2", "rhel"),
+    ("other", "CentOS Stream 10", "CentOS-Stream-GenericCloud-10.qcow2", "rhel"),
+    ("other", "Fedora Cloud 44", "Fedora-Cloud-Base-44.qcow2", "rhel"),
+    ("other", "openSUSE Leap 16.0", "openSUSE-Leap-16.0-Minimal-VM.qcow2", "suse"),
+    ("other", "Alpine Linux 3.25", "alpine-3.25.0-x86_64-cloudinit-r0.qcow2", "alpine"),
     ("other", "My appliance", "appliance.qcow2", "generic"),
     ("", "", "", "generic"),
     (None, "", "", "generic"),
@@ -140,6 +150,21 @@ def test_frontend_catalogue_matches_backend_and_is_deployable(view):
         # every catalogue image is identified precisely, never by the generic fallback
         assert family != "generic", name
         assert os_type != "other", name
+
+
+def test_templates_view_presets_match_backend():
+    """Templates.vue's CLOUD_IMAGE_PRESETS lists the same images (it used to drift)."""
+    from app.api.cloud_images import CLOUD_IMAGE_CATALOGUE
+    src = (REPO / "frontend/src/views/Templates.vue").read_text()
+    block = src.split("const CLOUD_IMAGE_PRESETS = [", 1)[1].split("\n]", 1)[0]
+    presets = []
+    for obj in re.findall(r"\{(.*?)\}", block, re.S):
+        f = dict(re.findall(r"(\w+):\s*'([^']*)'", obj))
+        presets.append((f["name"], f["filename"], f["url"]))
+    backend = [(i["name"], i["filename"], i["download_url"]) for i in CLOUD_IMAGE_CATALOGUE]
+    assert sorted(presets) == sorted(backend)
+    ids = re.findall(r"id:\s*'([^']+)'", block)
+    assert len(ids) == len(set(ids)) == len(backend)
 
 
 def test_cloud_image_api_refuses_freebsd():

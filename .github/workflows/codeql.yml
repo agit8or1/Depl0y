@@ -1,0 +1,45 @@
+name: CodeQL
+
+# Static analysis (code scanning) for the backend (Python), the frontend
+# (JavaScript/Vue) and these workflow files. Results appear under
+# Security -> Code scanning. Interpreted languages need no build step.
+#
+# Third-party code is pinned to full commit SHAs (github/codeql-action v4.39.6
+# and actions/checkout v7.0.1, both checked against their release tags).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 5 * * 1"   # weekly: new queries and advisories land without code changes
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF results
+      actions: read            # read workflow run metadata for the upload
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}

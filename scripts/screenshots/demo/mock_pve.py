@@ -18,6 +18,12 @@ from fastapi.responses import JSONResponse
 sys.path.insert(0, __import__("os").path.dirname(__file__))
 import fixtures as F  # noqa: E402
 
+
+def log_safe(value) -> str:
+    """Escape CR/LF so request data cannot forge log lines. These mocks start before
+    the backend is on PYTHONPATH, so this mirrors app.core.logsafe.log_safe locally."""
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
 logging.basicConfig(level=logging.INFO, format="mock-pve %(levelname)s %(message)s")
 log = logging.getLogger("mock-pve")
 UNMATCHED = set()
@@ -737,14 +743,14 @@ def api(path: str, request: Request):
             return ok(handler(dc, mo.groupdict(), q))
     if path not in UNMATCHED:
         UNMATCHED.add(path)
-        log.info("unmatched GET %s", path)
+        log.info('unmatched GET %s', log_safe(path))
     return ok([])
 
 
 @app.api_route("/api2/json/{path:path}", methods=["POST", "PUT", "DELETE", "PATCH"])
 def refuse(path: str, request: Request):
     """The demo instance is strictly read-only."""
-    log.warning("refused %s %s", request.method, path)
+    log.warning('refused %s %s', log_safe(request.method), log_safe(path))
     return JSONResponse({"errors": {"demo": "read-only demo fixture"}}, status_code=403)
 
 

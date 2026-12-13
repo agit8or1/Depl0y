@@ -1271,8 +1271,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-12-12",
-      "note": "v2.2.126, v2.2.127, v2.2.128 and v2.2.129 (2026-12-12) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing."
+      "verified": "2026-12-13",
+      "note": "v2.2.126, v2.2.127, v2.2.128, v2.2.129 (2026-12-12) and v2.2.130 (2026-12-13) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing."
     },
     {
       "id": "install.in-app-updater",
@@ -1284,8 +1284,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-12-12",
-      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded."
+      "verified": "2026-12-13",
+      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 and -> 2.2.130 on 2026-12-13 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded."
     },
     {
       "id": "install.updater-rollback",
@@ -1342,7 +1342,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-13",
-      "note": "pytest on every push and PR on Python 3.11, 3.12 and 3.13 from the hash-pinned lockfile, plus container-builds. On 2026-12-13, for v2.2.130: 2,444 passed with 1 warning (third-party WeasyPrint on hosts without libharfbuzz-subset0), down from 23,054 warnings on 2026-12-12. No warning is suppressed, and guard tests stop datetime.utcnow() and blocking calls in async code from coming back."
+      "note": "pytest on every push and PR on Python 3.11, 3.12 and 3.13 from the hash-pinned lockfile, plus container-builds. On 2026-12-13, for v2.2.130: 2,444 passed with 1 warning (third-party WeasyPrint on hosts without libharfbuzz-subset0), down from 23,054 warnings on 2026-12-12. No warning is suppressed, and guard tests stop datetime.utcnow() and blocking calls in async code from coming back. Production after the 2.2.130 update (2026-12-13): the lifespan startup ran (alert and analysis engines, scheduler jobs), no warnings in the journal, and timestamps written by the new utcnow() helper have the same naive-UTC format as earlier rows."
     },
     {
       "id": "readiness.dependency-audit",

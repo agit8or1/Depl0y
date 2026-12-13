@@ -328,3 +328,11 @@ def test_async_http_reuses_one_ssl_context(transport):
     first = async_http._ssl_context()
     asyncio.run(go())
     assert async_http._ssl_context() is first      # built once, not per request
+
+
+def test_async_http_always_verifies_certificates():
+    import ssl
+    from app.core import async_http
+    ctx = async_http._SSL_CONTEXT
+    assert isinstance(ctx, ssl.SSLContext)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True

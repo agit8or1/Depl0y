@@ -20,13 +20,12 @@ _TRANSPORT: Optional[httpx.AsyncBaseTransport] = None
 # on the event loop per client (measured), which serialised concurrent calls. One
 # shared context (safe to reuse across clients and threads) makes a client ~0.2 ms.
 # Clients themselves stay per call, so none is ever shared between event loops.
-_SSL_CONTEXT = None
+# Built once at import, so `verify=` always receives a certificate-verifying context
+# (CERT_REQUIRED + hostname check) and can never be None/False.
+_SSL_CONTEXT = httpx.create_ssl_context()
 
 
 def _ssl_context():
-    global _SSL_CONTEXT
-    if _SSL_CONTEXT is None:
-        _SSL_CONTEXT = httpx.create_ssl_context()
     return _SSL_CONTEXT
 
 # Errors the callers report as "service unavailable": the connection failed, timed out,
@@ -43,7 +42,7 @@ async def request_json(method: str, url: str, *, timeout: float,
     ValueError if the body is not JSON. `timeout` applies to connect, read, write and
     pool acquisition, like urllib's per-operation socket timeout.
     """
-    async with httpx.AsyncClient(timeout=timeout, transport=_TRANSPORT, verify=_ssl_context(),
+    async with httpx.AsyncClient(timeout=timeout, transport=_TRANSPORT, verify=_SSL_CONTEXT,
                                  follow_redirects=False) as client:
         resp = await client.request(method, url, headers=headers, json=json)
         resp.raise_for_status()

@@ -85,16 +85,14 @@ def get_running_tasks(db: Session = Depends(get_db), current_user=Depends(get_cu
                 .all()
             )
             if db_nodes:
-                for n in db_nodes:
-                    node_targets.append((host.id, n.node_name))
+                node_targets.extend((host.id, n.node_name) for n in db_nodes)
             else:
                 # First-run / no poll yet — fall back to a single live nodes.get
                 # so the UI still shows tasks before the poller has run.
                 try:
                     live = ProxmoxService(host).proxmox.nodes.get()
-                    for n in live:
-                        if n.get("status") == "online" and n.get("node"):
-                            node_targets.append((host.id, n["node"]))
+                    node_targets.extend((host.id, n["node"]) for n in live
+                                        if n.get("status") == "online" and n.get("node"))
                 except Exception:
                     pass
     except Exception as exc:

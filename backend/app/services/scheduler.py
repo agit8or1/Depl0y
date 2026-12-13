@@ -361,14 +361,14 @@ def run_bmc_poll():
         # `.isnot(None)` only excludes SQL NULL — empty strings sneak through.
         # Filter both NULL and "" so VMs / placeholders aren't polled.
         _has_idrac = lambda col: col.isnot(None) & (col != "")
-        for h in db.query(ProxmoxHost).filter(_has_idrac(ProxmoxHost.idrac_hostname)).all():
-            servers.append(("pve", h.id, h))
-        for s in db.query(PBSServer).filter(_has_idrac(PBSServer.idrac_hostname)).all():
-            servers.append(("pbs", s.id, s))
-        for b in db.query(StandaloneBMC).filter(StandaloneBMC.is_active == True).all():
-            servers.append(("standalone", b.id, b))
-        for n in db.query(ProxmoxNode).filter(_has_idrac(ProxmoxNode.idrac_hostname)).all():
-            servers.append(("pve_node", n.id, n))
+        servers.extend(("pve", h.id, h) for h in
+                       db.query(ProxmoxHost).filter(_has_idrac(ProxmoxHost.idrac_hostname)).all())
+        servers.extend(("pbs", s.id, s) for s in
+                       db.query(PBSServer).filter(_has_idrac(PBSServer.idrac_hostname)).all())
+        servers.extend(("standalone", b.id, b) for b in
+                       db.query(StandaloneBMC).filter(StandaloneBMC.is_active == True).all())
+        servers.extend(("pve_node", n.id, n) for n in
+                       db.query(ProxmoxNode).filter(_has_idrac(ProxmoxNode.idrac_hostname)).all())
 
         # Drop cache entries that no longer correspond to a configured BMC
         # (e.g. PBS rows whose iDRAC was cleared because the box is a VM).

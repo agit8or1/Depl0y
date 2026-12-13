@@ -816,11 +816,10 @@ async def get_topology_graph(
                               "label": name, "data": {"bridge": name}})
 
     node_ids = {n["id"] for n in nodes}
-    cleaned_edges: List[Dict[str, Any]] = []
-    for e in edges:
-        if e.get("from") in node_ids and e.get("to") in node_ids:
-            cleaned_edges.append(e)
-        # else: silently drop dangling edge
+    # Drop dangling edges (an endpoint that is not a node in this graph).
+    cleaned_edges: List[Dict[str, Any]] = [
+        e for e in edges if e.get("from") in node_ids and e.get("to") in node_ids
+    ]
 
     result = {
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),

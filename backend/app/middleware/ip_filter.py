@@ -3,6 +3,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from fastapi import status
+import asyncio
 import ipaddress
 import logging
 import time
@@ -34,8 +35,31 @@ def _get_country(ip: str) -> Optional[str]:
                 code = data.get("countryCode")
     except Exception as e:
         logger.debug(f"GeoIP lookup failed for {ip}: {e}")
-    _geoip_cache[ip] = {"code": code, "ts": now}
+    _cache_put(ip, {"code": code, "ts": now})
     return code
+
+
+# Every distinct client IP adds an entry (scanners, IPv6), so the cache is capped:
+# expired entries go first, then the oldest.
+_CACHE_MAX = 10_000
+
+
+def _cache_put(ip: str, entry: dict) -> None:
+    if len(_geoip_cache) >= _CACHE_MAX and ip not in _geoip_cache:
+        now = entry["ts"]
+        for key in [k for k, v in _geoip_cache.items() if now - v["ts"] >= _CACHE_TTL]:
+            _geoip_cache.pop(key, None)
+        while len(_geoip_cache) >= _CACHE_MAX:
+            _geoip_cache.pop(min(_geoip_cache, key=lambda k: _geoip_cache[k]["ts"]), None)
+    _geoip_cache[ip] = entry
+
+
+def _cached_country(ip: str):
+    """(hit, code) from the cache without any network call."""
+    cached = _geoip_cache.get(ip)
+    if cached and (time.time() - cached["ts"]) < _CACHE_TTL:
+        return True, cached["code"]
+    return False, None
 
 
 def _ip_matches(client_ip: str, entry_ip: str) -> bool:
@@ -118,7 +142,11 @@ class IPFilterMiddleware(BaseHTTPMiddleware):
             geoip_enabled = _get_setting(db, "geoip_enabled", "false")
             if geoip_enabled.lower() == "true":
                 geoip_mode = _get_setting(db, "geoip_mode", "blacklist")
-                country_code = _get_country(client_ip)
+                hit, country_code = _cached_country(client_ip)
+                if not hit:
+                    # The lookup is a blocking HTTP call (up to 3 s); in this async
+                    # dispatch it stalled every request on the server. Run it in a thread.
+                    country_code = await asyncio.to_thread(_get_country, client_ip)
 
                 if country_code:
                     active_rules = (

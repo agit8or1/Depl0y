@@ -2412,6 +2412,22 @@ async def install_rag(
     return {"job_id": job_id, "status": "started"}
 
 
+async def _rag_call(ip: str, method: str, path: str, *, timeout: float, what: str, json=None):
+    """Call the RAG service on an LLM VM without blocking the event loop.
+
+    Same timeouts and error mapping as the old urllib calls: unreachable, timed out
+    or an HTTP error status -> 503 "RAG service unavailable"; anything else -> 500.
+    """
+    from app.core import async_http
+    try:
+        return await async_http.request_json(method, f"http://{ip}:11501{path}",
+                                             timeout=timeout, json=json)
+    except async_http.UnavailableError as e:
+        raise api_error(503, 'RAG service unavailable', e)
+    except Exception as e:
+        raise api_error(500, f'Request failed: {what}', e)
+
+
 @router.post("/ai-tune/{vm_id}/rag/ingest")
 async def rag_ingest(
     vm_id: int,
@@ -2420,7 +2436,6 @@ async def rag_ingest(
     db: Session = Depends(get_db),
 ):
     """Ingest a text document into the VM's RAG knowledge base."""
-    import urllib.request as _ur, urllib.error as _ue
     vm, ip, username, password = _get_vm_creds(vm_id, db)
     payload = {
         "text": body.get("text", ""),
@@ -2429,18 +2444,7 @@ async def rag_ingest(
     }
     if not payload["text"]:
         raise HTTPException(status_code=400, detail="text is required")
-    try:
-        req = _ur.Request(
-            f"http://{ip}:11501/ingest",
-            data=__import__("json").dumps(payload).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        with _ur.urlopen(req, timeout=60) as r:
-            return __import__("json").loads(r.read())
-    except _ue.URLError as e:
-        raise api_error(503, 'RAG service unavailable', e)
-    except Exception as e:
-        raise api_error(500, 'Request failed: rag ingest', e)
+    return await _rag_call(ip, "POST", "/ingest", timeout=60, what="rag ingest", json=payload)
 
 
 @router.post("/ai-tune/{vm_id}/rag/query")
@@ -2451,23 +2455,11 @@ async def rag_query(
     db: Session = Depends(get_db),
 ):
     """Query the VM's RAG knowledge base."""
-    import urllib.request as _ur, urllib.error as _ue
     vm, ip, username, password = _get_vm_creds(vm_id, db)
     payload = {"query": body.get("query", ""), "n_results": body.get("n_results", 5)}
     if not payload["query"]:
         raise HTTPException(status_code=400, detail="query is required")
-    try:
-        req = _ur.Request(
-            f"http://{ip}:11501/query",
-            data=__import__("json").dumps(payload).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        with _ur.urlopen(req, timeout=60) as r:
-            return __import__("json").loads(r.read())
-    except _ue.URLError as e:
-        raise api_error(503, 'RAG service unavailable', e)
-    except Exception as e:
-        raise api_error(500, 'Request failed: rag query', e)
+    return await _rag_call(ip, "POST", "/query", timeout=60, what="rag query", json=payload)
 
 
 @router.get("/ai-tune/{vm_id}/rag/docs")
@@ -2477,15 +2469,8 @@ async def rag_list_docs(
     db: Session = Depends(get_db),
 ):
     """List documents in the VM's RAG knowledge base."""
-    import urllib.request as _ur, urllib.error as _ue
     vm, ip, username, password = _get_vm_creds(vm_id, db)
-    try:
-        with _ur.urlopen(f"http://{ip}:11501/docs", timeout=10) as r:
-            return __import__("json").loads(r.read())
-    except _ue.URLError as e:
-        raise api_error(503, 'RAG service unavailable', e)
-    except Exception as e:
-        raise api_error(500, 'Request failed: rag list docs', e)
+    return await _rag_call(ip, "GET", "/docs", timeout=10, what="rag list docs")
 
 
 @router.delete("/ai-tune/{vm_id}/rag/docs/{doc_id}")
@@ -2496,18 +2481,10 @@ async def rag_delete_doc(
     db: Session = Depends(get_db),
 ):
     """Delete a document from the VM's RAG knowledge base."""
-    import urllib.request as _ur, urllib.error as _ue
     from app.core.path_segments import MD5_HEX, path_segment
     doc_id = path_segment(doc_id, "document id", MD5_HEX)  # RAG ids are md5 hex digests
     vm, ip, username, password = _get_vm_creds(vm_id, db)
-    try:
-        req = _ur.Request(f"http://{ip}:11501/docs/{doc_id}", method="DELETE")
-        with _ur.urlopen(req, timeout=10) as r:
-            return __import__("json").loads(r.read())
-    except _ue.URLError as e:
-        raise api_error(503, 'RAG service unavailable', e)
-    except Exception as e:
-        raise api_error(500, 'Request failed: rag delete doc', e)
+    return await _rag_call(ip, "DELETE", f"/docs/{doc_id}", timeout=10, what="rag delete doc")
 
 
 def _generate_ai_tune_recommendations(diag: dict) -> dict:

@@ -409,13 +409,32 @@ def _get_node_ip(host_addr: str, node_name: str) -> Optional[str]:
 # Main import background task
 # ---------------------------------------------------------------------------
 
+def _upload_disk(upload_url: str, disk_path: str, disk_filename: str, *, auth, headers: Dict[str, str],
+                 verify, timeout: int = 7200):
+    """POST the converted disk to Proxmox storage (blocking; run it in a worker thread).
+
+    Uses requests, so tls_trust's certificate pinning still applies (verify=False
+    requests check the pinned certificate).
+    """
+    import requests
+    with open(disk_path, "rb") as disk_file:
+        return requests.post(
+            upload_url,
+            auth=auth,
+            headers=headers,
+            files={"filename": (disk_filename, disk_file, "application/octet-stream")},
+            data={"content": "iso"},
+            verify=verify,
+            timeout=timeout,
+        )
+
+
 async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
     """Background task: convert disk → upload to Proxmox → create VM."""
     from app.core.database import SessionLocal
     from app.models import ProxmoxHost, ProxmoxNode, VirtualMachine, VMStatus, OSType
     from app.services.proxmox import ProxmoxService
     from app.core.security import encrypt_data, decrypt_data
-    import requests
 
     job = _import_jobs.get(job_id)
     if not job:
@@ -525,7 +544,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                 onboot=1,
                 ostype=proxmox_ostype,
             )
-            time.sleep(2)
+            await asyncio.sleep(2)
 
             # ---------------------------------------------------------------- #
             # Step 4: Upload converted disk to Proxmox local:iso storage       #
@@ -560,16 +579,12 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                     pw = host.password
                 req_auth = (host.username, pw)
 
-            with open(converted_disk, "rb") as disk_file:
-                resp = requests.post(
-                    upload_url,
-                    auth=req_auth,
-                    headers=headers,
-                    files={"filename": (disk_filename, disk_file, "application/octet-stream")},
-                    data={"content": "iso"},
-                    verify=host.verify_ssl,
-                    timeout=7200,
-                )
+            # Up to 2 h for large disks: in a worker thread, so the API keeps serving
+            # other requests during the upload (this job runs on the event loop).
+            resp = await asyncio.to_thread(
+                _upload_disk, upload_url, converted_disk, disk_filename,
+                auth=req_auth, headers=headers, verify=host.verify_ssl, timeout=7200,
+            )
             if resp.status_code != 200:
                 raise RuntimeError(f"Disk upload failed ({resp.status_code}): {resp.text}")
 
@@ -583,7 +598,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
             importdisk_cmd = f"qm importdisk {vmid} {import_path} {storage}"
 
             disk_imported = False
-            ssh_result = _ssh_run(ssh_address(host), importdisk_cmd, timeout=600)
+            ssh_result = await asyncio.to_thread(_ssh_run, ssh_address(host), importdisk_cmd, timeout=600)
 
             if ssh_result.returncode == 0:
                 disk_imported = True
@@ -593,10 +608,10 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                     f"SSH to {host.hostname} failed (rc={ssh_result.returncode}): "
                     f"{ssh_result.stderr}. Trying cluster node..."
                 )
-                node_ip = _get_node_ip(host.hostname, node.node_name)
+                node_ip = await asyncio.to_thread(_get_node_ip, host.hostname, node.node_name)
                 if node_ip:
                     hop_cmd = f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "{importdisk_cmd}"'
-                    ssh_result2 = _ssh_run(ssh_address(host), hop_cmd, timeout=600)
+                    ssh_result2 = await asyncio.to_thread(_ssh_run, ssh_address(host), hop_cmd, timeout=600)
                     if ssh_result2.returncode == 0:
                         disk_imported = True
                         logger.info(f"importdisk via hop succeeded: {ssh_result2.stdout}")
@@ -631,7 +646,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
 
                 # Cleanup ISO storage copy
                 try:
-                    _ssh_run(ssh_address(host), f"rm -f {import_path}", timeout=30)
+                    await asyncio.to_thread(_ssh_run, ssh_address(host), f"rm -f {import_path}", timeout=30)
                 except Exception:
                     pass
 
@@ -684,6 +699,14 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
         finally:
             db.close()
 
+    except asyncio.CancelledError:
+        # The server is shutting down. Record it (the finally still removes the temp
+        # files) and let the cancellation propagate.
+        logger.warning("Import job %s was interrupted (cancelled)", job_id)
+        job["status"] = "error"
+        job["error"] = "interrupted"
+        job["status_message"] = "Import interrupted: the server stopped before it finished"
+        raise
     except Exception as e:
         logger.error(f"Import job {job_id} failed: {e}", exc_info=True)
         job["status"] = "error"

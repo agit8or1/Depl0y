@@ -2,6 +2,8 @@
 from app.core.logsafe import log_safe
 import json
 import logging
+
+from apscheduler.jobstores.base import JobLookupError
 import time
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -975,7 +977,7 @@ def reschedule(update_hours: int = 24, scan_hours: int = 24):
     for job_id in ("auto_update_checks", "auto_security_scans"):
         try:
             _scheduler.remove_job(job_id)
-        except Exception:
+        except JobLookupError:   # not scheduled yet
             pass
     _scheduler.add_job(
         run_auto_update_checks,
@@ -1024,7 +1026,7 @@ def reschedule_bmc_poll(minutes: int) -> None:
         raise ValueError(f"Invalid BMC poll interval {minutes} — must be one of {_BMC_POLL_ALLOWED_MIN}")
     try:
         _scheduler.remove_job("bmc_poll")
-    except Exception:
+    except JobLookupError:   # not scheduled yet
         pass
     _scheduler.add_job(
         run_bmc_poll,
@@ -1059,7 +1061,7 @@ def reschedule_influxdb_export(seconds: int) -> None:
     seconds = clamp_interval(seconds)
     try:
         _scheduler.remove_job("influxdb_export")
-    except Exception:
+    except JobLookupError:   # not scheduled yet
         pass
     _scheduler.add_job(
         run_influxdb_export,

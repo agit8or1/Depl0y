@@ -189,6 +189,13 @@ apt-get install -y -qq \
     libffi-dev \
     shared-mime-info
 
+# WeasyPrint (PDF export) needs HarfBuzz's subset library and will require it in future
+# releases. It is a separate package on Debian 12+/Ubuntu 24.04+; on older releases it is
+# not packaged separately, so install it only where the package exists.
+if apt-cache show libharfbuzz-subset0 >/dev/null 2>&1; then
+    apt-get install -y -qq libharfbuzz-subset0
+fi
+
 echo "✓ Dependencies installed"
 
 # Validate all dependencies are present

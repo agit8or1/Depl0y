@@ -187,6 +187,22 @@ def create_vm(vm_config: VMConfig) -> VM:
     # Implementation
 ```
 
+#### Shared backend helpers (use these, not the patterns they replace)
+
+Each of these replaced a pattern that caused warnings, security findings or blocking
+I/O. Tests guard most of them.
+
+| Use | Instead of | Why |
+|---|---|---|
+| `app.core.timeutil.utcnow()` / `utcfromtimestamp()` | `datetime.utcnow()` (also as a `Column(default=...)`) | Deprecated. The helpers return the same naive UTC value, so stored data is unchanged. `tests/test_timeutil.py` fails on the old call |
+| `app.core.errors.api_error(status, "our message", exc)`, `internal_error(exc)`, `PublicError("message")` | `HTTPException(detail=str(e))` | Exception text never reaches the client. The response carries a reference id that matches the server log (CodeQL `py/stack-trace-exposure`) |
+| `app.core.logsafe.log_safe(value)` with `logger.info("... %s", log_safe(x))` | logging untrusted values directly | Prevents log injection through CR/LF (CodeQL `py/log-injection`) |
+| `app.core.path_segments.path_segment(value, "what")` | putting request values into outbound URLs | Prevents requests reaching other API paths (CodeQL `py/partial-ssrf`) |
+| `app.core.async_http.request_json(...)` in `async def` code, or `asyncio.to_thread` / `run_in_threadpool` for blocking work | `requests`/`urllib`/`time.sleep` inside `async def` | Keeps the event loop free (`tests/test_async_nonblocking.py`). Requests that rely on certificate pinning stay on `requests`, run in a thread |
+
+Use `tempfile` objects with a context manager or a `finally` that removes them. A
+failed deploy once left a cloud-init snippet with the VM password in `/tmp`.
+
 ### JavaScript/Vue (Frontend)
 
 - Use ES6+ syntax
@@ -207,6 +223,11 @@ const deployVM = async (vmConfig) => {
   }
 }
 ```
+
+- Poll the API with `usePolling(fn, intervalMs)` from `src/composables/usePolling.js`. It
+  pauses while the tab is hidden and refreshes once when the tab is shown again.
+- Every `.vue` file under `src/` must compile, including components nothing imports yet:
+  `tests/unit/sfcCompile.spec.js` checks this in CI.
 
 ### Bash (Scripts)
 

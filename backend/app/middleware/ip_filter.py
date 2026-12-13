@@ -6,6 +6,7 @@ from fastapi import status
 import asyncio
 import ipaddress
 import logging
+import threading
 import time
 import urllib.request
 import json
@@ -86,6 +87,60 @@ def _get_setting(db, key: str, default: str) -> str:
     return row.value if row else default
 
 
+# The filter configuration (list mode, IP entries, GeoIP settings and rules) was read
+# with three or four queries on every request from a public address. It is cached for a
+# few seconds; the security API calls invalidate_ip_filter_cache() after every change,
+# so admin changes take effect on the next request.
+_CONFIG_TTL = 5.0
+_config_cache: dict = {"expires": 0.0, "data": None}
+_config_lock = threading.Lock()
+
+
+def invalidate_ip_filter_cache() -> None:
+    with _config_lock:
+        _config_cache["expires"] = 0.0
+        _config_cache["data"] = None
+
+
+def _aware(dt):
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _load_filter_config() -> dict:
+    from app.core.database import SessionLocal
+    from app.models.security import IPBanList, GeoIPRule
+    db = SessionLocal()
+    try:
+        entries = [
+            {"ip_address": e.ip_address, "list_type": e.list_type, "expires_at": e.expires_at}
+            for e in db.query(IPBanList).filter(IPBanList.is_active == True).all()
+        ]
+        geoip_enabled = _get_setting(db, "geoip_enabled", "false").lower() == "true"
+        rules = db.query(GeoIPRule).filter(GeoIPRule.is_active == True).all() if geoip_enabled else []
+        return {
+            "ip_list_mode": _get_setting(db, "ip_list_mode", "blacklist"),
+            "entries": entries,
+            "geoip_enabled": geoip_enabled,
+            "geoip_mode": _get_setting(db, "geoip_mode", "blacklist") if geoip_enabled else "blacklist",
+            "block_codes": {r.country_code for r in rules if r.action == "block"},
+            "allow_codes": {r.country_code for r in rules if r.action == "allow"},
+        }
+    finally:
+        db.close()
+
+
+def _filter_config() -> dict:
+    now = time.monotonic()
+    with _config_lock:
+        if _config_cache["data"] is not None and now < _config_cache["expires"]:
+            return _config_cache["data"]
+    data = _load_filter_config()
+    with _config_lock:
+        _config_cache["data"] = data
+        _config_cache["expires"] = now + _CONFIG_TTL
+    return data
+
+
 class IPFilterMiddleware(BaseHTTPMiddleware):
     """Middleware that enforces IP ban/allow list and GeoIP country rules."""
 
@@ -96,86 +151,50 @@ class IPFilterMiddleware(BaseHTTPMiddleware):
         if client_ip in ("unknown", "127.0.0.1", "::1") or _is_private(client_ip):
             return await call_next(request)
 
-        # Only import DB here so we don't create circular imports at module load
-        from app.core.database import SessionLocal
-        from app.models.security import IPBanList, GeoIPRule
+        cfg = _filter_config()
+        now = datetime.now(timezone.utc)
 
-        db = SessionLocal()
-        try:
-            now = datetime.now(timezone.utc)
-
-            # ── 1. IP Ban / Allow list ──────────────────────────────────────
-            ip_list_mode = _get_setting(db, "ip_list_mode", "blacklist")
-            active_entries = (
-                db.query(IPBanList)
-                .filter(
-                    IPBanList.is_active == True,
-                    (IPBanList.expires_at == None) | (IPBanList.expires_at > now),
-                )
-                .all()
-            )
-
-            ban_entries = [e for e in active_entries if e.list_type == "ban"]
-            allow_entries = [e for e in active_entries if e.list_type == "allow"]
-
-            # Blacklist mode: deny if in ban list
-            if ip_list_mode == "blacklist":
-                for entry in ban_entries:
-                    if _ip_matches(client_ip, entry.ip_address):
-                        logger.warning(f"Blocked banned IP: {client_ip} (rule: {entry.ip_address})")
-                        return JSONResponse(
-                            status_code=status.HTTP_403_FORBIDDEN,
-                            content={"detail": "Access denied"},
-                        )
-
-            # Whitelist mode: deny if NOT in allow list
-            elif ip_list_mode == "whitelist":
-                matched = any(_ip_matches(client_ip, e.ip_address) for e in allow_entries)
-                if not matched:
-                    logger.warning(f"Blocked non-whitelisted IP: {client_ip}")
+        # ── 1. IP Ban / Allow list ──────────────────────────────────────────
+        # Expiry is checked against the clock on every request, not when cached.
+        live = [e for e in cfg["entries"] if e["expires_at"] is None or _aware(e["expires_at"]) > now]
+        if cfg["ip_list_mode"] == "blacklist":
+            for entry in live:
+                if entry["list_type"] == "ban" and _ip_matches(client_ip, entry["ip_address"]):
+                    logger.warning(f"Blocked banned IP: {client_ip} (rule: {entry['ip_address']})")
                     return JSONResponse(
                         status_code=status.HTTP_403_FORBIDDEN,
                         content={"detail": "Access denied"},
                     )
+        elif cfg["ip_list_mode"] == "whitelist":
+            matched = any(_ip_matches(client_ip, e["ip_address"]) for e in live if e["list_type"] == "allow")
+            if not matched:
+                logger.warning(f"Blocked non-whitelisted IP: {client_ip}")
+                return JSONResponse(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content={"detail": "Access denied"},
+                )
 
-            # ── 2. GeoIP filtering ──────────────────────────────────────────
-            geoip_enabled = _get_setting(db, "geoip_enabled", "false")
-            if geoip_enabled.lower() == "true":
-                geoip_mode = _get_setting(db, "geoip_mode", "blacklist")
-                hit, country_code = _cached_country(client_ip)
-                if not hit:
-                    # The lookup is a blocking HTTP call (up to 3 s); in this async
-                    # dispatch it stalled every request on the server. Run it in a thread.
-                    country_code = await asyncio.to_thread(_get_country, client_ip)
-
-                if country_code:
-                    active_rules = (
-                        db.query(GeoIPRule)
-                        .filter(GeoIPRule.is_active == True)
-                        .all()
-                    )
-                    block_codes = {r.country_code for r in active_rules if r.action == "block"}
-                    allow_codes = {r.country_code for r in active_rules if r.action == "allow"}
-
-                    if geoip_mode == "blacklist":
-                        if country_code in block_codes:
-                            logger.warning(
-                                f"Blocked IP {client_ip} from blocked country {country_code}"
-                            )
-                            return JSONResponse(
-                                status_code=status.HTTP_403_FORBIDDEN,
-                                content={"detail": "Access denied from your region"},
-                            )
-                    elif geoip_mode == "whitelist":
-                        if allow_codes and country_code not in allow_codes:
-                            logger.warning(
-                                f"Blocked IP {client_ip} - country {country_code} not in whitelist"
-                            )
-                            return JSONResponse(
-                                status_code=status.HTTP_403_FORBIDDEN,
-                                content={"detail": "Access denied from your region"},
-                            )
-        finally:
-            db.close()
+        # ── 2. GeoIP filtering ──────────────────────────────────────────────
+        if cfg["geoip_enabled"]:
+            hit, country_code = _cached_country(client_ip)
+            if not hit:
+                # The lookup is a blocking HTTP call (up to 3 s); in this async
+                # dispatch it stalled every request on the server. Run it in a thread.
+                country_code = await asyncio.to_thread(_get_country, client_ip)
+            if country_code:
+                if cfg["geoip_mode"] == "blacklist":
+                    if country_code in cfg["block_codes"]:
+                        logger.warning(f"Blocked IP {client_ip} from blocked country {country_code}")
+                        return JSONResponse(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            content={"detail": "Access denied from your region"},
+                        )
+                elif cfg["geoip_mode"] == "whitelist":
+                    if cfg["allow_codes"] and country_code not in cfg["allow_codes"]:
+                        logger.warning(f"Blocked IP {client_ip} - country {country_code} not in whitelist")
+                        return JSONResponse(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            content={"detail": "Access denied from your region"},
+                        )
 
         return await call_next(request)

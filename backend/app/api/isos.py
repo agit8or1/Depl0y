@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 from typing import List, Optional, Dict
 from datetime import datetime
 import os
+import time
 import hashlib
 import shutil
 import requests
@@ -26,6 +27,28 @@ logger = logging.getLogger(__name__)
 
 # In-memory progress tracking
 upload_progress: Dict[str, Dict] = {}
+
+# Finished upload entries are kept this long so the UI can read the final state, then
+# dropped; the dict is also capped so it cannot grow without bound.
+UPLOAD_PROGRESS_TTL = 3600
+UPLOAD_PROGRESS_MAX = 200
+
+
+def _finish_progress(upload_id: str, entry: Dict) -> None:
+    """Record a final (completed/error) state with the time it finished."""
+    entry["finished_at"] = time.time()
+    upload_progress[upload_id] = entry
+
+
+def _prune_upload_progress(now: Optional[float] = None) -> None:
+    """Drop finished entries older than the TTL; then the oldest finished beyond the cap."""
+    now = time.time() if now is None else now
+    for key in [k for k, v in upload_progress.items()
+                if v.get("finished_at") and now - v["finished_at"] > UPLOAD_PROGRESS_TTL]:
+        upload_progress.pop(key, None)
+    finished = sorted((v["finished_at"], k) for k, v in upload_progress.items() if v.get("finished_at"))
+    while len(upload_progress) > UPLOAD_PROGRESS_MAX and finished:
+        upload_progress.pop(finished.pop(0)[1], None)
 
 
 # Pydantic models
@@ -138,9 +161,10 @@ def download_iso_background(
             iso.checksum = "error"
             iso.is_available = False
             db.commit()
-        # Clean up files
-        if 'tmp_path' in locals() and os.path.exists(tmp_path):
-            os.remove(tmp_path)
+        # Clean up files (including a partly written decompressed copy)
+        for leftover in (locals().get('tmp_path'), locals().get('decompressed_path')):
+            if leftover and os.path.exists(leftover):
+                os.remove(leftover)
         if os.path.exists(storage_path):
             os.remove(storage_path)
     finally:
@@ -264,23 +288,28 @@ def process_iso_file(
         finally:
             db.close()
 
-        upload_progress[upload_id] = {
+        _finish_progress(upload_id, {
             "status": "completed",
             "progress": 100,
             "message": "Upload completed successfully",
             "checksum": checksum
-        }
+        })
 
     except Exception as e:
         logger.error(f"Error processing ISO: {e}")
-        upload_progress[upload_id] = {
+        _finish_progress(upload_id, {
             "status": "error",
             "progress": 0,
             "message": f"Error: {error_brief(e)}"
-        }
+        })
         # Clean up on error
         if os.path.exists(storage_path):
             os.remove(storage_path)
+    finally:
+        # The uploaded temp file (up to MAX_ISO_SIZE) must never outlive processing,
+        # whether the copy succeeded (already removed) or failed part-way.
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
 
 
 @router.get("/", response_model=List[ISOImageResponse])
@@ -367,6 +396,7 @@ async def upload_iso(
 
         # Generate upload ID for progress tracking
         upload_id = f"upload_{new_iso.id}"
+        _prune_upload_progress()
         upload_progress[upload_id] = {
             "status": "queued",
             "progress": 0,

@@ -1147,6 +1147,7 @@ class DeploymentService:
 
             # Create custom cloud-init user-data snippet to install packages and enable SSH password auth
             logger.info(f"Creating cloud-init user-data snippet for VM {vmid}")
+            temp_file = None
             try:
                 import subprocess
                 import tempfile
@@ -1234,9 +1235,13 @@ class DeploymentService:
                     logger.error(f"Failed to get node IP for {node.node_name}")
                     raise Exception(f"Failed to get node IP for {node.node_name}")
 
-                os.unlink(temp_file)
             except Exception as e:
                 logger.warning(f"Could not create custom cloud-init snippet: {e}")
+            finally:
+                # The snippet holds the VM's user-data (including its password); it was
+                # only removed on success before, so a failed upload left it in /tmp.
+                if temp_file and os.path.exists(temp_file):
+                    os.unlink(temp_file)
 
             # IMPORTANT: Regenerate cloud-init drive after configuration so the
             # new user/password/ssh-key/network-config actually land on the VM.

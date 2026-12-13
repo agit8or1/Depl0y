@@ -145,14 +145,21 @@ def test_login_keeps_timing_protection_for_unknown_users(db, monkeypatch):
     monkeypatch.setattr(auth, "get_password_hash", fake_hash)
     monkeypatch.setattr(auth, "verify_password", fake_verify)
     monkeypatch.setattr(auth.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(auth, "_TIMING_DUMMY_HASH", None)   # fresh process
 
     async def go(username):
         async with _client() as c:
             return await c.post(f"{API}/auth/login", json={"username": username, "password": "x"})
     r = asyncio.run(go("nobody"))
     assert r.status_code == 401
-    assert calls == {"hash": 1, "verify": 1}          # dummy bcrypt still runs for unknown users
+    # The dummy hash is computed once (lazily); the unknown-user path then does exactly
+    # one bcrypt verify, like a wrong password for a real user.
+    assert calls == {"hash": 1, "verify": 1}
     assert sleeps and all(0.001 <= d <= 0.05 for d in sleeps[:1])
+    for username in ("nobody", "someone-else"):
+        calls.update(hash=0, verify=0)
+        r = asyncio.run(go(username))
+        assert r.status_code == 401 and calls == {"hash": 0, "verify": 1}   # no per-request hash
     calls.update(hash=0, verify=0)
     r = asyncio.run(go("admin"))
     assert r.status_code == 401 and calls == {"hash": 0, "verify": 1}

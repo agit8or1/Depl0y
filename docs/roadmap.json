@@ -1,7 +1,7 @@
 {
   "$comment": "The Depl0y feature inventory: the single source of truth for the roadmap and every progress figure. Each feature has separate implementation, validation and readiness fields; see docs/STATUS_METHODOLOGY.md. Change a feature's fields in the same commit as the work, then run `python3 scripts/dev_status.py`.",
   "schema": 2,
-  "asOf": "2026-12-12",
+  "asOf": "2026-12-13",
   "categories": [
     {
       "id": "proxmox",
@@ -1341,8 +1341,8 @@
         "automated"
       ],
       "readiness": "ready",
-      "verified": "2026-12-12",
-      "note": "pytest on every push and PR (.github/workflows/security.yml). Since 2.2.124 it runs on Python 3.11, 3.12 and 3.13 from the hash-pinned lockfile; container-builds builds all three images and checks the backend image (patched versions, app import). On 2026-12-12: green on main for v2.2.128 (2397 backend tests on the final branch run)."
+      "verified": "2026-12-13",
+      "note": "pytest on every push and PR on Python 3.11, 3.12 and 3.13 from the hash-pinned lockfile, plus container-builds. On 2026-12-13, for v2.2.130: 2,444 passed with 1 warning (third-party WeasyPrint on hosts without libharfbuzz-subset0), down from 23,054 warnings on 2026-12-12. No warning is suppressed, and guard tests stop datetime.utcnow() and blocking calls in async code from coming back."
     },
     {
       "id": "readiness.dependency-audit",
@@ -1383,8 +1383,8 @@
         "automated"
       ],
       "readiness": "ready",
-      "verified": "2026-12-12",
-      "note": "Vitest and the production build on every push and PR. 434 tests are green on main for v2.2.128 (2026-12-12), including the pinia 4 / vue-router 5 upgrade. A Chromium smoke test of all 90 router paths in the isolated demo stack (old build against new) was run by hand for that upgrade; it is not in CI."
+      "verified": "2026-12-13",
+      "note": "Vitest and the production build on every push and PR: 566 tests for v2.2.130 (2026-12-13). tests/unit/sfcCompile.spec.js compiles every .vue file under src/ (123), including components no entry point imports, which the build never compiles; it would have caught the removed broken NotificationBell. A Chromium smoke test of all router paths was run by hand for the framework upgrades; it is not in CI."
     },
     {
       "id": "readiness.dev-status",

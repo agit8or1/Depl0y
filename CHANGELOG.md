@@ -5,6 +5,70 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.130] - 2026-12-13 🧹 Technical debt, performance and warning cleanup
+
+From the 2026-12-12 independent audit. Every change below is covered by tests.
+
+### Warnings: 23,054 → 1 (backend test suite, Python 3.12)
+
+The full backend suite now has 2,444 tests (40 new), and every one passes. Timed back to back on the three heaviest test
+files, the suite runs at the same speed as before: 322–359 s, against 323–367 s for the baseline. The two full-run
+totals, 1,542 s and 1,806 s, were measured hours apart under different machine load, so they are not comparable.
+
+- **`datetime.utcnow()` replaced.** The deprecated `datetime.utcnow()` is now `app.core.timeutil.utcnow()`
+  everywhere, including the model column defaults that caused 18,734 of the warnings. The helper returns the same
+  naive UTC value, so stored rows, comparisons, API timestamps and migrations are unchanged. A test fails if the old
+  call comes back.
+- **Pydantic v2 APIs:** `ConfigDict`, `SettingsConfigDict`, `field_validator` and `model_dump`.
+- **SQLAlchemy 2.0 APIs.**
+- **FastAPI:** startup moved to a lifespan handler, in the same order.
+- **pytest-asyncio:** the fixture loop scope is now set explicitly.
+- **Legacy BMC TLS context:** uses `TLSVersion.MINIMUM_SUPPORTED`. It still talks to TLS 1.0-only iDRAC 7/8 (tested
+  against a TLS 1.0 server), and strict contexts still refuse TLS 1.0.
+- **OVA extraction** uses tarfile's safe `filter="data"`. Python 3.14 makes this the default.
+- **libharfbuzz-subset0**, which WeasyPrint will require, is now installed by `install.sh` and CI. The Docker images
+  already had it.
+- **No warning is suppressed.** The one remaining warning comes from WeasyPrint on hosts without that library.
+
+### Performance
+
+- **Login no longer blocks the server.** bcrypt and the anti-timing delay used to run on the event loop, so each
+  login stalled every other request. With 20 concurrent logins, total time went from 8.12 s to 1.86 s, and
+  `/health` p95 from 8,080 ms to 444 ms. Known and unknown usernames now cost exactly one bcrypt check each.
+- **Outbound calls:** RAG and GeoIP calls use a shared async HTTP client with the same timeouts. RAG query took
+  4.73 s and now takes 1.66 s; GeoIP lookup took 4.43 s and now takes 1.53 s (20 concurrent).
+- **VM import jobs** no longer block the event loop. Uploads and SSH run in worker threads, and certificate pinning
+  is kept. A cancelled job is marked interrupted and its temporary files are cleaned up.
+- **IP filter:** the per-request IP filter is cached for 5 s, and every security change clears the cache, so a ban
+  applies on the very next request. Before, it ran 3–4 database queries on every request.
+- **GeoIP:** a new visitor's country lookup no longer blocks the event loop, and its cache is bounded.
+- **Background tabs:** frontend polling pauses while the tab is hidden and refreshes when it is shown again. A
+  dashboard left in a background tab drops from about 54 requests a minute to 0.
+
+### Fixed
+
+- **Temporary files left behind** in `/tmp`:
+  - The cloud-init snippet, containing the VM password, after a failed deploy.
+  - Every PDF documentation export.
+  - Failed ISO uploads and partial ISO decompressions.
+- **Scheduler:** rescheduling a job no longer hides every error, only "job not found".
+- **Unused notification bell removed.** A duplicate, unused component (`components/NotificationBell.vue`) did not
+  compile. Its N/Escape keyboard shortcut moved to the active bell. A new test compiles every Vue component,
+  including ones no page imports.
+
+### Security and dependencies
+
+- **Dependencies:** fastapi 0.168.0, pyotp 2.12.5, jsdom 31.2.0 and vue-router 5.7.1. The lockfiles were regenerated
+  with hashes, and `npm audit` reports 0.
+- **gitleaks:** all three secret-pattern candidates are false positives: two public OpenPGP key fingerprints and a
+  synthetic test fixture. Each got a narrow, documented allowlist entry, and full-history scans report 0.
+
+### Code quality
+
+- **Lint:** dead code (unused imports, empty f-strings, redefinitions, stale noqa) went from 148 findings to 1.
+  Total lint findings went from 5,224 to 4,965.
+- **Database:** no N+1 query patterns in the 13 busiest list endpoints. Query counts stay flat as hosts are added,
+  and tests check it.
 ## [2.2.129] - 2026-12-12 🏷️ No more duplicate cloud image names after an upgrade
 
 ### Fixed

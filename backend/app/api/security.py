@@ -4,12 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import datetime
 
 from app.core.database import get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error
-from app.api.auth import require_admin, get_current_user, get_totp_policy, TOTP_POLICY_VALUES
+from app.api.auth import require_admin, get_totp_policy, TOTP_POLICY_VALUES
 from app.models.database import SystemSettings
 from app.models.security import (
     FailedLoginAttempt,

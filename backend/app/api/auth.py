@@ -1,9 +1,9 @@
 """Authentication API routes"""
 from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional, Set
 from datetime import datetime, timedelta
 import ipaddress
@@ -143,7 +143,6 @@ def _store_refresh_token(
     expires_delta_days: int = 30,
 ) -> RefreshToken:
     """Persist a refresh token hash to the database."""
-    from app.core.config import settings
     expires_at = utcnow() + timedelta(days=expires_delta_days)
     rt = RefreshToken(
         user_id=user_id,
@@ -479,8 +478,8 @@ def accessible_host_ids(user: User, db: Session) -> Optional[Set[int]]:
     from app.models.database import UserHostPermission
     rows = db.query(UserHostPermission.host_id).filter(
         UserHostPermission.user_id == user.id,
-        (UserHostPermission.can_view == True) | (UserHostPermission.can_manage == True)  # noqa: E712
-        | (UserHostPermission.can_admin == True),  # noqa: E712
+        (UserHostPermission.can_view == True) | (UserHostPermission.can_manage == True)
+        | (UserHostPermission.can_admin == True),
     ).all()
     return {r[0] for r in rows}
 
@@ -805,7 +804,6 @@ def _finalize_login(
     user_agent: str,
 ) -> dict:
     """Complete a successful login: update last_login, create tokens, store refresh token."""
-    import random
 
     is_first_login = user.last_login is None
     user.last_login = utcnow()

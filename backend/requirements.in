@@ -10,7 +10,7 @@
 # critical advisories, dropped Python 3.10.
 
 # FastAPI and web framework
-fastapi==0.163.2
+fastapi==0.168.0
 uvicorn[standard]==0.56.0
 python-multipart==0.0.34
 starlette==1.10.0

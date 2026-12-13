@@ -197,7 +197,7 @@ async def save_pagerduty_settings(
     except Exception:
         existing = {}
 
-    new_data = data.dict()
+    new_data = data.model_dump()
     # Preserve existing keys if masked values submitted
     for k in ("integration_key", "routing_key"):
         v = new_data.get(k, "")
@@ -253,7 +253,7 @@ def _merge_influx(db: Session, data: InfluxDBSettings, encrypt: bool) -> Dict[st
     otherwise decrypted for immediate use."""
     from app.services import influx_export
     existing = influx_export.normalize(influx_export.load_raw(db))
-    new_data = data.dict()
+    new_data = data.model_dump()
     for k in influx_export.SECRET_FIELDS:
         v = new_data.get(k) or ""
         if influx_export.is_masked(v):
@@ -341,7 +341,7 @@ async def save_oidc_settings(
     from app.core.security import encrypt_data
 
     existing = oidc_svc.load_settings(db)
-    new = data.dict()
+    new = data.model_dump()
     try:
         provider_url = oidc_svc.validate_issuer_url(new["provider_url"]) if (new.get("provider_url") or "").strip() else ""
         callback_url = oidc_svc.validate_callback_url(new["callback_url"]) if (new.get("callback_url") or "").strip() else ""

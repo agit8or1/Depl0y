@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import List
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, ConfigDict
 from app.core.database import get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error, error_message, error_brief
@@ -50,8 +50,7 @@ class CloudImageResponse(BaseModel):
     download_status: str
     is_available: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/", response_model=List[CloudImageResponse])

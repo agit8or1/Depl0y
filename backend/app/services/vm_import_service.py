@@ -254,7 +254,10 @@ def extract_ova(ova_path: str, extract_dir: str) -> Optional[str]:
     try:
         with tarfile.open(ova_path, "r") as tar:
             safe = list(_safe_tar_members(tar, extract_dir))
-            tar.extractall(extract_dir, members=safe)
+            # PEP 706 "data" filter on top of _safe_tar_members (also strips setuid/
+            # special bits). Feature-detected: Python 3.11 before 3.11.4 lacks it.
+            kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            tar.extractall(extract_dir, members=safe, **kw)
     except Exception as e:
         logger.warning(f"tarfile extraction failed: {e}. Trying zip...")
         try:

@@ -100,7 +100,7 @@ def _readings(db: Session, keys: Sequence[str], since: datetime) -> Dict[str, Li
     rows = (db.query(BmcReading.bmc_key, BmcReading.captured_at, BmcReading.consumed_watts)
             .filter(BmcReading.bmc_key.in_(list(keys)),
                     BmcReading.captured_at >= since,
-                    BmcReading.reachable == True,  # noqa: E712
+                    BmcReading.reachable == True,
                     BmcReading.consumed_watts.isnot(None))
             .all())
     for key, at, watts in rows:
@@ -173,7 +173,7 @@ def build_summary(db: Session, nodes: Sequence[ProxmoxNode], bmc_cache: Dict[str
                 PBSServer.idrac_hostname.isnot(None), PBSServer.idrac_hostname != ""):
             other_names[f"pbs:{i}"] = name
         for i, name in db.query(StandaloneBMC.id, StandaloneBMC.name).filter(
-                StandaloneBMC.is_active == True):  # noqa: E712
+                StandaloneBMC.is_active == True):
             other_names[f"standalone:{i}"] = name
     other_keys = list(other_names)
 

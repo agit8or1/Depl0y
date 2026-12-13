@@ -4,8 +4,10 @@ Alert rules engine — runs periodically to check conditions and fire alerts
 import threading
 import time
 import logging
+
+from app.core.logsafe import log_safe
 from datetime import datetime, timedelta
-from typing import Dict, Any, Optional, List
+from typing import Dict, Optional, List
 from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
@@ -271,7 +273,9 @@ class AlertEngine:
                             continue
                         try:
                             storage_list = svc.proxmox.nodes(node_name).storage.get(content="images")
-                        except Exception:
+                        except Exception as exc:
+                            logger.debug("alert scan: storage list failed on node %s (host %s): %s",
+                                         log_safe(node_name), log_safe(getattr(host, "name", "?")), log_safe(exc))
                             continue
                         for store in storage_list:
                             total = store.get("total", 0)
@@ -361,7 +365,9 @@ class AlertEngine:
                             continue
                         try:
                             vms = svc.proxmox.nodes(node_name).qemu.get()
-                        except Exception:
+                        except Exception as exc:
+                            logger.debug("alert scan: VM list failed on node %s (host %s): %s",
+                                         log_safe(node_name), log_safe(getattr(host, "name", "?")), log_safe(exc))
                             continue
                         # Recent + still-running tasks that touched a VM. We accept anything
                         # in the last 10 minutes, plus all currently-running tasks regardless
@@ -584,7 +590,7 @@ class AlertEngine:
 
     def _evaluate_user_rule(self, db, rule):
         """Evaluate a single user-configured rule."""
-        from app.models.alert_models import AlertRule, AlertEvent
+        from app.models.alert_models import AlertEvent
         from app.models.database import Notification, User, UserRole
 
         rule_key = f"user_rule:{rule.id}"

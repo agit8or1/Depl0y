@@ -36,14 +36,14 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 export default {
   name: 'RunningTasksWidget',
   setup() {
     const tasks = ref([])
-    let timer = null
 
     const fetch = async () => {
       try {
@@ -60,8 +60,7 @@ export default {
       return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 5000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 5000)
 
     return { tasks, elapsed }
   }

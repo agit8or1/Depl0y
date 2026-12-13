@@ -5,10 +5,8 @@ live polling to keep the generation step fast and non-intrusive.
 """
 from __future__ import annotations
 
-import json
 import logging
 import statistics
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -19,7 +17,6 @@ from app.models.database import (
     ProxmoxNode,
     VirtualMachine,
     PBSServer,
-    VMStatus,
     NodeMetricSnapshot,
 )
 from app.core.timeutil import utcnow

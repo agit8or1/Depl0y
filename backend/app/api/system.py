@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import api_error, error_message, error_brief
 from app.models.database import SystemSettings
-from app.api.auth import get_current_user, require_admin
+from app.api.auth import require_admin
 from app.models import User
 from typing import Dict, Any, Optional
 import logging

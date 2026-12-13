@@ -78,7 +78,7 @@ def _gib(n: int) -> str:
 def _safe(fn, default=None):
     try:
         return fn()
-    except Exception as exc:  # noqa: BLE001 - an optional read must not abort the preview
+    except Exception as exc:
         logger.debug("node_evacuation: optional call failed: %s", exc)
         return default
 
@@ -87,7 +87,7 @@ def _try(fn):
     """(value, None) or (None, error text)."""
     try:
         return fn(), None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return None, str(exc)
 
 
@@ -788,7 +788,7 @@ def start_job(host_id, node, plan_id, user_id, entries, pve, target=None) -> Job
     def run():
         try:
             (target or run_evacuation)(pve, job, entries)
-        except Exception as exc:  # noqa: BLE001 - keep the job record truthful
+        except Exception as exc:
             logger.exception("evacuation %s crashed", job.id)
             job.error = str(exc)
             job.status = "failed"
@@ -832,7 +832,7 @@ def wait_task(pve, upid, node, timeout, vmid=None):
         try:
             st = pve.nodes(tnode).tasks(upid).status.get()
             misses = 0
-        except Exception as exc:  # noqa: BLE001 - a node can drop out for a moment
+        except Exception as exc:
             misses += 1
             if misses >= 10:
                 cur = _safe(lambda: locate(pve, vmid), None) if vmid is not None else None
@@ -972,7 +972,7 @@ def _move(pve, job, source, e):
     job.log(f"{sid}: migrating to {e['target']} ({', '.join(f'{k}={v}' for k, v in params.items())})")
     try:
         upid = api.migrate.post(**params)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         job.set(sid, status="failed", detail=f"Proxmox refused the migration: {exc}", location=source)
         if e["method"] == "cold":
             _restart_after_failed_cold(pve, job, e, source)
@@ -996,7 +996,7 @@ def _move(pve, job, source, e):
         tapi = _guest_api(pve, e["target"], e["vmtype"], e["vmid"])
         try:
             sok, swhy, _ = wait_task(pve, tapi.status.start.post(), e["target"], 600)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             sok, swhy = False, str(exc)
         if not sok:
             job.set(sid, status="failed", location=e["target"],
@@ -1023,7 +1023,7 @@ def _restart_after_failed_cold(pve, job, e, source):
     api = _guest_api(pve, source, e["vmtype"], e["vmid"])
     try:
         ok, why, _ = wait_task(pve, api.status.start.post(), source, 600)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         ok, why = False, str(exc)
     r = job.results[e["sid"]]
     job.set(e["sid"], detail=r["detail"] + (f"; started again on {source}" if ok
@@ -1042,7 +1042,7 @@ def run_evacuation(pve, job: Job, entries: list):
         job.set(sid, status="rechecking", detail=f"checking {e['target']} again")
         try:
             verdict, info = recheck(pve, source, e)
-        except Exception as exc:  # noqa: BLE001 - a recheck that cannot read the cluster must not move
+        except Exception as exc:
             verdict, info = "skip", f"could not re-check the placement: {exc}"
         if verdict == "done":
             job.set(sid, status="already_moved", detail=info, location=e["target"])
@@ -1059,7 +1059,7 @@ def run_evacuation(pve, job: Job, entries: list):
             continue
         try:
             outcome = _move(pve, job, source, e)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             job.set(sid, status="failed", detail=f"unexpected error: {exc}")
             outcome = "failed"
         job.log(f"{sid}: {job.results[sid]['status']}: {job.results[sid]['detail']}")

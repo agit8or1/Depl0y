@@ -4,7 +4,7 @@ import ssl
 import logging
 import os
 import time
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 
 import requests
 from pyVmomi import vim

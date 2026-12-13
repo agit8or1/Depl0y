@@ -31,7 +31,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 function fmtGB (bytes) {
@@ -46,7 +47,6 @@ export default {
   setup () {
     const loading = ref(true)
     const nodes = ref([])
-    let timer = null
 
     const barH = 44
     const barW = 0 // unused but keep for compat
@@ -89,8 +89,7 @@ export default {
       }
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 30000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 30000)
 
     return { loading, nodes, fmtGB, usagePct, barH, barW }
   }

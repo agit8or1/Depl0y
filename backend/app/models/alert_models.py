@@ -1,7 +1,6 @@
 """
 SQLAlchemy models for the alert rules engine.
 """
-from datetime import datetime
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Text
 from app.models.database import Base
 from app.core.timeutil import utcnow

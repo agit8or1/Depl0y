@@ -1,9 +1,9 @@
 """Authentication API routes"""
 from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional, Set
 from datetime import datetime, timedelta
 import ipaddress
@@ -11,6 +11,7 @@ import qrcode
 import io
 import base64
 import secrets
+import threading
 import string
 import asyncio
 import hashlib
@@ -31,6 +32,22 @@ from app.core.security import (
 from app.core.timeutil import utcnow
 from app.models import User, UserRole
 from app.models.database import ApiKey, TotpBackupCode, RefreshToken
+
+# A bcrypt hash verified for unknown usernames so that path costs the same as a wrong
+# password for a real user: exactly one bcrypt verify. Computed once, lazily (hashing on
+# every request doubled the cost of the unknown-user path and made it distinguishable).
+_TIMING_DUMMY_HASH: Optional[str] = None
+_TIMING_DUMMY_LOCK = threading.Lock()
+
+
+def _timing_dummy_hash() -> str:
+    global _TIMING_DUMMY_HASH
+    if _TIMING_DUMMY_HASH is None:
+        with _TIMING_DUMMY_LOCK:
+            if _TIMING_DUMMY_HASH is None:
+                _TIMING_DUMMY_HASH = get_password_hash("dummy_password_for_timing_protection")
+    return _TIMING_DUMMY_HASH
+
 
 router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=False)
@@ -126,7 +143,6 @@ def _store_refresh_token(
     expires_delta_days: int = 30,
 ) -> RefreshToken:
     """Persist a refresh token hash to the database."""
-    from app.core.config import settings
     expires_at = utcnow() + timedelta(days=expires_delta_days)
     rt = RefreshToken(
         user_id=user_id,
@@ -462,8 +478,8 @@ def accessible_host_ids(user: User, db: Session) -> Optional[Set[int]]:
     from app.models.database import UserHostPermission
     rows = db.query(UserHostPermission.host_id).filter(
         UserHostPermission.user_id == user.id,
-        (UserHostPermission.can_view == True) | (UserHostPermission.can_manage == True)  # noqa: E712
-        | (UserHostPermission.can_admin == True),  # noqa: E712
+        (UserHostPermission.can_view == True) | (UserHostPermission.can_manage == True)
+        | (UserHostPermission.can_admin == True),
     ).all()
     return {r[0] for r in rows}
 
@@ -788,7 +804,6 @@ def _finalize_login(
     user_agent: str,
 ) -> dict:
     """Complete a successful login: update last_login, create tokens, store refresh token."""
-    import random
 
     is_first_login = user.last_login is None
     user.last_login = utcnow()
@@ -926,8 +941,7 @@ async def login(credentials: LoginRequest, request: Request, response: Response,
     def _check_password() -> bool:
         if stored_hash is not None:
             return verify_password(credentials.password, stored_hash)
-        dummy_hash = get_password_hash("dummy_password_for_timing_protection")
-        verify_password(credentials.password, dummy_hash)
+        verify_password(credentials.password, _timing_dummy_hash())
         return False
 
     password_valid = await run_in_threadpool(_check_password)

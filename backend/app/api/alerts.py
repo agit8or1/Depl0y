@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from app.core.database import get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error
-from app.api.auth import require_admin, get_current_user
+from app.api.auth import require_admin
 from app.models.database import User
 import logging
 from app.core.timeutil import utcnow

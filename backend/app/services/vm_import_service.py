@@ -2,7 +2,6 @@
 import os
 import re
 import json
-import time
 import shutil
 import tarfile
 import zipfile
@@ -383,7 +382,7 @@ def _ssh_run(host_addr: str, command: str, timeout: int = 120) -> subprocess.Com
             "ssh",
             *openssh_options(host_addr),
             "-o", "BatchMode=yes",
-            "-o", f"ConnectTimeout=30",
+            "-o", "ConnectTimeout=30",
             f"root@{host_addr}",
             command,
         ],

@@ -68,7 +68,7 @@ def deliver(db, run, schedule) -> Dict[str, str]:
 
     # In-app (always)
     try:
-        recipients = {u.id for u in db.query(User).filter(User.is_active == True,  # noqa: E712
+        recipients = {u.id for u in db.query(User).filter(User.is_active == True,
                                                           User.role == UserRole.ADMIN).all()}
         if schedule.created_by_user_id:
             recipients.add(schedule.created_by_user_id)

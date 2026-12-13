@@ -182,7 +182,7 @@ def _start(key: str, meta: Dict[str, Any], packages: Optional[List[str]],
             from app.services.task_tracker import task_tracker
             task_tracker.register(job_id, tracker["host_id"], tracker["node"], tracker["description"],
                                   user_id=tracker.get("user_id"), task_type="aptupgrade")
-        except Exception as exc:  # noqa: BLE001 - the running-tasks bar is cosmetic
+        except Exception as exc:
             logger.debug("task_tracker register failed for %s (non-fatal): %s", job_id, exc)
     threading.Thread(target=_run, args=(job_id, command, runner), daemon=True,
                      name=f"apt-upgrade-{key}").start()
@@ -206,7 +206,7 @@ def _run(job_id: str, command: str, runner) -> None:
             error = "the command ended without reporting an exit status (connection lost?)"
         else:
             error = f"apt-get exited with code {exit_code}"
-    except Exception as exc:  # noqa: BLE001 - every failure ends up in the job
+    except Exception as exc:
         error = f"SSH command failed: {str(exc)[-500:]}"
         _append(job_id, error)
     with _lock:
@@ -221,7 +221,7 @@ def _run(job_id: str, command: str, runner) -> None:
     try:
         from app.services.task_tracker import task_tracker
         task_tracker.update_status(job_id, "stopped", "OK" if status == "ok" else error)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("task_tracker update failed for %s: %s", job_id, exc)
     if ev:
         ev.set()
@@ -321,7 +321,7 @@ def pbs_ssh_credentials(server):
     from app.core.security import decrypt_data
     try:
         password = decrypt_data(server.password)
-    except Exception:  # noqa: BLE001 - same fallback as time_sync: a value stored before encryption
+    except Exception:
         password = server.password
     return user, password
 

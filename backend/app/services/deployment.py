@@ -13,18 +13,17 @@ from app.models import (
 from app.core.timeutil import utcnow
 from app.services.proxmox import ProxmoxService
 from app.services.cloudinit import (
-    CloudInitService, build_deploy_user_data, check_cpu_baseline, deploy_snippet_extension,
+    build_deploy_user_data, check_cpu_baseline, deploy_snippet_extension,
     resolve_os_family,
 )
 from app.services.vmid_reservations import release_vmid, reserve_vmid
-from app.core.security import encrypt_data, decrypt_data
+from app.core.security import decrypt_data
 import logging
 from app.services.host_ssh import ssh_address
 from app.services.ssh_trust import openssh_options, pve_hop_options
 import re
 import time
 import shlex
-from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +129,7 @@ class DeploymentService:
                         else:
                             logger.error(f"Failed to unlock VM {vmid} via SSH: {unlock_result.stderr}")
                     else:
-                        logger.error(f"Failed to get node IP for lock removal")
+                        logger.error("Failed to get node IP for lock removal")
 
                 except Exception as lock_err:
                     logger.error(f"Failed to remove lock from VM {vmid}: {lock_err}")
@@ -237,7 +236,7 @@ class DeploymentService:
                             else:
                                 logger.error(f"Failed to remove lock file: {cleanup_result.stderr}")
                         else:
-                            logger.error(f"Failed to get node IP for lock cleanup")
+                            logger.error("Failed to get node IP for lock cleanup")
 
                 # If not a lock error, or retry failed, re-raise
                 raise
@@ -505,7 +504,7 @@ class DeploymentService:
             # NOTE: Cloud-init only works with cloud images, not ISO deployments
             # ISO deployments always require manual setup through the installer
             logger.info(f"ISO deployment for {vm.os_type.value} - manual OS installation required")
-            vm.status_message = f"VM created from ISO. Boot VM to begin OS installation..."
+            vm.status_message = "VM created from ISO. Boot VM to begin OS installation..."
             self.db.commit()
 
             # Start VM
@@ -720,7 +719,6 @@ class DeploymentService:
         """Deploy a VM from a cloud image using API-only approach (no SSH required)"""
         try:
             import time
-            from app.services.cloudinit import CloudInitService
 
             vm.status_message = f"Preparing cloud image: {cloud_image.name}..."
             self.db.commit()
@@ -768,7 +766,6 @@ class DeploymentService:
 
             # FULLY AUTOMATED TEMPLATE-BASED APPROACH
             # Automatically creates templates as needed, then clones instantly
-            import time
             import subprocess
 
             # Make template VMID node-specific to avoid conflicts
@@ -835,7 +832,7 @@ class DeploymentService:
 
             # Create template automatically if needed
             if not template_exists:
-                vm.status_message = f"Setting up cloud image (first time - takes ~5 min)..."
+                vm.status_message = "Setting up cloud image (first time - takes ~5 min)..."
                 self.db.commit()
                 logger.info(f"Template {template_vmid} not found, creating automatically...")
 
@@ -856,15 +853,15 @@ class DeploymentService:
 
                     if "Permission denied" in error_msg or "Host key verification failed" in error_msg:
                         raise Exception(
-                            f"SSH access not configured. Please run this ONE-TIME setup command:\n\n"
-                            f"    sudo /tmp/enable_cloud_images.sh\n\n"
-                            f"After that, cloud images will deploy automatically!"
+                            "SSH access not configured. Please run this ONE-TIME setup command:\n\n"
+                            "    sudo /tmp/enable_cloud_images.sh\n\n"
+                            "After that, cloud images will deploy automatically!"
                         )
                     else:
                         raise Exception(f"Failed to create cloud image template: {error_msg}")
 
             # Clone template to create VM (pure API - instant!)
-            vm.status_message = f"Cloning cloud image template..."
+            vm.status_message = "Cloning cloud image template..."
             self.db.commit()
 
             # Clone from the node where the template actually exists
@@ -1075,7 +1072,7 @@ class DeploymentService:
             else:
                 # Default: disk first for cloud images
                 config_update['boot'] = 'order=scsi0;net0'
-                logger.info(f"Using default boot order: order=scsi0;net0")
+                logger.info("Using default boot order: order=scsi0;net0")
 
             # Set onboot (start at boot) if specified
             if hasattr(vm, 'onboot') and vm.onboot is not None:
@@ -1150,6 +1147,7 @@ class DeploymentService:
 
             # Create custom cloud-init user-data snippet to install packages and enable SSH password auth
             logger.info(f"Creating cloud-init user-data snippet for VM {vmid}")
+            temp_file = None
             try:
                 import subprocess
                 import tempfile
@@ -1237,9 +1235,13 @@ class DeploymentService:
                     logger.error(f"Failed to get node IP for {node.node_name}")
                     raise Exception(f"Failed to get node IP for {node.node_name}")
 
-                os.unlink(temp_file)
             except Exception as e:
                 logger.warning(f"Could not create custom cloud-init snippet: {e}")
+            finally:
+                # The snippet holds the VM's user-data (including its password); it was
+                # only removed on success before, so a failed upload left it in /tmp.
+                if temp_file and os.path.exists(temp_file):
+                    os.unlink(temp_file)
 
             # IMPORTANT: Regenerate cloud-init drive after configuration so the
             # new user/password/ssh-key/network-config actually land on the VM.
@@ -1409,7 +1411,7 @@ pvesh create /nodes/{target_node}/qemu \\
         # Step 2: Upload cloud image to the cluster host
         # In a Proxmox cluster, storage is typically shared or accessible via the cluster
         # We upload to the cluster host and execute commands there that target the specific node
-        logger.info(f"Uploading cloud image to cluster host...")
+        logger.info("Uploading cloud image to cluster host...")
         # cloud_image_path is derived from a validated filename; no interpolation risk.
         result = subprocess.run(
             [
@@ -1632,9 +1634,9 @@ echo "✓ Template {template_vmid} creation complete!"
         # Provide helpful error message
         if not host.password:
             logger.error(f"Could not configure SSH for {host.hostname}: No password stored")
-            logger.info(f"To enable cloud image support, you must either:")
-            logger.info(f"1. Add the Proxmox root password in Settings > Proxmox Hosts > Edit Host")
-            logger.info(f"2. OR manually configure SSH key by running on this server:")
+            logger.info("To enable cloud image support, you must either:")
+            logger.info("1. Add the Proxmox root password in Settings > Proxmox Hosts > Edit Host")
+            logger.info("2. OR manually configure SSH key by running on this server:")
             logger.info(f"   cat /opt/depl0y/.ssh/id_rsa.pub | ssh root@{ssh_address(host)} 'cat >> ~/.ssh/authorized_keys'")
         else:
             logger.warning(f"Could not automatically configure SSH for {host.hostname}")
@@ -1768,7 +1770,7 @@ echo "Template {template_vmid} created successfully"
             logger.info(result.stdout.decode())
 
         except subprocess.TimeoutExpired:
-            raise Exception(f"Template creation timed out after 10 minutes")
+            raise Exception("Template creation timed out after 10 minutes")
         except Exception as e:
             logger.error(f"Error creating template: {e}")
             raise
@@ -1839,10 +1841,7 @@ echo "Template {template_vmid} created successfully"
             cloud_image: CloudImage model instance
             storage: Storage pool to use
         """
-        import requests
-        import os
         import subprocess
-        import tempfile
 
         logger.info(f"Creating cloud template {template_vmid} for {cloud_image.name}")
 
@@ -1949,7 +1948,7 @@ echo "Template {template_vmid} created successfully"
                 timeout=600  # 10 minute timeout for upload
             )
 
-            logger.info(f"Cloud image uploaded, creating template via SSH")
+            logger.info("Cloud image uploaded, creating template via SSH")
 
             # Run the script via SSH
             result = subprocess.run(

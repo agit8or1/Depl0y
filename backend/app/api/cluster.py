@@ -1,5 +1,5 @@
 """Cluster operations API: tasks, replication, evacuation, event log, cluster config/join"""
-from fastapi import APIRouter, Depends, HTTPException, Body
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import Optional, List
 from pydantic import BaseModel

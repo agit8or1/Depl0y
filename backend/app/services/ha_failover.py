@@ -106,7 +106,7 @@ def guest_volumes(vmtype: str, config: dict) -> dict:
 def _safe(fn, default=None):
     try:
         return fn()
-    except Exception as exc:  # noqa: BLE001 - a missing optional endpoint must not abort planning
+    except Exception as exc:
         logger.debug("ha_failover: optional call failed: %s", exc)
         return default
 
@@ -303,7 +303,7 @@ def build_plan(f: dict) -> dict:
     if plan["mode"]:
         _check(checks, "ok", "Storage supports failover",
                "Shared storage: no data loss." if plan["mode"] == "shared" else
-               f"ZFS: replicated every 2 minutes, so up to ~2 minutes of changes can be lost.")
+               "ZFS: replicated every 2 minutes, so up to ~2 minutes of changes can be lost.")
         if not candidates:
             _check(checks, "fail", "No failover node",
                    "No other online node with the HA service running can use all of this guest's storage.")

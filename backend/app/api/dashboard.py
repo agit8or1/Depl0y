@@ -246,9 +246,7 @@ async def get_dashboard_summary(
     """All-in-one summary for the dashboard: vm counts, nodes, storage, failed tasks, active users."""
     from app.services.proxmox import ProxmoxService
     from app.models.database import AuditLog
-    from sqlalchemy import desc
-    from datetime import datetime, timedelta
-    import time
+    from datetime import timedelta
 
     active_hosts = scope_to_hosts(
         db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True), ProxmoxHost.id, current_user, db
@@ -362,10 +360,8 @@ async def get_dashboard_alerts(
     db: Session = Depends(get_db),
 ):
     """Compute and return dashboard alerts: offline nodes, storage near full, failed backups, etc."""
-    from app.services.proxmox import ProxmoxService
     from app.models.database import AuditLog
-    from sqlalchemy import desc
-    from datetime import datetime, timedelta
+    from datetime import timedelta
 
     alerts = []
     cutoff_24h = utcnow() - timedelta(hours=24)
@@ -410,7 +406,7 @@ async def get_dashboard_alerts(
         alerts.append({
             "severity": "error",
             "type": "failed_backup",
-            "title": f"Backup job failed",
+            "title": "Backup job failed",
             "detail": f"Action: {log.action} — by {username} at {log.timestamp.strftime('%H:%M')}",
         })
 

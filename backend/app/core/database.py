@@ -40,8 +40,8 @@ def init_db():
     Initialize database tables
     """
     from app.models.database import Base
-    import app.models.security       # ensure security tables are registered   # noqa: F401
-    import app.models.alert_models   # ensure alert tables are registered      # noqa: F401
+    import app.models.security       # ensure security tables are registered
+    import app.models.alert_models   # ensure alert tables are registered
     import app.models.analysis_models  # ensure analysis tables are registered # noqa: F401
     Base.metadata.create_all(bind=engine)
 

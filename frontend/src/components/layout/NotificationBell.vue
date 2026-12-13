@@ -123,6 +123,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
+import { usePolling } from '@/composables/usePolling.js'
 
 const POLL_INTERVAL = 30_000
 
@@ -252,19 +253,17 @@ export default {
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
-    let pollTimer = null
+    // Polls every 30 s, paused while the tab is hidden (usePolling).
+    usePolling(poll, POLL_INTERVAL)
 
     onMounted(() => {
       document.addEventListener('mousedown', onClickOutside)
       document.addEventListener('keydown', onKeydown)
-      poll()
-      pollTimer = setInterval(poll, POLL_INTERVAL)
     })
 
     onBeforeUnmount(() => {
       document.removeEventListener('mousedown', onClickOutside)
       document.removeEventListener('keydown', onKeydown)
-      if (pollTimer) clearInterval(pollTimer)
     })
 
     return {

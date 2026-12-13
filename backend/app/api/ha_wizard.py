@@ -132,7 +132,7 @@ def _start_job(kind: str, description: str, user, target):
         try:
             target(progress)
             job["status"] = "done"
-        except Exception as exc:  # noqa: BLE001 - report any Proxmox error to the wizard
+        except Exception as exc:
             logger.error("ha_wizard job %s failed: %s", job_id, exc)
             job["error"] = error_brief(exc)
             job["status"] = "failed"

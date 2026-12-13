@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
 import subprocess
 import logging
-from app.api.auth import get_current_user, require_admin
+from app.api.auth import require_admin
 from app.core.errors import api_error
 from app.models import User
 

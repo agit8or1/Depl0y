@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.auth import accessible_host_ids, get_current_user, require_admin, require_operator
+from app.api.auth import accessible_host_ids, require_admin, require_operator
 from app.core.errors import api_error
 from app.core.database import get_db
 from app.models import User

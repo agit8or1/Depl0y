@@ -141,7 +141,6 @@ def check_updates(system_id: str, bios_version: str, idrac_version: str) -> dict
             "checked_at": ISO timestamp,
         }
     """
-    from datetime import datetime
     result = {"bios": None, "idrac": None, "checked_at": utcnow().isoformat()}
 
     if not system_id:

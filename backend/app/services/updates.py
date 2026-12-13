@@ -4,14 +4,11 @@ from app.core.logsafe import log_safe
 from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
 from app.models import VirtualMachine, UpdateLog, OSType
-from app.services.proxmox import ProxmoxService
-from app.models import ProxmoxHost, ProxmoxNode
 import paramiko
 from app.services.ssh_hw import SSH_DISABLED_ALGORITHMS
 from app.services.ssh_trust import ssh_connect
 import logging
 import re
-from datetime import datetime
 from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)

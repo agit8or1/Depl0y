@@ -61,7 +61,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 const HISTORY_LEN = 20
@@ -97,7 +98,6 @@ export default {
     // Map: key -> { key, label, netin, netout, histIn[], histOut[] }
     const nodesMap = ref({})
     const nodes = ref([])
-    let timer = null
 
     const pushHistory = (arr, val) => {
       arr.push(val)
@@ -168,8 +168,7 @@ export default {
       }
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 10000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 10000)
 
     return { loading, nodes, fmtBps, sparkPath, sparkArea }
   }

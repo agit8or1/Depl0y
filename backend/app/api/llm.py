@@ -1,7 +1,6 @@
 """LLM Deployment API routes"""
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -1511,7 +1510,7 @@ _apply_jobs: dict = {}  # job_id → {status, output, error, created_at}
 
 def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password):
     """Execute tuning commands via SSH, streaming output to the job store."""
-    import paramiko, shlex, time as _t
+    import shlex, time as _t
     job = _apply_jobs[job_id]
     try:
         client = ssh_connect(ip, username=username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
@@ -1758,7 +1757,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
     Uses short, independent SSH sessions for each poll so NAT timeouts and
     SSH keepalive issues can never stall a large model download.
     """
-    import paramiko as _pm, shlex, time as _t, re as _re
+    import shlex, time as _t, re as _re
 
     job = _apply_jobs[job_id]
     log_file = f"/tmp/depl0y-pull-{job_id}.log"
@@ -1956,7 +1955,7 @@ async def delete_ollama_model(
 
 def _ssh_run_quick(ip: str, username: str, password: str, cmd: str, timeout: int = 15) -> str:
     """Open a short SSH session, run one command, return stdout."""
-    import paramiko as _pm, shlex
+    import shlex
     c = ssh_connect(ip, username=username, password=password, timeout=15, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
     stdin, stdout, _ = c.exec_command(
         f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
@@ -2058,7 +2057,6 @@ async def install_conv_logger(
     db: Session = Depends(get_db),
 ):
     """Install/update the conversation logger proxy on the VM via background job."""
-    import json as _json
     vm, ip, username, password = _get_vm_creds(vm_id, db)
 
     # The logger is a simple Python proxy: listens on 11500, forwards to Ollama
@@ -2595,15 +2593,12 @@ def _current_vm_record(db: Session, host_id: int, vmid) -> Optional[VirtualMachi
 
 def _get_proxmox_vm_ip(host_id: int, node_name: str, vmid: int, db: Session) -> Optional[str]:
     """Try to get VM IP via Proxmox guest agent, falling back to VM record."""
-    import urllib.request
-    import ssl
 
     host = db.query(ProxmoxHost).filter(ProxmoxHost.id == host_id).first()
     if not host:
         return None
 
     # First check if we have a local DB record with a matching vmid
-    from app.core.security import decrypt_data
     vm_record = _current_vm_record(db, host_id, vmid)
 
     if vm_record and vm_record.ip_address:

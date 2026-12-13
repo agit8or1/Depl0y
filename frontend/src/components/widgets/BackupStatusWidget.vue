@@ -18,7 +18,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -28,7 +29,6 @@ export default {
   setup() {
     const loading = ref(true)
     const items = ref([])
-    let timer = null
 
     const fetch = async () => {
       try {
@@ -93,8 +93,7 @@ export default {
       return 'running'
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 120000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 120000)
 
     return { loading, items }
   }

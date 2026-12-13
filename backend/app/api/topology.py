@@ -590,7 +590,7 @@ async def get_topology_graph(
     # --- Proxmox hosts ---
     hosts = (
         scope_to_hosts(db.query(ProxmoxHost), ProxmoxHost.id, current_user, db)
-        .filter(ProxmoxHost.is_active == True)  # noqa: E712
+        .filter(ProxmoxHost.is_active == True)
         .all()
     )
 
@@ -640,7 +640,7 @@ async def get_topology_graph(
     if include_bmc:
         pve_nodes = (
             scope_to_hosts(db.query(ProxmoxNode), ProxmoxNode.host_id, current_user, db)
-            .filter(ProxmoxNode.idrac_hostname != None)  # noqa: E711
+            .filter(ProxmoxNode.idrac_hostname != None)
             .all()
         )
         for pn in pve_nodes:
@@ -690,7 +690,7 @@ async def get_topology_graph(
     if include_pbs:
         pbs_servers = (
             db.query(PBSServer)
-            .filter(PBSServer.is_active == True)  # noqa: E712
+            .filter(PBSServer.is_active == True)
             .all()
         )
         if pbs_servers:
@@ -776,7 +776,7 @@ async def get_topology_graph(
     if include_bmc:
         try:
             standalones = (
-                db.query(StandaloneBMC).filter(StandaloneBMC.is_active == True).all()  # noqa: E712
+                db.query(StandaloneBMC).filter(StandaloneBMC.is_active == True).all()
             )
         except Exception:
             standalones = []
@@ -816,11 +816,10 @@ async def get_topology_graph(
                               "label": name, "data": {"bridge": name}})
 
     node_ids = {n["id"] for n in nodes}
-    cleaned_edges: List[Dict[str, Any]] = []
-    for e in edges:
-        if e.get("from") in node_ids and e.get("to") in node_ids:
-            cleaned_edges.append(e)
-        # else: silently drop dangling edge
+    # Drop dangling edges (an endpoint that is not a node in this graph).
+    cleaned_edges: List[Dict[str, Any]] = [
+        e for e in edges if e.get("from") in node_ids and e.get("to") in node_ids
+    ]
 
     result = {
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),

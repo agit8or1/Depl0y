@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional
 from app.api.auth import get_current_user, require_admin
 from app.core.errors import api_error
 from app.core.config import settings

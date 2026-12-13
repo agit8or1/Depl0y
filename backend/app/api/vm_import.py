@@ -5,7 +5,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 import zipfile
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
@@ -508,7 +507,6 @@ async def import_from_url(
     """
     ensure_host_access(current_user, req.proxmox_host_id, db)
     from app.models import ProxmoxHost
-    from app.services.proxmox import ProxmoxService
 
     host = db.query(ProxmoxHost).filter(
         ProxmoxHost.id == req.proxmox_host_id,

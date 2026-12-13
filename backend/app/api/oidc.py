@@ -22,7 +22,7 @@ and the SPA trades it for an access token as on any page load.
 import hmac
 import logging
 import secrets
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional
 from urllib.parse import quote
 

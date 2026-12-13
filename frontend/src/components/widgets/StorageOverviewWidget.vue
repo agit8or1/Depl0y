@@ -24,7 +24,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 const fmt = (bytes) => {
@@ -40,7 +41,6 @@ export default {
   setup() {
     const loading = ref(true)
     const storages = ref([])
-    let timer = null
 
     const fetch = async () => {
       try {
@@ -90,8 +90,7 @@ export default {
       loading.value = false
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 60000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 60000)
 
     return { loading, storages }
   }

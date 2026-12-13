@@ -7,9 +7,11 @@ from app.core.errors import api_error
 import logging
 import os
 import markdown
-from weasyprint import HTML, CSS
+from weasyprint import HTML
 from datetime import datetime
 import tempfile
+
+from starlette.background import BackgroundTask
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,14 @@ DOCS_FILES = {
     "cloud-index": "docs/CLOUD_IMAGES_INDEX.md"
 }
 
+
+
+def _remove_quietly(path: str) -> None:
+    """Remove a temporary file; a file that is already gone is not an error."""
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
 
 @router.get("/")
 def list_documentation(current_user=Depends(get_current_user)):
@@ -331,20 +341,27 @@ def download_documentation_pdf(current_user=Depends(get_current_user)):
             pdf_path = tmp_file.name
 
         # Generate PDF using WeasyPrint
-        HTML(string=html_content).write_pdf(pdf_path)
+        try:
+            HTML(string=html_content).write_pdf(pdf_path)
+        except Exception:
+            _remove_quietly(pdf_path)
+            raise
 
         logger.info(f"PDF generated successfully at {pdf_path}")
 
         # Return PDF file
         filename = f"Depl0y_Documentation_{datetime.now().strftime('%Y%m%d')}.pdf"
 
+        # Delete the temporary PDF once it has been sent (it was never removed before,
+        # so every export left a file in /tmp).
         return FileResponse(
             pdf_path,
             media_type="application/pdf",
             filename=filename,
             headers={
                 "Content-Disposition": f"attachment; filename={filename}"
-            }
+            },
+            background=BackgroundTask(_remove_quietly, pdf_path),
         )
 
     except Exception as e:

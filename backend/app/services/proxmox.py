@@ -10,7 +10,6 @@ _install_tls_pinning()  # verify=False requests check the pinned certificate
 from sqlalchemy.orm import Session
 from app.models import ProxmoxHost, ProxmoxNode
 from app.core.security import decrypt_data
-from datetime import datetime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -361,10 +360,10 @@ class ProxmoxService:
                 except Exception:
                     password = self.host.password
                 auth = (self.host.username, password)
-                logger.info(f"Using password authentication")
+                logger.info("Using password authentication")
 
             # Upload the file with progress tracking
-            logger.info(f"Starting ISO upload to Proxmox...")
+            logger.info("Starting ISO upload to Proxmox...")
             with open(iso_path, 'rb') as iso_file:
                 wrapped_file = ProgressFileWrapper(iso_file, file_size, progress_callback)
 
@@ -377,7 +376,7 @@ class ProxmoxService:
                 }
 
                 try:
-                    logger.info(f"Calling Proxmox upload API with requests...")
+                    logger.info("Calling Proxmox upload API with requests...")
                     response = requests.post(
                         url,
                         auth=auth,
@@ -397,7 +396,7 @@ class ProxmoxService:
                     raise
 
             # POST has returned - Proxmox has finished writing to disk
-            logger.info(f"Proxmox upload POST completed")
+            logger.info("Proxmox upload POST completed")
 
             elapsed = time.time() - start_time
             speed_mbps = file_size_mb / elapsed if elapsed > 0 else 0
@@ -498,7 +497,7 @@ class ProxmoxService:
             else:
                 # Default: CD first for ISO installations
                 vm_config['boot'] = 'order=ide2;scsi0;net0'
-                logger.info(f"Using default boot order for ISO installation: order=ide2;scsi0;net0")
+                logger.info("Using default boot order for ISO installation: order=ide2;scsi0;net0")
 
             # Additional network interfaces
             if network_interfaces:

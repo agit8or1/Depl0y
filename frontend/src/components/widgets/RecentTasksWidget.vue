@@ -18,7 +18,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -28,7 +29,6 @@ export default {
   setup() {
     const loading = ref(true)
     const tasks = ref([])
-    let timer = null
 
     const fetch = async () => {
       try {
@@ -93,8 +93,7 @@ export default {
       return new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 30000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 30000)
 
     return { loading, tasks, taskClass, fmtTime }
   }

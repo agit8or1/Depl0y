@@ -6,8 +6,8 @@ analysis looks at patterns, trends, and best practices to suggest improvements.
 import threading
 import time
 import logging
-from datetime import datetime, timedelta
-from typing import List, Dict, Any, Optional
+from datetime import timedelta
+from typing import List, Dict, Optional
 from app.core.timeutil import utcnow, utcfromtimestamp
 
 logger = logging.getLogger(__name__)
@@ -241,7 +241,7 @@ class AnalysisEngine:
                 "vm_name": vm_name,
                 "title": f"VM {vm_name} may have too many vCPUs",
                 "detail": f"VM {vm_name} has {maxcpu} vCPUs allocated but is only using {actual_pct}% of that right now.",
-                "suggestion": f"Consider reducing vCPUs to 2 or review workload patterns. Over-allocating vCPUs increases scheduler pressure on the node.",
+                "suggestion": "Consider reducing vCPUs to 2 or review workload patterns. Over-allocating vCPUs increases scheduler pressure on the node.",
                 "metric_value": actual_pct,
                 "metric_unit": "%",
                 "threshold": 3.0,
@@ -401,7 +401,6 @@ class AnalysisEngine:
         recs = []
         try:
             from app.models.database import ProxmoxNode, ProxmoxHost
-            from sqlalchemy import func
 
             # Group nodes by host and check imbalance within each cluster
             hosts_ids = db.query(ProxmoxNode.host_id).distinct().all()

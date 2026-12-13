@@ -1,14 +1,15 @@
 """Security management API — IP lists, GeoIP, brute-force, lockouts, events."""
+from app.middleware.ip_filter import invalidate_ip_filter_cache
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import datetime
 
 from app.core.database import get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error
-from app.api.auth import require_admin, get_current_user, get_totp_policy, TOTP_POLICY_VALUES
+from app.api.auth import require_admin, get_totp_policy, TOTP_POLICY_VALUES
 from app.models.database import SystemSettings
 from app.models.security import (
     FailedLoginAttempt,
@@ -199,6 +200,7 @@ async def update_security_settings(
         _set_setting(db, "require_totp", data.require_totp,
                      "Mandatory 2FA: off, admins or all")
 
+    invalidate_ip_filter_cache()   # list mode / GeoIP settings take effect on the next request
     return {"message": "Security settings updated"}
 
 
@@ -333,6 +335,7 @@ async def create_ip_entry(
     )
     db.add(entry)
     db.commit()
+    invalidate_ip_filter_cache()
     db.refresh(entry)
     logger.info('IP %s entry added: %s by %s', log_safe(data.list_type), log_safe(data.ip_address), log_safe(current_user.username))
     return entry
@@ -350,6 +353,7 @@ async def delete_ip_entry(
         raise HTTPException(status_code=404, detail="Entry not found")
     db.delete(entry)
     db.commit()
+    invalidate_ip_filter_cache()
     return None
 
 
@@ -365,6 +369,7 @@ async def toggle_ip_entry(
         raise HTTPException(status_code=404, detail="Entry not found")
     entry.is_active = not entry.is_active
     db.commit()
+    invalidate_ip_filter_cache()
     return {"id": entry.id, "is_active": entry.is_active}
 
 
@@ -407,6 +412,7 @@ async def create_geoip_rule(
     )
     db.add(rule)
     db.commit()
+    invalidate_ip_filter_cache()
     db.refresh(rule)
     logger.info('GeoIP rule added: %s (%s) by %s', log_safe(code), log_safe(data.action), log_safe(current_user.username))
     return rule
@@ -424,6 +430,7 @@ async def delete_geoip_rule(
         raise HTTPException(status_code=404, detail="Rule not found")
     db.delete(rule)
     db.commit()
+    invalidate_ip_filter_cache()
     return None
 
 
@@ -439,6 +446,7 @@ async def toggle_geoip_rule(
         raise HTTPException(status_code=404, detail="Rule not found")
     rule.is_active = not rule.is_active
     db.commit()
+    invalidate_ip_filter_cache()
     return {"id": rule.id, "is_active": rule.is_active}
 
 

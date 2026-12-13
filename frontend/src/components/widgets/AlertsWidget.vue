@@ -23,7 +23,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 export default {
@@ -31,7 +32,6 @@ export default {
   setup() {
     const loading = ref(true)
     const alerts = ref([])
-    let timer = null
 
     const buildLocalAlerts = async () => {
       const result = []
@@ -68,8 +68,7 @@ export default {
       }
     }
 
-    onMounted(() => { buildLocalAlerts(); timer = setInterval(buildLocalAlerts, 60000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(buildLocalAlerts, 60000)
 
     return { loading, alerts, severityIcon }
   }

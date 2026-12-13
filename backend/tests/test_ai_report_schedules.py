@@ -10,6 +10,7 @@ from app.core.database import SessionLocal, engine
 from app.models.database import (
     Base, Notification, ReportRun, ReportSchedule, SystemSettings, User, UserRole,
 )
+from app.core.timeutil import utcnow
 from app.services.ai_reports import delivery
 from app.services.ai_reports import schedule as sm
 
@@ -115,21 +116,21 @@ def test_api_validates_cron_and_computes_next_run(db):
     assert r.status_code == 201, r.text
     body = r.json()
     nxt = datetime.fromisoformat(body["next_run_at"])
-    assert nxt.hour == 6 and nxt.minute == 0 and nxt > datetime.utcnow()
+    assert nxt.hour == 6 and nxt.minute == 0 and nxt > utcnow()
     assert body["deliver_email"] is True and body["email_to"] == "ops@example.com"
 
     sid = body["id"]
     assert c.patch(f"/api/v1/ai-reports/schedules/{sid}", json={"cron_expr": "bad"}).status_code == 422
     r = c.patch(f"/api/v1/ai-reports/schedules/{sid}", json={"cadence": "monthly"})
     assert r.status_code == 200
-    row = SessionLocal().query(ReportSchedule).get(sid)
+    row = SessionLocal().get(ReportSchedule, sid)
     assert row.next_run_at.day == row.created_at.day or row.created_at.day > 28
 
 
 # ── Scheduler job + delivery ─────────────────────────────────────────────────
 
 def _schedule(db, **kw):
-    now = datetime.utcnow()
+    now = utcnow()
     s = ReportSchedule(name="Weekly health", report_type="health", scope_type="global", cadence="weekly",
                        enabled=True, created_by_user_id=2, created_at=now - timedelta(days=7, minutes=2),
                        next_run_at=now - timedelta(minutes=2), **kw)
@@ -159,7 +160,7 @@ def test_due_schedule_runs_advances_and_delivers(db, monkeypatch):
     scheduler.run_ai_report_schedules()
 
     s2 = SessionLocal()
-    row = s2.query(ReportSchedule).get(sched.id)
+    row = s2.get(ReportSchedule, sched.id)
     assert row.next_run_at == created_at + timedelta(days=14)   # anchored, not now + 7 days
     assert row.last_run_at is not None
     run = s2.query(ReportRun).one()

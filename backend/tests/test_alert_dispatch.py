@@ -8,6 +8,7 @@ import threading
 import types
 
 import pytest
+from app.core.timeutil import utcnow
 
 _RealThread = threading.Thread
 
@@ -246,7 +247,7 @@ def _node(db):
 
 @pytest.mark.parametrize("break_reading", [
     lambda n: setattr(n, "status", "offline"),
-    lambda n: setattr(n, "last_updated", datetime.utcnow() - timedelta(minutes=30)),
+    lambda n: setattr(n, "last_updated", utcnow() - timedelta(minutes=30)),
     lambda n: setattr(n, "cpu_usage", None),
 ], ids=["node-offline", "stale-poll", "missing-value"])
 def test_node_rule_unreadable_is_unknown_then_clear_resolves_once(db, rec, break_reading):
@@ -265,7 +266,7 @@ def test_node_rule_unreadable_is_unknown_then_clear_resolves_once(db, rec, break
     assert len(rec.calls) == 1, "unknown reading sends nothing (no resolve, no fire)"
 
     n = _node(db)
-    n.status, n.last_updated, n.cpu_usage = "online", datetime.utcnow(), 10
+    n.status, n.last_updated, n.cpu_usage = "online", utcnow(), 10
     db.commit()
     eng._evaluate_user_rule(db, rule)
     assert _open_events(key) == 0

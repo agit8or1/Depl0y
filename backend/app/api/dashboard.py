@@ -15,6 +15,7 @@ from app.models import (
     User,
     UpdateLog,
 )
+from app.core.timeutil import utcnow
 from app.api.auth import get_current_user, scope_to_hosts
 from app.models import UserRole
 from app.services.proxmox import is_cloud_template
@@ -288,7 +289,7 @@ async def get_dashboard_summary(
 
     # Failed tasks in last 24h via audit log
     from sqlalchemy import or_
-    cutoff = datetime.utcnow() - timedelta(hours=24)
+    cutoff = utcnow() - timedelta(hours=24)
     failed_tasks_24h = (
         _audit(current_user, db)
         .filter(AuditLog.timestamp >= cutoff)
@@ -367,7 +368,7 @@ async def get_dashboard_alerts(
     from datetime import datetime, timedelta
 
     alerts = []
-    cutoff_24h = datetime.utcnow() - timedelta(hours=24)
+    cutoff_24h = utcnow() - timedelta(hours=24)
 
     # 1. Offline nodes (from cached node data — node.is_online or cpu_usage is None)
     all_nodes = _nodes(current_user, db).all()

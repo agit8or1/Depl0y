@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from typing import Dict, Iterable, List, Optional, Set
 
 from app.models.database import ProxmoxHost, VirtualMachine, VMStatus
+from app.core.timeutil import utcnow, utcfromtimestamp
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ def _vm_ctime(svc, node: str, vmid: int) -> Optional[datetime]:
     for part in meta.split(","):
         key, _, value = part.partition("=")
         if key.strip() == "ctime" and value.strip().isdigit():
-            return datetime.utcfromtimestamp(int(value))
+            return utcfromtimestamp(int(value))
     return None
 
 
@@ -107,7 +108,7 @@ def reconcile_host(db, host: ProxmoxHost, live_names: Dict[int, str],
                    now: Optional[datetime] = None, ctime_lookup=None) -> Dict[str, int]:
     """ctime_lookup(vmid) -> creation time or None, asked only for VMIDs whose
     records all carry other names."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     records = db.query(VirtualMachine).filter(VirtualMachine.proxmox_host_id == host.id).all()
     ctimes = {}
     if ctime_lookup:

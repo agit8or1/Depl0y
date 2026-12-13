@@ -11,6 +11,7 @@ from app.services.proxmox import ProxmoxService
 from app.core.cache import pve_cache
 import logging
 import time as _time
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -232,7 +233,7 @@ def bulk_snapshot(req: BulkSnapshotRequest, db: Session = Depends(get_db),
     """
     _ensure_req_hosts(req, current_user, db)
     from datetime import datetime
-    today = datetime.utcnow().strftime("%Y%m%d")
+    today = utcnow().strftime("%Y%m%d")
 
     results = []
     host_cache: Dict[int, ProxmoxHost] = {}
@@ -914,7 +915,7 @@ def script_nightly_snapshot(req: ScriptNightlySnapshotRequest,
     from datetime import datetime
     host = _get_host(req.host_id, db)
     pve = _pve(host)
-    today = datetime.utcnow().strftime("%Y%m%d")
+    today = utcnow().strftime("%Y%m%d")
 
     try:
         nodes_list = pve.nodes.get()

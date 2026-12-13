@@ -8,6 +8,7 @@ import time
 import logging
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
+from app.core.timeutil import utcnow, utcfromtimestamp
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ class AnalysisEngine:
                 host_name = host.name if host else f"host:{node.host_id}"
 
                 # Skip stale nodes (not updated in >15 min)
-                if node.last_updated and (datetime.utcnow() - node.last_updated) > timedelta(minutes=15):
+                if node.last_updated and (utcnow() - node.last_updated) > timedelta(minutes=15):
                     continue
 
                 node_name = node.node_name
@@ -144,7 +145,7 @@ class AnalysisEngine:
 
             # Build a set of VMIDs that have a recent PBS backup (last 7 days)
             pbs_backed_up_vmids: set = set()
-            cutoff_ts = (datetime.utcnow() - timedelta(days=7)).timestamp()
+            cutoff_ts = (utcnow() - timedelta(days=7)).timestamp()
             try:
                 pbs_servers = db.query(PBSServer).filter(PBSServer.is_active == True).all()
                 for pbs in pbs_servers:
@@ -277,10 +278,10 @@ class AnalysisEngine:
                     tasks = service.proxmox.nodes(node_name).tasks.get(
                         vmid=vmid, typefilter="vzdump", limit=5
                     )
-                    cutoff = datetime.utcnow() - timedelta(days=7)
+                    cutoff = utcnow() - timedelta(days=7)
                     for task in tasks:
                         started = task.get("starttime") or 0
-                        task_time = datetime.utcfromtimestamp(started) if started else None
+                        task_time = utcfromtimestamp(started) if started else None
                         if task_time and task_time > cutoff and task.get("status") == "OK":
                             recent_backup = True
                             break
@@ -309,15 +310,15 @@ class AnalysisEngine:
         # Old snapshots — check if any snapshot is >14 days old
         try:
             snapshots = service.proxmox.nodes(node_name).qemu(vmid).snapshot.get()
-            cutoff = (datetime.utcnow() - timedelta(days=14)).timestamp()
+            cutoff = (utcnow() - timedelta(days=14)).timestamp()
             old_snaps = [
                 s for s in snapshots
                 if s.get("name") != "current" and (s.get("snaptime") or 0) < cutoff
             ]
             if old_snaps:
                 oldest_ts = min(s.get("snaptime", 0) for s in old_snaps)
-                oldest_dt = datetime.utcfromtimestamp(oldest_ts)
-                age_days = (datetime.utcnow() - oldest_dt).days
+                oldest_dt = utcfromtimestamp(oldest_ts)
+                age_days = (utcnow() - oldest_dt).days
                 recs.append({
                     "rule_type": "vm_old_snapshot",
                     "category": "storage",
@@ -473,7 +474,7 @@ class AnalysisEngine:
                     metric_unit=r.get("metric_unit"),
                     threshold=r.get("threshold"),
                     dismissed=False,
-                    created_at=datetime.utcnow(),
+                    created_at=utcnow(),
                 )
                 db.add(rec)
 

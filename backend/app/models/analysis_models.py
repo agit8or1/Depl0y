@@ -2,6 +2,7 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, ForeignKey
 from datetime import datetime
 from app.models.database import Base
+from app.core.timeutil import utcnow
 
 
 class Recommendation(Base):
@@ -35,5 +36,5 @@ class Recommendation(Base):
     dismissed = Column(Boolean, default=False, nullable=False)
     dismissed_at = Column(DateTime, nullable=True)
     snoozed_until = Column(DateTime, nullable=True)  # muted until this datetime (None = not snoozed)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)

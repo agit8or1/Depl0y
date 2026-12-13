@@ -1,7 +1,7 @@
 """Proxmox Backup Server (PBS) API routes."""
 from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime
 
@@ -88,8 +88,7 @@ class PBSServerResponse(BaseModel):
     idrac_type: Optional[str] = None
     idrac_use_ssh: Optional[bool] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ─────────────────────────────────────────────────────────────

@@ -180,8 +180,50 @@ def test_non_legacy_contexts_require_tls12(monkeypatch):
     trust = tls_trust.Trust(mode="pin", fingerprint="x", pem=cert.public_bytes(serialization.Encoding.PEM).decode())
     monkeypatch.setattr(tls_trust, "resolve", lambda host, port, **kw: trust)
     assert tls_trust.websocket_ssl_context("h", 443).minimum_version == ssl.TLSVersion.TLSv1_2
-    # The legacy context for old BMCs (pinned) is deliberately unchanged.
-    assert tls_trust._legacy_context().minimum_version == ssl.TLSVersion.TLSv1
+    # The legacy context for old BMCs (pinned) keeps the library minimum (TLS 1.0 at
+    # SECLEVEL=0); see test_legacy_context_still_negotiates_tls10 for a real handshake.
+    assert tls_trust._legacy_context().minimum_version == ssl.TLSVersion.MINIMUM_SUPPORTED
+
+
+def test_legacy_context_still_negotiates_tls10(tmp_path):
+    """iDRAC 7/8 only speak TLS 1.0: the legacy context must complete that handshake."""
+    import socket
+    import subprocess
+    import threading
+    from app.services import tls_trust
+    key, crt = tmp_path / "k.pem", tmp_path / "c.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-keyout", str(key), "-out", str(crt), "-subj", "/CN=bmc"], check=True, capture_output=True)
+    srv = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    srv.load_cert_chain(crt, key)
+    srv.set_ciphers("DEFAULT:@SECLEVEL=0")
+    # Building a TLS-1.0-only *test server* needs the deprecated constant: expected here.
+    with pytest.warns(DeprecationWarning):
+        srv.minimum_version = ssl.TLSVersion.TLSv1
+        srv.maximum_version = ssl.TLSVersion.TLSv1
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(1)
+    port = sock.getsockname()[1]
+
+    def serve():
+        conn, _ = sock.accept()
+        try:
+            with srv.wrap_socket(conn, server_side=True):
+                pass
+        except (ssl.SSLError, OSError):
+            pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+            with tls_trust._legacy_context().wrap_socket(raw) as tls:
+                version = tls.version()
+    except ssl.SSLError as exc:
+        pytest.skip(f"this OpenSSL build cannot do TLS 1.0 at all: {exc}")
+    finally:
+        sock.close()
+    assert version == "TLSv1"
 
 
 # ── ISO download target stays inside the storage directory (py/path-injection) ─

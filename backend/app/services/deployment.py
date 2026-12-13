@@ -10,6 +10,7 @@ from app.models import (
     ISOImage,
     OSType,
 )
+from app.core.timeutil import utcnow
 from app.services.proxmox import ProxmoxService
 from app.services.cloudinit import (
     CloudInitService, build_deploy_user_data, check_cpu_baseline, deploy_snippet_extension,
@@ -529,7 +530,7 @@ class DeploymentService:
                 vm.status_message = "VM deployed successfully! Cloud-init is configuring the OS..."
             else:
                 vm.status_message = f"VM created successfully! Access via console for initial {vm.os_type.value} setup."
-            vm.deployed_at = datetime.utcnow()
+            vm.deployed_at = utcnow()
             self.db.commit()
 
             logger.info(f"Successfully deployed VM {vmid} ({vm.os_type.value})")
@@ -671,7 +672,7 @@ class DeploymentService:
             # Update VM status
             vm.status = VMStatus.STOPPED  # Windows needs manual installation
             vm.status_message = "Windows VM created. Ready for manual OS installation."
-            vm.deployed_at = datetime.utcnow()
+            vm.deployed_at = utcnow()
             self.db.commit()
 
             logger.info(
@@ -1296,7 +1297,7 @@ class DeploymentService:
             # Update VM status
             vm.status = VMStatus.RUNNING
             vm.status_message = f"VM {vmid} deployed successfully from cloud image!"
-            vm.deployed_at = datetime.utcnow()
+            vm.deployed_at = utcnow()
             self.db.commit()
 
             logger.info(f"Successfully deployed VM {vmid} from cloud image {cloud_image.name}")

@@ -22,6 +22,7 @@ from app.models.database import (
     VMStatus,
     NodeMetricSnapshot,
 )
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ _AGING_MODEL_HINTS = ("R720", "R620", "R420", "R520", "R710", "R610", "R410")
 
 
 def _utc_now() -> datetime:
-    return datetime.utcnow()
+    return utcnow()
 
 
 def _age_seconds(dt: Optional[datetime]) -> Optional[int]:

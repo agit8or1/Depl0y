@@ -5,12 +5,13 @@ from datetime import datetime, timedelta
 from typing import Optional
 from app.core.database import get_db
 from app.api.auth import ensure_host_access, get_current_user, require_operator, scope_to_hosts
+from app.core.timeutil import utcnow
 
 router = APIRouter()
 
 
 def _rec_to_dict(rec) -> dict:
-    now = datetime.utcnow()
+    now = utcnow()
     snoozed = rec.snoozed_until is not None and rec.snoozed_until > now if hasattr(rec, 'snoozed_until') else False
     return {
         "id": rec.id,
@@ -52,7 +53,7 @@ def get_recommendations(
         q = q.filter(Recommendation.dismissed == False)
     # Exclude currently snoozed recommendations (unless including dismissed which shows all history)
     if not include_dismissed:
-        now = datetime.utcnow()
+        now = utcnow()
         q = q.filter(or_(Recommendation.snoozed_until == None, Recommendation.snoozed_until <= now))
     if category:
         q = q.filter(Recommendation.category == category)
@@ -107,7 +108,7 @@ def snooze_recommendation(
         raise HTTPException(status_code=404, detail="Recommendation not found")
     ensure_host_access(current_user, rec.host_id, db)
     if hours:
-        rec.snoozed_until = datetime.utcnow() + timedelta(hours=hours)
+        rec.snoozed_until = utcnow() + timedelta(hours=hours)
     else:
         # Permanent snooze: far future date
         rec.snoozed_until = datetime(2099, 1, 1)
@@ -145,7 +146,7 @@ def dismiss_recommendation(
         raise HTTPException(status_code=404, detail="Recommendation not found")
     ensure_host_access(current_user, rec.host_id, db)
     rec.dismissed = True
-    rec.dismissed_at = datetime.utcnow()
+    rec.dismissed_at = utcnow()
     db.commit()
     return {"ok": True}
 
@@ -162,7 +163,7 @@ def dismiss_all(
         Recommendation.dismissed == False)
     if category:
         q = q.filter(Recommendation.category == category)
-    now = datetime.utcnow()
+    now = utcnow()
     for rec in q.all():
         rec.dismissed = True
         rec.dismissed_at = now

@@ -1,7 +1,7 @@
 """ISO Images API routes"""
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, BackgroundTasks
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, HttpUrl, ConfigDict
 from typing import List, Optional, Dict
 from datetime import datetime
 import os
@@ -42,8 +42,7 @@ class ISOImageResponse(BaseModel):
     created_at: datetime
     is_available: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ISODownloadRequest(BaseModel):

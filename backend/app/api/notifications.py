@@ -2,7 +2,7 @@
 from app.core.errors import error_brief
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime
 from app.core.database import get_db
@@ -42,8 +42,7 @@ class NotificationOut(BaseModel):
     action_url: Optional[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ── In-app notification helpers ───────────────────────────────────────────────
@@ -259,7 +258,7 @@ async def create_webhook(
     """Add a webhook"""
     setting = db.query(SystemSettings).filter(SystemSettings.key == "webhooks").first()
     webhooks = json.loads(setting.value or "[]") if setting else []
-    new_hook = {"id": str(uuid.uuid4()), **data.dict()}
+    new_hook = {"id": str(uuid.uuid4()), **data.model_dump()}
     webhooks.append(new_hook)
     if not setting:
         setting = SystemSettings(
@@ -290,7 +289,7 @@ async def update_webhook(
     idx = next((i for i, w in enumerate(webhooks) if w["id"] == hook_id), None)
     if idx is None:
         raise HTTPException(status_code=404, detail="Webhook not found")
-    updated = {"id": hook_id, **data.dict()}
+    updated = {"id": hook_id, **data.model_dump()}
     webhooks[idx] = updated
     setting.value = json.dumps(webhooks)
     db.commit()
@@ -443,7 +442,7 @@ async def update_notification_settings(
 ):
     """Update system-wide notification rules."""
     setting = db.query(SystemSettings).filter(SystemSettings.key == "notification_rules").first()
-    value = json.dumps(data.dict())
+    value = json.dumps(data.model_dump())
     if not setting:
         setting = SystemSettings(
             key="notification_rules",
@@ -454,4 +453,4 @@ async def update_notification_settings(
     else:
         setting.value = value
     db.commit()
-    return data.dict()
+    return data.model_dump()

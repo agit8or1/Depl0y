@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.models.database import (
     BmcReading, NodeMetricSnapshot, NodePowerProfile, PowerCostSettings, ProxmoxHost, ProxmoxNode,
 )
+from app.core.timeutil import utcnow
 
 DEFAULT_RATE = 0.12
 DEFAULT_CURRENCY = "USD"
@@ -148,7 +149,7 @@ def build_summary(db: Session, nodes: Sequence[ProxmoxNode], bmc_cache: Dict[str
     (not tied to a Proxmox host) are added as measured-only rows when
     ``include_other_bmcs`` is set.
     """
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     since = now - timedelta(days=days)
     window_hours = days * 24.0
     rate, currency = _settings(db)

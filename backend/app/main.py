@@ -32,6 +32,7 @@ from app.middleware.security import SecurityHeadersMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.ip_filter import IPFilterMiddleware
 import logging
+from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 
 from app.core.logsafe import ControlCharFilter
@@ -59,8 +60,16 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def lifespan(_app):
+    """Startup work (formerly @app.on_event("startup"), deprecated in FastAPI)."""
+    await startup_event()
+    yield
+
+
 # Create FastAPI app
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description=(
@@ -289,7 +298,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(status_code=422, content={"detail": safe_errors})
 
 
-@app.on_event("startup")
 async def startup_event():
     """Initialize database on startup"""
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")

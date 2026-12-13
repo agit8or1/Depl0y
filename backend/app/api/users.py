@@ -1,7 +1,7 @@
 """Users API routes"""
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, Field, validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 import secrets
@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.core.security import get_password_hash, verify_password
 from app.models import User, UserRole
 from app.api.auth import get_current_user, require_admin
+from app.core.timeutil import utcnow
 
 router = APIRouter()
 
@@ -26,7 +27,9 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=8)
     role: UserRole = UserRole.VIEWER
 
-    @validator('username')
+    @field_validator('username')
+
+    @classmethod
     def username_valid(cls, v):
         v = v.strip()
         if not v:
@@ -37,7 +40,9 @@ class UserCreate(BaseModel):
             )
         return v
 
-    @validator('password')
+    @field_validator('password')
+
+    @classmethod
     def password_strength(cls, v):
         if len(v) < 8:
             raise ValueError('Password must be at least 8 characters')
@@ -65,8 +70,7 @@ class UserResponse(BaseModel):
     created_at: datetime
     last_login: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/", response_model=List[UserResponse])
@@ -188,7 +192,7 @@ async def update_user(
     if user_data.is_active is not None:
         user.is_active = user_data.is_active
 
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     db.commit()
     db.refresh(user)
 
@@ -284,7 +288,7 @@ async def toggle_user_status(
     if user.id == current_user.id and not data.is_active:
         raise HTTPException(status_code=400, detail="Cannot deactivate your own account")
     user.is_active = data.is_active
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     # Bump token_version to invalidate existing sessions when disabling
     if not data.is_active:
         user.token_version = (getattr(user, "token_version", 0) or 0) + 1
@@ -321,7 +325,7 @@ async def admin_reset_password(
 
     temp_password = _generate_temp_password()
     user.hashed_password = get_password_hash(temp_password)
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     # Bump token_version to invalidate all active sessions
     user.token_version = (getattr(user, "token_version", 0) or 0) + 1
     db.commit()
@@ -357,7 +361,7 @@ async def admin_set_password(
         pass
 
     user.hashed_password = get_password_hash(data.password)
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     # Bump token_version to invalidate all existing sessions
     user.token_version = (getattr(user, "token_version", 0) or 0) + 1
     db.commit()
@@ -374,8 +378,7 @@ class LoginHistoryResponse(BaseModel):
     failure_reason: Optional[str]
     timestamp: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/{user_id}/login-history", response_model=List[LoginHistoryResponse])
@@ -422,7 +425,7 @@ async def admin_disable_totp(
         raise HTTPException(status_code=400, detail="2FA is not enabled for this user")
     user.totp_enabled = False
     user.totp_secret = None
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     db.commit()
     return {"message": f"2FA disabled for {user.username}"}
 
@@ -438,7 +441,7 @@ async def invalidate_user_sessions(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     user.token_version = (getattr(user, "token_version", 0) or 0) + 1
-    user.updated_at = datetime.utcnow()
+    user.updated_at = utcnow()
     db.commit()
     return {"message": f"All sessions invalidated for {user.username}"}
 
@@ -469,7 +472,7 @@ async def change_password(
 
     # Update password
     current_user.hashed_password = get_password_hash(password_data.new_password)
-    current_user.updated_at = datetime.utcnow()
+    current_user.updated_at = utcnow()
     db.commit()
 
     return {"message": "Password changed successfully"}
@@ -494,8 +497,7 @@ class HostPermissionResponse(BaseModel):
     host_name: Optional[str] = None
     host_hostname: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/{user_id}/host-permissions", response_model=List[HostPermissionResponse])

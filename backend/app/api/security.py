@@ -1,7 +1,7 @@
 """Security management API — IP lists, GeoIP, brute-force, lockouts, events."""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 from datetime import datetime, timezone
 
@@ -18,6 +18,7 @@ from app.models.security import (
     GeoIPRule,
     LoginAttempt,
 )
+from app.core.timeutil import utcnow
 from app.models.database import User
 import logging
 
@@ -46,8 +47,7 @@ class IPBanListResponse(BaseModel):
     expires_at: Optional[datetime]
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class GeoIPRuleCreate(BaseModel):
@@ -65,8 +65,7 @@ class GeoIPRuleResponse(BaseModel):
     created_at: datetime
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SecuritySettingsUpdate(BaseModel):
@@ -87,8 +86,7 @@ class LockoutResponse(BaseModel):
     reason: Optional[str]
     failed_attempts: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class FailedLoginResponse(BaseModel):
@@ -99,8 +97,7 @@ class FailedLoginResponse(BaseModel):
     attempted_at: datetime
     success: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SecurityEventResponse(BaseModel):
@@ -113,8 +110,7 @@ class SecurityEventResponse(BaseModel):
     details: Optional[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -125,7 +121,7 @@ def _set_setting(db: Session, key: str, value: str, description: str = ""):
     row = db.query(SystemSettings).filter(SystemSettings.key == key).first()
     if row:
         row.value = value
-        row.updated_at = datetime.utcnow()
+        row.updated_at = utcnow()
     else:
         db.add(SystemSettings(key=key, value=value, description=description))
     db.commit()
@@ -255,7 +251,7 @@ async def list_lockouts(
     db: Session = Depends(get_db),
 ):
     """List all currently locked accounts."""
-    now = datetime.utcnow()
+    now = utcnow()
     lockouts = (
         db.query(AccountLockout)
         .filter(AccountLockout.locked_until > now)
@@ -479,8 +475,7 @@ class LoginAttemptResponse(BaseModel):
     failure_reason: Optional[str]
     timestamp: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/login-history", response_model=List[LoginAttemptResponse])
@@ -572,8 +567,7 @@ class UserTotpStatusResponse(BaseModel):
     totp_enabled: bool
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/2fa-overview", response_model=List[UserTotpStatusResponse])

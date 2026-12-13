@@ -1,7 +1,7 @@
 """Node-level Proxmox management: status, RRD charts, tasks, storage content, network"""
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Body, Request
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Any, Dict
 from app.core.database import get_db
 from app.core.logsafe import log_safe
@@ -39,7 +39,9 @@ class VMCreateRequest(BaseModel):
     cores: int = Field(..., ge=1, le=512)
     sockets: int = Field(1, ge=1, le=16)
 
-    @validator('name')
+    @field_validator('name')
+
+    @classmethod
     def name_valid(cls, v):
         v = v.strip()
         if ' ' in v:
@@ -60,7 +62,9 @@ class LXCCreateRequest(BaseModel):
     cores: int = Field(..., ge=1, le=512)
     password: str = Field(..., min_length=8, description="Root password (min 8 chars)")
 
-    @validator('hostname')
+    @field_validator('hostname')
+
+    @classmethod
     def hostname_valid(cls, v):
         v = v.strip()
         if ' ' in v:
@@ -72,7 +76,9 @@ class LXCCreateRequest(BaseModel):
             )
         return v
 
-    @validator('password')
+    @field_validator('password')
+
+    @classmethod
     def password_not_trivial(cls, v):
         if len(v) < 8:
             raise ValueError('Password must be at least 8 characters')
@@ -451,13 +457,17 @@ class HaRuleRequest(BaseModel):
     comment: str = ""
     disable: bool = False
 
-    @validator("type")
+    @field_validator("type")
+
+    @classmethod
     def _type(cls, v):
         if v not in ("node-affinity", "resource-affinity"):
             raise ValueError("type must be node-affinity or resource-affinity")
         return v
 
-    @validator("resources")
+    @field_validator("resources")
+
+    @classmethod
     def _resources(cls, v):
         v = [r.strip() for r in v if r.strip()]
         bad = [r for r in v if not _HA_SID.match(r)]
@@ -467,13 +477,17 @@ class HaRuleRequest(BaseModel):
             raise ValueError("pick at least one HA resource")
         return sorted(set(v), key=v.index)
 
-    @validator("affinity")
+    @field_validator("affinity")
+
+    @classmethod
     def _affinity(cls, v):
         if v not in ("positive", "negative"):
             raise ValueError("affinity must be positive or negative")
         return v
 
-    @validator("comment")
+    @field_validator("comment")
+
+    @classmethod
     def _comment(cls, v):
         if "\n" in v or len(v) > 4096:
             raise ValueError("comment must be a single line")

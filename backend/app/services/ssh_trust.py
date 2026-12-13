@@ -36,6 +36,7 @@ from datetime import datetime
 from typing import List, Optional
 
 import paramiko
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +116,7 @@ def _record(db, host: str, port: int, key: paramiko.PKey, status: str):
     fp = fingerprint(key)
     q = db.query(SshHostKey).filter_by(host=host, port=port, key_type=key.get_name(), fingerprint=fp)
     row = q.first()
-    now = datetime.utcnow()
+    now = utcnow()
     if row is None:
         row = SshHostKey(host=host, port=port, key_type=key.get_name(), key_b64=key.get_base64(),
                          fingerprint=fp, status=status, first_seen=now, last_seen=now,
@@ -256,7 +257,7 @@ def approve_host_key(db, row, user_id: int):
     for r in replaced:
         db.delete(r)
     row.status = "approved"
-    row.approved_at = datetime.utcnow()
+    row.approved_at = utcnow()
     row.approved_by = user_id
     db.commit()
     _verified.clear()
@@ -282,7 +283,7 @@ def _verify_presented(db, host: str, port: int, keys: List[paramiko.PKey]):
     for k in keys:
         row = trusted.get((k.get_name(), fingerprint(k)))
         if row is not None:
-            row.last_seen = datetime.utcnow()
+            row.last_seen = utcnow()
             db.commit()
             return
     key = keys[0]

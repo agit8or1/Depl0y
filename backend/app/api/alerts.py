@@ -1,7 +1,7 @@
 """Alerts API — active alerts, alert events history, and alert rules management"""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime, timedelta
 
@@ -11,6 +11,7 @@ from app.core.errors import api_error
 from app.api.auth import require_admin, get_current_user
 from app.models.database import User
 import logging
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -52,8 +53,7 @@ class AlertRuleOut(BaseModel):
     last_fired_at: Optional[datetime]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AlertEventOut(BaseModel):
@@ -68,8 +68,7 @@ class AlertEventOut(BaseModel):
     acknowledged_at: Optional[datetime]
     snooze_until: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SnoozeRequest(BaseModel):
@@ -97,7 +96,7 @@ async def get_active_alerts(
     try:
         from app.models.alert_models import AlertEvent
         from sqlalchemy import or_
-        now = datetime.utcnow()
+        now = utcnow()
         events = (
             db.query(AlertEvent)
             .filter(AlertEvent.acknowledged == False)
@@ -126,7 +125,7 @@ async def dismiss_alert(
             raise HTTPException(status_code=404, detail="Alert not found")
         was_open = not event.acknowledged
         event.acknowledged = True
-        event.acknowledged_at = datetime.utcnow()
+        event.acknowledged_at = utcnow()
         event.acknowledged_by = current_user.id
         db.commit()
         if was_open:
@@ -157,11 +156,11 @@ async def snooze_alert(
             # Silence permanently — acknowledge AND set snooze_until to far future so
             # the alert engine's dedup check prevents this rule from re-firing forever.
             event.acknowledged = True
-            event.acknowledged_at = datetime.utcnow()
+            event.acknowledged_at = utcnow()
             event.acknowledged_by = current_user.id
             event.snooze_until = datetime(2099, 1, 1)
         else:
-            event.snooze_until = datetime.utcnow() + timedelta(hours=req.hours)
+            event.snooze_until = utcnow() + timedelta(hours=req.hours)
         db.commit()
         return {"status": "snoozed", "snooze_until": event.snooze_until}
     except HTTPException:
@@ -184,7 +183,7 @@ async def dismiss_all_alerts(
         db.query(AlertEvent).filter(AlertEvent.acknowledged == False).update(
             {
                 "acknowledged": True,
-                "acknowledged_at": datetime.utcnow(),
+                "acknowledged_at": utcnow(),
                 "acknowledged_by": current_user.id,
             },
             synchronize_session=False,
@@ -213,7 +212,7 @@ async def get_alert_history(
     """Return paginated alert event history for the last N days."""
     try:
         from app.models.alert_models import AlertEvent
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = utcnow() - timedelta(days=days)
         query = db.query(AlertEvent).filter(AlertEvent.fired_at >= cutoff)
         if severity:
             query = query.filter(AlertEvent.severity == severity)
@@ -265,7 +264,7 @@ async def get_alert_sparkline(
     try:
         from app.models.alert_models import AlertEvent
         from sqlalchemy import func
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = utcnow() - timedelta(days=days)
         rows = (
             db.query(
                 func.date(AlertEvent.fired_at).label("day"),
@@ -278,7 +277,7 @@ async def get_alert_sparkline(
         # Build a full day-indexed dict so we have zeroes for quiet days
         result = {}
         for i in range(days):
-            day = (datetime.utcnow() - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
+            day = (utcnow() - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
             result[day] = 0
         for row in rows:
             day_str = str(row[0])[:10]
@@ -356,7 +355,7 @@ async def update_alert_rule(
         rule = db.query(AlertRule).filter(AlertRule.id == rule_id).first()
         if not rule:
             raise HTTPException(status_code=404, detail="Alert rule not found")
-        for field, value in data.dict().items():
+        for field, value in data.model_dump().items():
             setattr(rule, field, value)
         db.commit()
         db.refresh(rule)
@@ -503,7 +502,7 @@ async def acknowledge_alert_event(
             raise HTTPException(status_code=404, detail="Alert event not found")
         was_open = not event.acknowledged
         event.acknowledged = True
-        event.acknowledged_at = datetime.utcnow()
+        event.acknowledged_at = utcnow()
         event.acknowledged_by = current_user.id
         db.commit()
         if was_open:

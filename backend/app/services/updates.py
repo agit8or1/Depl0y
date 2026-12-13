@@ -12,6 +12,7 @@ from app.services.ssh_trust import ssh_connect
 import logging
 import re
 from datetime import datetime
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ class UpdateService:
             return {
                 "updates_available": update_count,
                 "output": output,
-                "checked_at": datetime.utcnow().isoformat(),
+                "checked_at": utcnow().isoformat(),
             }
 
         except Exception as e:
@@ -168,7 +169,7 @@ class UpdateService:
                 vm_id=vm_id,
                 initiated_by=user_id,
                 status="running",
-                started_at=datetime.utcnow(),
+                started_at=utcnow(),
             )
             self.db.add(update_log)
             self.db.commit()
@@ -221,7 +222,7 @@ class UpdateService:
 
                 update_log.status = "completed"
                 update_log.output = output
-                update_log.completed_at = datetime.utcnow()
+                update_log.completed_at = utcnow()
 
                 if "ubuntu" in vm.os_type.value or "debian" in vm.os_type.value:
                     packages_updated = output.count("Setting up")
@@ -238,7 +239,7 @@ class UpdateService:
                 logger.error(f"Failed to install updates on VM {vm_id}: {e}")
                 update_log.status = "failed"
                 update_log.error_message = error_brief(e)
-                update_log.completed_at = datetime.utcnow()
+                update_log.completed_at = utcnow()
                 self.db.commit()
                 return None
 
@@ -318,7 +319,7 @@ class UpdateService:
                 severity = "ok"
 
             results["severity"] = severity
-            results["scanned_at"] = datetime.utcnow().isoformat()
+            results["scanned_at"] = utcnow().isoformat()
             return results
 
         except Exception as e:

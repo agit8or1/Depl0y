@@ -17,6 +17,7 @@ from app.models.database import (
     AuditLog, Base, OSType, ProxmoxHost, SystemSettings, User, UserHostPermission, UserRole,
     VirtualMachine, VmAgent, VmAgentAction, VmAgentEnrollment,
 )
+from app.core.timeutil import utcnow
 
 API = "/api/v1/vm-agent"
 MINE, OTHER = 1, 2
@@ -51,7 +52,7 @@ def db(monkeypatch):
     for aid, vid, tok in ((AGENT_MINE, VM_MINE, TOKEN_MINE), (AGENT_OTHER, VM_OTHER, TOKEN_OTHER),
                           (AGENT_LOOSE, None, TOKEN_LOOSE)):
         s.add(VmAgent(id=aid, vm_id=vid, token=tok, hostname=f"agent{aid}", enabled=True,
-                      registered_at=datetime.utcnow()))
+                      registered_at=utcnow()))
     s.add(SystemSettings(key="linux_vm_agent_enabled", value="true"))
     s.commit()
     yield s
@@ -165,7 +166,7 @@ def test_action_ttl_is_bounded(client):
 # ── who may do what ─────────────────────────────────────────────────────────
 
 def test_remediation_is_disabled_by_default(client, db):
-    assert db.query(VmAgent).get(AGENT_MINE).remediation_enabled is False
+    assert db.get(VmAgent, AGENT_MINE).remediation_enabled is False
     assert client.get(f"{API}/{AGENT_MINE}", headers=ADMIN).json()["remediation_enabled"] is False
     r = _queue(client)
     assert r.status_code == 409 and "not enabled" in r.json()["detail"]
@@ -196,7 +197,7 @@ def test_admin_queues_and_it_is_audited(client, db):
     assert body["status"] == "queued" and body["action"] == "restart_service:nginx"
     assert body["created_by_username"] == "admin"
     expires = datetime.fromisoformat(body["expires_at"])
-    assert timedelta(hours=23, minutes=59) < expires - datetime.utcnow() <= timedelta(hours=24)
+    assert timedelta(hours=23, minutes=59) < expires - utcnow() <= timedelta(hours=24)
     [entry] = _audits(db, "vm_agent_action_queued")
     assert entry.user_id == 1 and entry.details["agent_action"] == "restart_service:nginx"
     assert entry.details["action_id"] == body["id"]
@@ -299,7 +300,7 @@ def test_other_agent_never_receives_the_action(client, db):
 def test_expired_action_is_not_delivered(client, db):
     _enable(client)
     _queue(client, ttl_hours=1)
-    db.query(VmAgentAction).update({"expires_at": datetime.utcnow() - timedelta(seconds=1)})
+    db.query(VmAgentAction).update({"expires_at": utcnow() - timedelta(seconds=1)})
     db.commit()
     assert _poll(client).json()["actions"] == []
     [listed] = client.get(f"{API}/{AGENT_MINE}/actions", headers=ADMIN).json()
@@ -321,7 +322,7 @@ def test_poll_does_not_count_as_report(client, db):
 def test_tampered_row_is_never_handed_out(client, db):
     _enable(client)
     db.add(VmAgentAction(agent_id=AGENT_MINE, action="restart_service:x; rm -rf /", status="queued",
-                         created_at=datetime.utcnow(), expires_at=datetime.utcnow() + timedelta(hours=1)))
+                         created_at=utcnow(), expires_at=utcnow() + timedelta(hours=1)))
     db.commit()
     assert _poll(client).json()["actions"] == []
     db.expire_all()

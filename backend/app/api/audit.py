@@ -9,6 +9,7 @@ import io
 from app.core.database import get_db
 from app.api.auth import get_current_user, require_admin
 from app.models import User, UserRole
+from app.core.timeutil import utcnow
 
 router = APIRouter()
 
@@ -100,7 +101,7 @@ async def get_audit_stats(
     from app.models.database import AuditLog
     from sqlalchemy import func, desc
 
-    now = datetime.utcnow()
+    now = utcnow()
     since = now - timedelta(days=days)
 
     base_query = db.query(AuditLog).filter(AuditLog.timestamp >= since)
@@ -313,7 +314,7 @@ async def export_audit_csv(
             output.seek(0)
             output.truncate(0)
 
-    filename = f"audit_export_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"audit_export_{utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
     return StreamingResponse(
         _generate_csv(),
         media_type="text/csv",
@@ -334,7 +335,7 @@ async def cleanup_audit_log(
     """
     from app.models.database import AuditLog
 
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = utcnow() - timedelta(days=days)
     deleted = (
         db.query(AuditLog)
         .filter(AuditLog.timestamp < cutoff)

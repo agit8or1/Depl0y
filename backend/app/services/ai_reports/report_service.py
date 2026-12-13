@@ -13,6 +13,7 @@ from app.core.database import SessionLocal
 from app.core.errors import InvalidInput
 from app.models.database import AuditLog, ReportRun, User
 from . import ai_provider, data_collector, hardware_advisor, power_cost, prompt_builder, renderer, rules_engine
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +144,7 @@ def _generate(run_id: int, report_type: str, scope_type: str, scope_ref: Optiona
         else:
             run.status = "complete"
             run.error_message = None
-        run.completed_at = datetime.utcnow()
+        run.completed_at = utcnow()
         db.commit()
     except Exception as exc:
         logger.exception("Report generation crashed for run %d", run_id)
@@ -152,7 +153,7 @@ def _generate(run_id: int, report_type: str, scope_type: str, scope_ref: Optiona
             if run:
                 run.status = "failed"
                 run.error_message = f"{type(exc).__name__}: {exc}"
-                run.completed_at = datetime.utcnow()
+                run.completed_at = utcnow()
                 db.commit()
         except Exception:
             db.rollback()

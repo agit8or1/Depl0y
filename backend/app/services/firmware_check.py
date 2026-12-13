@@ -5,6 +5,7 @@ import os
 import time
 import xml.etree.ElementTree as ET
 from urllib.request import urlretrieve
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ def check_updates(system_id: str, bios_version: str, idrac_version: str) -> dict
         }
     """
     from datetime import datetime
-    result = {"bios": None, "idrac": None, "checked_at": datetime.utcnow().isoformat()}
+    result = {"bios": None, "idrac": None, "checked_at": utcnow().isoformat()}
 
     if not system_id:
         return result

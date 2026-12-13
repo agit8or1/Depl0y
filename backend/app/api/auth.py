@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, ConfigDict
 from typing import List, Optional, Set
 from datetime import datetime, timedelta
 import ipaddress
@@ -26,6 +26,7 @@ from app.core.security import (
     generate_totp_uri,
     verify_totp_code,
 )
+from app.core.timeutil import utcnow
 from app.models import User, UserRole
 from app.models.database import ApiKey, TotpBackupCode, RefreshToken
 
@@ -103,7 +104,7 @@ def _ip_clear_failures(ip: str):
 
 def _cleanup_temp_tokens():
     """Remove expired temp tokens from in-memory store."""
-    now = datetime.utcnow()
+    now = utcnow()
     expired = [k for k, v in _temp_tokens.items() if v["expires_at"] < now]
     for k in expired:
         del _temp_tokens[k]
@@ -124,13 +125,13 @@ def _store_refresh_token(
 ) -> RefreshToken:
     """Persist a refresh token hash to the database."""
     from app.core.config import settings
-    expires_at = datetime.utcnow() + timedelta(days=expires_delta_days)
+    expires_at = utcnow() + timedelta(days=expires_delta_days)
     rt = RefreshToken(
         user_id=user_id,
         token_hash=_hash_token(token),
         ip_address=ip_address,
         user_agent=user_agent[:500] if user_agent else None,
-        created_at=datetime.utcnow(),
+        created_at=utcnow(),
         expires_at=expires_at,
         revoked=False,
     )
@@ -149,7 +150,7 @@ def _revoke_refresh_token(db: Session, token: str) -> bool:
     ).first()
     if rt:
         rt.revoked = True
-        rt.revoked_at = datetime.utcnow()
+        rt.revoked_at = utcnow()
         db.commit()
         return True
     return False
@@ -164,10 +165,10 @@ def _validate_refresh_token(db: Session, token: str) -> Optional[RefreshToken]:
     ).first()
     if rt is None:
         return None
-    if rt.expires_at < datetime.utcnow():
+    if rt.expires_at < utcnow():
         # Expired — revoke it to keep the table clean
         rt.revoked = True
-        rt.revoked_at = datetime.utcnow()
+        rt.revoked_at = utcnow()
         db.commit()
         return None
     return rt
@@ -220,8 +221,7 @@ class SessionResponse(BaseModel):
     created_at: datetime
     expires_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserResponse(BaseModel):
@@ -235,8 +235,7 @@ class UserResponse(BaseModel):
     # True when the 2FA policy applies to this user (they must keep 2FA on).
     totp_required: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Dependency to get current user
@@ -278,7 +277,7 @@ async def get_current_user(
             )
 
         # Check expiry
-        if matched_key.expires_at and matched_key.expires_at < datetime.utcnow():
+        if matched_key.expires_at and matched_key.expires_at < utcnow():
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="API key has expired",
@@ -297,7 +296,7 @@ async def get_current_user(
 
         # Update last_used
         try:
-            matched_key.last_used = datetime.utcnow()
+            matched_key.last_used = utcnow()
             db.commit()
         except Exception:
             db.rollback()
@@ -642,7 +641,7 @@ def _record_failed_login(db: Session, username: str, ip_address: str, user_agent
     lockout_minutes = _get_brute_force_setting(db, "brute_force_lockout_minutes", 15)
 
     # Count recent failed attempts within the lockout window
-    window_start = datetime.utcnow() - timedelta(minutes=lockout_minutes)
+    window_start = utcnow() - timedelta(minutes=lockout_minutes)
     recent_count = (
         db.query(FailedLoginAttempt)
         .filter(
@@ -656,10 +655,10 @@ def _record_failed_login(db: Session, username: str, ip_address: str, user_agent
     recent_count += 1
 
     if recent_count >= max_attempts:
-        locked_until = datetime.utcnow() + timedelta(minutes=lockout_minutes)
+        locked_until = utcnow() + timedelta(minutes=lockout_minutes)
         existing = db.query(AccountLockout).filter(AccountLockout.username == username).first()
         if existing:
-            existing.locked_at = datetime.utcnow()
+            existing.locked_at = utcnow()
             existing.locked_until = locked_until
             existing.failed_attempts = recent_count
             existing.reason = f"Too many failed login attempts ({recent_count})"
@@ -691,8 +690,8 @@ def _check_account_lockout(db: Session, username: str) -> Optional[str]:
     lockout = db.query(AccountLockout).filter(AccountLockout.username == username).first()
     if lockout is None:
         return None
-    if lockout.locked_until > datetime.utcnow():
-        remaining = int((lockout.locked_until - datetime.utcnow()).total_seconds() / 60) + 1
+    if lockout.locked_until > utcnow():
+        remaining = int((lockout.locked_until - utcnow()).total_seconds() / 60) + 1
         return f"Account locked. Try again in {remaining} minute(s)."
     # Lockout has expired — remove it
     db.delete(lockout)
@@ -790,7 +789,7 @@ def _finalize_login(
     import random
 
     is_first_login = user.last_login is None
-    user.last_login = datetime.utcnow()
+    user.last_login = utcnow()
     db.commit()
 
     # Welcome notification on first login
@@ -1027,7 +1026,7 @@ async def login(credentials: LoginRequest, request: Request, response: Response,
             "username": user.username,
             "ip_address": client_ip,
             "user_agent": user_agent,
-            "expires_at": datetime.utcnow() + timedelta(seconds=_TEMP_TOKEN_TTL),
+            "expires_at": utcnow() + timedelta(seconds=_TEMP_TOKEN_TTL),
         }
         return {"requires_2fa": True, "temp_token": temp_token}
 
@@ -1067,7 +1066,7 @@ async def login_2fa(data: TwoFactorLoginRequest, request: Request, response: Res
     _cleanup_temp_tokens()
 
     entry = _temp_tokens.get(data.temp_token)
-    if not entry or entry["expires_at"] < datetime.utcnow():
+    if not entry or entry["expires_at"] < utcnow():
         # Remove stale token if present
         _temp_tokens.pop(data.temp_token, None)
         raise HTTPException(
@@ -1109,7 +1108,7 @@ async def login_2fa(data: TwoFactorLoginRequest, request: Request, response: Res
                 if verify_password(code, bc.code_hash):
                     # Mark as used
                     bc.used = True
-                    bc.used_at = datetime.utcnow()
+                    bc.used_at = utcnow()
                     db.commit()
                     backup_valid = True
                     break
@@ -1255,7 +1254,7 @@ async def list_sessions(
     db: Session = Depends(get_db),
 ):
     """List active (non-revoked, non-expired) refresh tokens for the current user."""
-    now = datetime.utcnow()
+    now = utcnow()
     sessions = (
         db.query(RefreshToken)
         .filter(
@@ -1284,7 +1283,7 @@ async def revoke_session(
     if not rt:
         raise HTTPException(status_code=404, detail="Session not found")
     rt.revoked = True
-    rt.revoked_at = datetime.utcnow()
+    rt.revoked_at = utcnow()
     db.commit()
     return {"message": "Session revoked"}
 
@@ -1323,7 +1322,7 @@ async def change_own_password(
         raise HTTPException(status_code=400, detail=policy_error)
 
     current_user.hashed_password = get_password_hash(data.new_password)
-    current_user.updated_at = datetime.utcnow()
+    current_user.updated_at = utcnow()
     db.commit()
 
     # Audit log: password change
@@ -1540,8 +1539,7 @@ class ApiKeyResponse(BaseModel):
     created_at: datetime
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ApiKeyListResponse(BaseModel):

@@ -1,7 +1,7 @@
 """Updates API routes"""
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Body
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 
@@ -9,6 +9,7 @@ from app.core.database import get_db, SessionLocal
 from app.models import UpdateLog, User, SystemSettings, VirtualMachine, VmScanCache
 from app.api.auth import ensure_host_access, get_current_user, require_admin, require_operator, scope_to_hosts
 from app.services.updates import UpdateService
+from app.core.timeutil import utcnow
 
 router = APIRouter()
 
@@ -26,8 +27,7 @@ class UpdateLogResponse(BaseModel):
     started_at: datetime
     completed_at: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class InlineCreds(BaseModel):
@@ -310,7 +310,7 @@ def _upsert_scan_cache(db, vm_id: int, scan_type: str, result: dict, severity: s
     )
     if cache:
         cache.result_json = json.dumps(result)
-        cache.scanned_at = datetime.utcnow()
+        cache.scanned_at = utcnow()
         cache.severity = severity
         cache.summary = summary
     else:
@@ -318,7 +318,7 @@ def _upsert_scan_cache(db, vm_id: int, scan_type: str, result: dict, severity: s
             vm_id=vm_id,
             scan_type=scan_type,
             result_json=json.dumps(result),
-            scanned_at=datetime.utcnow(),
+            scanned_at=utcnow(),
             severity=severity,
             summary=summary,
         )

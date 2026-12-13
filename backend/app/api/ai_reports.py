@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import PlainTextResponse, HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.api.auth import accessible_host_ids, get_current_user, require_admin, require_operator
@@ -27,6 +27,7 @@ from app.models.database import (
     ReportSchedule,
     User,
 )
+from app.core.timeutil import utcnow
 from app.services.ai_reports import ai_provider, report_service
 
 logger = logging.getLogger(__name__)
@@ -116,8 +117,7 @@ class ReportSummary(BaseModel):
     completed_at: Optional[datetime]
     model_used: Optional[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ReportDetail(ReportSummary):
@@ -188,8 +188,7 @@ class ScheduleResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -308,7 +307,7 @@ def test_ai_settings(
         except ai_provider.AIProviderError as exc:
             raise api_error(500, 'Could not test ai settings', exc)
     ok = provider.test_connection(row.model)
-    row.last_test_at = datetime.utcnow()
+    row.last_test_at = utcnow()
     row.last_test_ok = ok
     db.commit()
     _audit(db, admin.id, "ai_report_settings_test", row.id, {"ok": ok})
@@ -570,7 +569,7 @@ def _compute_next_run(cadence: str, cron_expr: Optional[str], anchor: Optional[d
     """Next run strictly after ``after`` (default now) for a schedule anchored at
     ``anchor`` (default now).  See app.services.ai_reports.schedule."""
     from app.services.ai_reports import schedule as sched_mod
-    now = datetime.utcnow()
+    now = utcnow()
     return sched_mod.next_run(cadence, cron_expr, anchor or now, after or now)
 
 
@@ -611,7 +610,7 @@ def create_schedule(
     admin: User = Depends(require_admin),
 ):
     _validate_schedule(payload.report_type, payload.scope_type, payload.cadence, payload.cron_expr, payload.email_to)
-    now = datetime.utcnow()
+    now = utcnow()
     next_run = _compute_next_run(payload.cadence, payload.cron_expr, anchor=now, after=now)
     row = ReportSchedule(
         name=payload.name,
@@ -657,7 +656,7 @@ def update_schedule(
         if value is None and field != "cron_expr" and field != "email_to":
             continue  # explicit null on a required column: ignore
         setattr(row, field, value)
-    if "cadence" in changes or "cron_expr" in changes or (changes.get("enabled") and (not row.next_run_at or row.next_run_at <= datetime.utcnow())):
+    if "cadence" in changes or "cron_expr" in changes or (changes.get("enabled") and (not row.next_run_at or row.next_run_at <= utcnow())):
         row.next_run_at = _compute_next_run(row.cadence, row.cron_expr, anchor=row.created_at)
     db.commit()
     db.refresh(row)

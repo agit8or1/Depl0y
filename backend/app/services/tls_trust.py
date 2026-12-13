@@ -41,6 +41,7 @@ from urllib.parse import urlsplit
 import requests
 import requests.adapters
 import requests.sessions
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,10 @@ def _legacy_context() -> ssl.SSLContext:
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     try:
-        ctx.minimum_version = ssl.TLSVersion.TLSv1
+        # The library's lowest version (TLS 1.0 on OpenSSL 3 at SECLEVEL=0, set below).
+        # ssl.TLSVersion.TLSv1 itself is deprecated; MINIMUM_SUPPORTED has the same
+        # effect here and was verified to complete a TLS 1.0 handshake.
+        ctx.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED
     except (AttributeError, ValueError):
         pass
     try:
@@ -207,7 +211,7 @@ def _record(db, host: str, port: int, pr: Probe, mode: str, status: str,
 
     q = db.query(TlsCertificate).filter_by(host=host, port=port, fingerprint=pr.fingerprint)
     row = q.first()
-    now = datetime.utcnow()
+    now = utcnow()
     if row is None:
         row = TlsCertificate(
             host=host, port=port, mode=mode, fingerprint=pr.fingerprint, pem=pr.pem,
@@ -236,7 +240,7 @@ def _approve(db, row, mode: str, user_id: Optional[int]):
     ).delete(synchronize_session=False)
     row.mode = mode
     row.status = "approved"
-    row.approved_at = datetime.utcnow()
+    row.approved_at = utcnow()
     row.approved_by = user_id
     db.commit()
     invalidate(row.host, row.port)

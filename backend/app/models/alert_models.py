@@ -4,6 +4,7 @@ SQLAlchemy models for the alert rules engine.
 from datetime import datetime
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Text
 from app.models.database import Base
+from app.core.timeutil import utcnow
 
 
 class AlertRule(Base):
@@ -23,7 +24,7 @@ class AlertRule(Base):
     notify_pagerduty = Column(Boolean, default=False, nullable=False)
     cooldown_minutes = Column(Integer, default=60, nullable=False)
     last_fired_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class AlertEvent(Base):
@@ -40,7 +41,7 @@ class AlertEvent(Base):
     severity = Column(String(20), nullable=False, default="warning")  # info / warning / critical
     title = Column(String(255), nullable=False)
     message = Column(Text, nullable=False)
-    fired_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    fired_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     acknowledged = Column(Boolean, default=False, nullable=False)
     acknowledged_at = Column(DateTime, nullable=True)
     acknowledged_by = Column(Integer, ForeignKey("users.id"), nullable=True)

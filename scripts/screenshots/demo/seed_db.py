@@ -4,6 +4,7 @@ import os
 import pathlib
 import sys
 from datetime import datetime, timedelta
+from app.core.timeutil import utcnow
 
 sys.path.insert(0, os.environ.get("DEMO_REPO", "/home/administrator/depl0y") + "/backend")
 
@@ -64,7 +65,7 @@ ACTIONS = [
 ]
 
 if db.query(AuditLog).count() == 0:
-    now = datetime.utcnow()
+    now = utcnow()
     for i, (action, rtype, rid, method, path) in enumerate(ACTIONS):
         db.add(AuditLog(
             user_id=user.id, action=action, resource_type=rtype, resource_id=rid,

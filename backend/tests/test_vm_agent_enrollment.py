@@ -17,6 +17,7 @@ from app.models.database import (
     AuditLog, OSType, SystemSettings, User, UserRole, VirtualMachine, VmAgent,
     VmAgentEnrollment, VmScanResult,
 )
+from app.core.timeutil import utcnow
 
 PREFIX = "/api/v1/vm-agent"
 
@@ -129,7 +130,7 @@ def test_invalid_token_is_rejected(client):
 def test_expired_token_is_rejected(client):
     e = _enroll(client)
     s = SessionLocal()
-    s.query(VmAgentEnrollment).update({"expires_at": datetime.utcnow() - timedelta(seconds=1)})
+    s.query(VmAgentEnrollment).update({"expires_at": utcnow() - timedelta(seconds=1)})
     s.commit()
     s.close()
     assert _register(client, token=e["token"]).status_code == 401
@@ -245,7 +246,7 @@ def _scan(**kw):
 
 def _existing_agent(db, last_seen=None):
     a = VmAgent(vm_id=10, token="11111111-2222-3333-4444-555555555555", hostname="old", enabled=True,
-                registered_at=datetime.utcnow(), last_seen=last_seen)
+                registered_at=utcnow(), last_seen=last_seen)
     db.add(a)
     db.commit()
     return a
@@ -258,7 +259,7 @@ def test_existing_authorized_agent_can_still_report(client, db):
     assert r.status_code == 200 and r.json() == {"received": 2}
     db.expire_all()
     assert db.query(VmScanResult).filter(VmScanResult.vm_agent_id == a.id).count() == 2
-    assert db.query(VmAgent).get(a.id).hostname == "new"
+    assert db.get(VmAgent, a.id).hostname == "new"
 
 
 def test_newly_enrolled_agent_can_report(client):
@@ -297,7 +298,7 @@ def test_report_body_size_is_capped_including_chunked(client, db):
 
 
 def test_report_rate_is_limited_per_agent(client, db):
-    a = _existing_agent(db, last_seen=datetime.utcnow())
+    a = _existing_agent(db, last_seen=utcnow())
     r = client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers={"Authorization": f"Bearer {a.token}"})
     assert r.status_code == 429
 

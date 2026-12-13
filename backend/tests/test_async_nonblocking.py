@@ -17,8 +17,9 @@ import pytest
 from app.core import async_http
 from app.core.config import settings
 from app.core.database import SessionLocal, engine
-from app.core.security import create_access_token, get_password_hash
+from app.core.security import get_password_hash
 from app.models.database import Base, User, UserRole
+from tests.auth_headers import BearerHeaders
 
 API = "/api/v1"
 APP = pathlib.Path(__file__).resolve().parents[1] / "app"
@@ -85,7 +86,7 @@ def transport(monkeypatch):
     return use
 
 
-ADMIN = {"Authorization": "Bearer " + create_access_token({"sub": "admin", "tv": 0})}
+ADMIN = BearerHeaders("admin")   # minted when used, never at import
 
 
 async def _with_health(client, slow):

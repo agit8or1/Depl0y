@@ -7,6 +7,7 @@ from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +155,7 @@ def _record_bmc_readings(keys):
 
     db = SessionLocal()
     try:
-        now = datetime.utcnow()
+        now = utcnow()
         for key in keys:
             e = bmc_status_cache.get(key)
             if not e:
@@ -223,7 +224,7 @@ def _upsert_cache(db, vm_id: int, scan_type: str, result: dict, severity: str, s
     )
     if cache:
         cache.result_json = json.dumps(result)
-        cache.scanned_at = datetime.utcnow()
+        cache.scanned_at = utcnow()
         cache.severity = severity
         cache.summary = summary
     else:
@@ -231,7 +232,7 @@ def _upsert_cache(db, vm_id: int, scan_type: str, result: dict, severity: str, s
             vm_id=vm_id,
             scan_type=scan_type,
             result_json=json.dumps(result),
-            scanned_at=datetime.utcnow(),
+            scanned_at=utcnow(),
             severity=severity,
             summary=summary,
         )
@@ -591,8 +592,8 @@ def run_bmc_poll():
                     "idrac_fw_version": idrac_fw_version,
                     "bios_version": bios_version,
                     "dell_system_id": dell_system_id or prev.get("dell_system_id"),
-                    "last_polled": datetime.utcnow().isoformat(),
-                    "last_success": datetime.utcnow().isoformat(),
+                    "last_polled": utcnow().isoformat(),
+                    "last_success": utcnow().isoformat(),
                     "stale": False,
                     "error": None,
                     "max_temp_c": max_temp_c,
@@ -614,7 +615,7 @@ def run_bmc_poll():
                     "power_state": prev.get("power_state"),
                     "health": prev.get("health"),
                     "model": prev.get("model"),
-                    "last_polled": datetime.utcnow().isoformat(),
+                    "last_polled": utcnow().isoformat(),
                     "last_success": prev.get("last_success"),
                     "stale": True,
                     "error": str(e),
@@ -675,7 +676,7 @@ def run_bmc_heartbeat():
         results = list(pool.map(_alive, targets))
 
     came_back = False
-    now = datetime.utcnow().isoformat()
+    now = utcnow().isoformat()
     for (key, _, _), alive in zip(targets, results):
         entry = bmc_status_cache.get(key)
         if entry is None:
@@ -698,7 +699,7 @@ def run_bmc_heartbeat():
                 entry["error"] = "No response from BMC (heartbeat)"
     if came_back:
         try:
-            _scheduler.modify_job("bmc_poll", next_run_time=datetime.utcnow())
+            _scheduler.modify_job("bmc_poll", next_run_time=utcnow())
         except Exception as exc:
             logger.debug("could not trigger BMC poll after heartbeat: %s", exc)
 
@@ -713,7 +714,7 @@ def run_node_metric_snapshot():
 
     db = SessionLocal()
     try:
-        cutoff = datetime.utcnow() - timedelta(days=30)
+        cutoff = utcnow() - timedelta(days=30)
         try:
             db.query(NodeMetricSnapshot).filter(NodeMetricSnapshot.captured_at < cutoff).delete()
             db.commit()
@@ -732,7 +733,7 @@ def run_node_metric_snapshot():
                     disk_pct = round((n.disk_used / n.disk_total) * 100, 2)
                 snap = NodeMetricSnapshot(
                     node_id=n.id,
-                    captured_at=datetime.utcnow(),
+                    captured_at=utcnow(),
                     cpu_pct=float(n.cpu_usage) if n.cpu_usage is not None else None,
                     memory_pct=mem_pct,
                     disk_pct=disk_pct,
@@ -783,7 +784,7 @@ def run_ai_report_schedules():
 
     db = SessionLocal()
     try:
-        now = datetime.utcnow()
+        now = utcnow()
         due = (
             db.query(ReportSchedule)
             .filter(ReportSchedule.enabled == True)  # noqa: E712
@@ -906,7 +907,7 @@ def start_scheduler(update_hours: int = 24, scan_hours: int = 24):
         IntervalTrigger(minutes=1),  # was 5min — too slow for offline detection
         id="proxmox_node_poll",
         max_instances=1,
-        next_run_time=datetime.utcnow(),  # run immediately on startup
+        next_run_time=utcnow(),  # run immediately on startup
     )
     bmc_minutes = _get_bmc_poll_minutes()
     _scheduler.add_job(
@@ -914,7 +915,7 @@ def start_scheduler(update_hours: int = 24, scan_hours: int = 24):
         IntervalTrigger(minutes=bmc_minutes),
         id="bmc_poll",
         max_instances=1,
-        next_run_time=datetime.utcnow(),  # run immediately on startup
+        next_run_time=utcnow(),  # run immediately on startup
     )
     _scheduler.add_job(
         run_bmc_heartbeat,
@@ -933,7 +934,7 @@ def start_scheduler(update_hours: int = 24, scan_hours: int = 24):
         IntervalTrigger(minutes=5),
         id="ai_node_metric_snapshot",
         max_instances=1,
-        next_run_time=datetime.utcnow(),
+        next_run_time=utcnow(),
     )
     _scheduler.add_job(
         run_ai_report_schedules,
@@ -961,7 +962,7 @@ def start_scheduler(update_hours: int = 24, scan_hours: int = 24):
         IntervalTrigger(minutes=30),
         id="vm_record_reconcile",
         max_instances=1,
-        next_run_time=datetime.utcnow() + timedelta(minutes=1),
+        next_run_time=utcnow() + timedelta(minutes=1),
     )
     _scheduler.start()
     _started = True
@@ -1031,7 +1032,7 @@ def reschedule_bmc_poll(minutes: int) -> None:
         IntervalTrigger(minutes=minutes),
         id="bmc_poll",
         max_instances=1,
-        next_run_time=datetime.utcnow(),
+        next_run_time=utcnow(),
     )
     logger.info("BMC poll rescheduled to every %d min", minutes)
 

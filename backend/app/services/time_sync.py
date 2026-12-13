@@ -27,6 +27,7 @@ from app.models.database import (
     StandaloneBMC,
     SystemSettings,
 )
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -795,7 +796,7 @@ def check_drift_and_alert(db: Session, threshold_seconds: Optional[int] = None) 
                     if t.ntp_enabled is True or "NTP" not in (e.title or "") + (e.message or "")
                 ]
                 if open_evts:
-                    now = datetime.utcnow()
+                    now = utcnow()
                     for e in open_evts:
                         e.acknowledged = True
                         e.acknowledged_at = now

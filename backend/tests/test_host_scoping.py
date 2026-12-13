@@ -18,6 +18,7 @@ from app.models.database import (
     AuditLog, Base, LLMDeployment, OSType, ProxmoxHost, ProxmoxNode, ReportRun, UpdateLog, User,
     UserHostPermission, UserRole, VirtualMachine, VMGroup, VmScanCache,
 )
+from app.core.timeutil import utcnow
 
 API = "/api/v1"
 MINE, OTHER = 1, 2
@@ -235,7 +236,7 @@ def test_host_and_vm_lists_are_scoped(client, db):
 def test_scan_cache_update_logs_and_llm_deployments_are_scoped(client, db):
     for vid in (VM_MINE, VM_OTHER):
         db.add(VmScanCache(vm_id=vid, scan_type="updates"))
-        db.add(UpdateLog(id=vid, vm_id=vid, initiated_by=1, status="done", started_at=datetime.utcnow()))
+        db.add(UpdateLog(id=vid, vm_id=vid, initiated_by=1, status="done", started_at=utcnow()))
         db.add(LLMDeployment(vm_id=vid, engine="ollama", model="m", ui_type="none", os_variant="u", created_by=1))
     db.commit()
     assert [r["vm_id"] for r in client.get(f"{API}/updates/cache", headers=_h("oper")).json()] == [VM_MINE]
@@ -249,7 +250,7 @@ def test_scan_cache_update_logs_and_llm_deployments_are_scoped(client, db):
 def test_recommendations_are_scoped(client, db):
     for i, hid in ((1, MINE), (2, OTHER)):
         db.add(Recommendation(id=i, host_id=hid, category="storage", rule_type="r", severity="warning",
-                              title=f"t{hid}", dismissed=False, created_at=datetime.utcnow()))
+                              title=f"t{hid}", dismissed=False, created_at=utcnow()))
     db.commit()
     recs = client.get(f"{API}/analysis/recommendations", headers=_h("oper")).json()
     assert [r["host_id"] for r in (recs if isinstance(recs, list) else recs["recommendations"])] == [MINE]

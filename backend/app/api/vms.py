@@ -2,7 +2,7 @@
 import re
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 
@@ -13,6 +13,7 @@ from app.core.security import encrypt_data
 from app.models import VirtualMachine, VMStatus, OSType, User
 from app.api.auth import ensure_host_access, get_current_user, require_operator, scope_to_hosts
 from app.services.deployment import DeploymentService
+from app.core.timeutil import utcnow
 
 router = APIRouter()
 
@@ -129,8 +130,7 @@ class VMResponse(BaseModel):
     created_by: int
     missing_since: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ProxmoxVMResponse(BaseModel):
@@ -143,8 +143,7 @@ class ProxmoxVMResponse(BaseModel):
     maxmem: int  # bytes
     maxdisk: int  # bytes
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 def _vm_for_user(db: Session, vm_id: int, user: User) -> VirtualMachine:
@@ -296,7 +295,7 @@ async def adopt_vm(
         status=vm_status,
         description="Adopted from Proxmox — not deployed by Depl0y",
         created_by=current_user.id,
-        deployed_at=datetime.utcnow(),
+        deployed_at=utcnow(),
     )
 
     db.add(adopted_vm)
@@ -508,7 +507,7 @@ async def update_vm(
         from app.core.security import encrypt_data
         vm.password = encrypt_data(vm_data.password)
 
-    vm.last_updated = datetime.utcnow()
+    vm.last_updated = utcnow()
     db.commit()
     db.refresh(vm)
 

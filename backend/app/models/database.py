@@ -3,9 +3,10 @@ Database models for Depl0y
 """
 from datetime import datetime
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Text, Enum, JSON, UniqueConstraint, Index
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import relationship
 import enum
+from app.core.timeutil import utcnow
 
 Base = declarative_base()
 
@@ -69,8 +70,8 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     totp_secret = Column(String(32), nullable=True)  # For 2FA
     totp_enabled = Column(Boolean, default=False, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
     last_login = Column(DateTime, nullable=True)
     token_version = Column(Integer, default=0, nullable=False)
 
@@ -95,7 +96,7 @@ class UserOidcIdentity(Base):
     subject = Column(String(255), nullable=False)
     email = Column(String(255), nullable=True)  # as asserted when linked; informational
     linked_via = Column(String(20), nullable=False, default="email")  # how the first link was made
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     last_login = Column(DateTime, nullable=True)
 
     user = relationship("User", back_populates="oidc_identities")
@@ -121,8 +122,8 @@ class ProxmoxHost(Base):
     verify_ssl = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     last_poll = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
     # Geographic location for federation map
     latitude = Column(Float, nullable=True)
@@ -161,7 +162,7 @@ class ProxmoxNode(Base):
     uptime = Column(Integer, nullable=True)  # Seconds
     vm_count = Column(Integer, default=0, nullable=True)   # Number of QEMU VMs on this node
     lxc_count = Column(Integer, default=0, nullable=True)  # Number of LXC containers on this node
-    last_updated = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_updated = Column(DateTime, default=utcnow, nullable=False)
 
     # iDRAC / iLO out-of-band management per physical node
     idrac_hostname = Column(String(255), nullable=True)
@@ -193,7 +194,7 @@ class ISOImage(Base):
     checksum = Column(String(64), nullable=True)  # SHA256
     storage_path = Column(String(500), nullable=False)
     uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     is_available = Column(Boolean, default=True, nullable=False)
 
     # Relationships
@@ -217,7 +218,7 @@ class CloudImage(Base):
     is_downloaded = Column(Boolean, default=False, nullable=False)
     download_progress = Column(Integer, default=0, nullable=False)  # Percentage
     download_status = Column(String(50), default="pending", nullable=False)  # pending, downloading, completed, error
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     is_available = Column(Boolean, default=True, nullable=False)
 
     # Relationships
@@ -296,9 +297,9 @@ class VirtualMachine(Base):
     error_message = Column(Text, nullable=True)
 
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     deployed_at = Column(DateTime, nullable=True)
-    last_updated = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    last_updated = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
     # User reference
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
@@ -323,7 +324,7 @@ class UpdateLog(Base):
     packages_updated = Column(Integer, default=0, nullable=False)
     output = Column(Text, nullable=True)
     error_message = Column(Text, nullable=True)
-    started_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    started_at = Column(DateTime, default=utcnow, nullable=False)
     completed_at = Column(DateTime, nullable=True)
 
     # Relationships
@@ -348,7 +349,7 @@ class AuditLog(Base):
     http_method = Column(String(10), nullable=True)  # GET, POST, PUT, DELETE, etc.
     request_path = Column(String(500), nullable=True) # URL path
     success = Column(Boolean, default=True, nullable=True)  # Whether the action succeeded
-    timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
+    timestamp = Column(DateTime, default=utcnow, nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="audit_logs")
@@ -361,7 +362,7 @@ class SystemSettings(Base):
     key = Column(String(100), unique=True, nullable=False, index=True)
     value = Column(Text, nullable=False)
     description = Column(Text, nullable=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class ScanType(str, enum.Enum):
@@ -399,7 +400,7 @@ class VmAgent(Base):
     agent_version = Column(String(50), nullable=True)
     enabled = Column(Boolean, default=True, nullable=False)
     last_seen = Column(DateTime, nullable=True)
-    registered_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    registered_at = Column(DateTime, default=utcnow, nullable=False)
     # Remediation (allow-listed actions pulled by the agent). Off until an
     # admin enables it for this agent.
     remediation_enabled = Column(Boolean, default=False, nullable=False)
@@ -423,7 +424,7 @@ class VmAgentAction(Base):
     # queued | dispatched | succeeded | failed | rejected | cancelled
     status = Column(String(16), nullable=False, default="queued")
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     dispatched_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
@@ -442,7 +443,7 @@ class VmAgentEnrollment(Base):
     token_hash = Column(String(64), unique=True, nullable=False, index=True)
     vm_id = Column(Integer, ForeignKey("virtual_machines.id"), nullable=False)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
     agent_id = Column(Integer, ForeignKey("vm_agents.id", ondelete="SET NULL"), nullable=True)
@@ -460,8 +461,8 @@ class SshHostKey(Base):
     key_b64 = Column(Text, nullable=False)
     fingerprint = Column(String(100), nullable=False)  # "SHA256:..."
     status = Column(String(16), nullable=False, default="pending")  # approved | pending
-    first_seen = Column(DateTime, default=datetime.utcnow, nullable=False)
-    last_seen = Column(DateTime, default=datetime.utcnow, nullable=False)
+    first_seen = Column(DateTime, default=utcnow, nullable=False)
+    last_seen = Column(DateTime, default=utcnow, nullable=False)
     approved_at = Column(DateTime, nullable=True)
     approved_by = Column(Integer, ForeignKey("users.id"), nullable=True)  # NULL + approved = trusted on first use
 
@@ -490,8 +491,8 @@ class TlsCertificate(Base):
     dns_names = Column(Text, nullable=True)  # comma-separated SAN DNS names
     not_after = Column(DateTime, nullable=True)
     status = Column(String(16), nullable=False, default="pending")  # approved | pending
-    first_seen = Column(DateTime, default=datetime.utcnow, nullable=False)
-    last_seen = Column(DateTime, default=datetime.utcnow, nullable=False)
+    first_seen = Column(DateTime, default=utcnow, nullable=False)
+    last_seen = Column(DateTime, default=utcnow, nullable=False)
     approved_at = Column(DateTime, nullable=True)
     approved_by = Column(Integer, ForeignKey("users.id"), nullable=True)  # NULL + approved = automatic
 
@@ -512,7 +513,7 @@ class VmScanResult(Base):
     result_json = Column(Text, nullable=True)
     summary = Column(Text, nullable=True)
     severity = Column(Enum(ScanSeverity), default=ScanSeverity.INFO, nullable=False)
-    scanned_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    scanned_at = Column(DateTime, default=utcnow, nullable=False)
 
     # Relationships
     agent = relationship("VmAgent", back_populates="scan_results")
@@ -549,8 +550,8 @@ class StandaloneBMC(Base):
     idrac_type = Column(String(20), nullable=False, default="idrac")  # "idrac" or "ilo"
     idrac_use_ssh = Column(Boolean, default=False, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class PBSServer(Base):
@@ -567,8 +568,8 @@ class PBSServer(Base):
     api_token_secret = Column(String(255), nullable=True)  # Encrypted
     verify_ssl = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
     # iDRAC / iLO out-of-band management
     idrac_hostname = Column(String(255), nullable=True)
@@ -590,7 +591,7 @@ class ApiKey(Base):
     key_prefix = Column(String(8), nullable=False)  # first 8 chars for display
     last_used = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     user = relationship("User", backref="api_keys")
 
@@ -609,7 +610,7 @@ class LLMDeployment(Base):
     gpu_device_id = Column(String(100), nullable=True)  # PCI device ID for passthrough
     os_variant = Column(String(50), nullable=False)   # ubuntu2404, ubuntu2204
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
     # Relationships
     vm = relationship("VirtualMachine")
@@ -626,7 +627,7 @@ class Notification(Base):
     type = Column(String(20), default="info", nullable=False)  # info/success/warning/error
     read = Column(Boolean, default=False, nullable=False)
     action_url = Column(String(500), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
     # Relationships
     user = relationship("User", backref="notifications")
@@ -642,7 +643,7 @@ class WebhookDelivery(Base):
     status_code = Column(Integer, nullable=True)
     success = Column(Boolean, default=False, nullable=False)
     response_body = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class TotpBackupCode(Base):
@@ -667,7 +668,7 @@ class RefreshToken(Base):
     token_hash = Column(String(255), unique=True, nullable=False, index=True)
     ip_address = Column(String(50), nullable=True)
     user_agent = Column(String(500), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     revoked = Column(Boolean, default=False, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
@@ -685,7 +686,7 @@ class VMGroup(Base):
     color = Column(String(7), default="#3b82f6", nullable=False)  # hex color
     host_id = Column(Integer, ForeignKey("proxmox_hosts.id"), nullable=True)
     vmids = Column(Text, default="[]", nullable=False)  # JSON array of vmid strings
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
     host = relationship("ProxmoxHost", backref="vm_groups")
 
@@ -700,7 +701,7 @@ class UserHostPermission(Base):
     can_view = Column(Boolean, default=True, nullable=False)
     can_manage = Column(Boolean, default=False, nullable=False)
     can_admin = Column(Boolean, default=False, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
     __table_args__ = (UniqueConstraint("user_id", "host_id", name="uq_user_host_perm"),)
 
@@ -724,8 +725,8 @@ class AIProviderSettings(Base):
     last_test_at = Column(DateTime, nullable=True)
     last_test_ok = Column(Boolean, nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class PowerCostSettings(Base):
@@ -735,7 +736,7 @@ class PowerCostSettings(Base):
     id = Column(Integer, primary_key=True, index=True)
     electricity_rate_per_kwh = Column(Float, default=0.12, nullable=False)
     currency = Column(String(10), default="USD", nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class NodePowerProfile(Base):
@@ -746,7 +747,7 @@ class NodePowerProfile(Base):
     node_id = Column(Integer, ForeignKey("proxmox_nodes.id"), nullable=True)
     idle_watts = Column(Integer, nullable=False, default=120)
     load_watts = Column(Integer, nullable=False, default=350)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
     __table_args__ = (UniqueConstraint("node_id", name="uq_node_power_profile"),)
 
@@ -765,7 +766,7 @@ class ReportRun(Base):
 
     status = Column(String(30), nullable=False, default="queued")     # queued/running/complete/complete_ai_failed/failed
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     completed_at = Column(DateTime, nullable=True)
 
     model_used = Column(String(100), nullable=True)
@@ -802,8 +803,8 @@ class ReportSchedule(Base):
     deliver_slack = Column(Boolean, default=False, nullable=False)
     email_to = Column(String(500), nullable=True)  # comma-separated; empty = smtp_to setting
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class BmcReading(Base):
@@ -812,7 +813,7 @@ class BmcReading(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     bmc_key = Column(String(64), nullable=False)  # e.g. "pve_node:3", same as the status cache
-    captured_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    captured_at = Column(DateTime, default=utcnow, nullable=False)
     reachable = Column(Boolean, nullable=False, default=True)
     power_state = Column(String(32), nullable=True)
     health = Column(String(32), nullable=True)
@@ -830,7 +831,7 @@ class NodeMetricSnapshot(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     node_id = Column(Integer, ForeignKey("proxmox_nodes.id"), nullable=False)
-    captured_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    captured_at = Column(DateTime, default=utcnow, nullable=False)
     cpu_pct = Column(Float, nullable=True)
     memory_pct = Column(Float, nullable=True)
     disk_pct = Column(Float, nullable=True)

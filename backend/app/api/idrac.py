@@ -1,7 +1,7 @@
 """iDRAC / iLO out-of-band management API routes."""
 from fastapi import APIRouter, Depends, HTTPException, Path, Body
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, Dict
 from datetime import datetime
 
@@ -12,6 +12,7 @@ from app.core.security import encrypt_data, decrypt_data
 from app.api.auth import (
     accessible_host_ids, ensure_host_access, get_current_user, require_admin, require_operator,
 )
+from app.core.timeutil import utcnow
 from app.models.database import ProxmoxHost, StandaloneBMC, User, ProxmoxNode, SystemSettings
 from app.services.idrac import BmcNotSupported, RedfishClient
 import logging
@@ -66,8 +67,7 @@ class StandaloneBMCResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -166,7 +166,7 @@ def get_bmc_history(
         if owner is not _UNSCOPED:
             ensure_host_access(current_user, owner, db)
     days = max(1, min(days, 120))
-    since = datetime.utcnow() - timedelta(days=days)
+    since = utcnow() - timedelta(days=days)
     rows = (
         db.query(BmcReading)
         .filter(BmcReading.bmc_key == cache_key, BmcReading.captured_at >= since)

@@ -6,6 +6,7 @@ import time
 import logging
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional, List
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -66,11 +67,11 @@ class AlertEngine:
         last = self._alert_states.get(rule_key)
         if last is None:
             return True
-        return datetime.utcnow() - last > timedelta(minutes=cooldown_minutes)
+        return utcnow() - last > timedelta(minutes=cooldown_minutes)
 
     def _record_fire(self, rule_key: str):
         """Record that a rule just fired."""
-        self._alert_states[rule_key] = datetime.utcnow()
+        self._alert_states[rule_key] = utcnow()
 
     def _fire_builtin(self, db, rule_key: str, severity: str, title: str, message: str,
                       cooldown_minutes: int = 60, action_url: str = "/alerts"):
@@ -86,7 +87,7 @@ class AlertEngine:
             # Dedup: skip if an active (unacknowledged) or snoozed event already exists
             # for this rule_key. This prevents duplicates after restarts and respects
             # permanent silence (which sets snooze_until to a far-future date).
-            now = datetime.utcnow()
+            now = utcnow()
             existing = db.query(AlertEvent).filter(
                 AlertEvent.rule_key == rule_key,
                 or_(
@@ -103,7 +104,7 @@ class AlertEngine:
                 severity=severity,
                 title=title,
                 message=message,
-                fired_at=datetime.utcnow(),
+                fired_at=utcnow(),
                 acknowledged=False,
             )
             db.add(event)
@@ -222,7 +223,7 @@ class AlertEngine:
                             from datetime import datetime as _dt
                             for e in open_evts:
                                 e.acknowledged = True
-                                e.acknowledged_at = _dt.utcnow()
+                                e.acknowledged_at = utcnow()
                             db.commit()
                             self.dispatch_resolved_for_events(db, open_evts)
                             logger.info("Auto-acked %d PBS sync alerts for %s", len(open_evts), rule_key)
@@ -233,7 +234,7 @@ class AlertEngine:
         """Fire if any Proxmox node hasn't been updated for > 10 minutes."""
         try:
             from app.models.database import ProxmoxNode, ProxmoxHost
-            cutoff = datetime.utcnow() - timedelta(minutes=10)
+            cutoff = utcnow() - timedelta(minutes=10)
             # Only check nodes whose host still exists and is active
             active_host_ids = {h.id for h in db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all()}
             stale_nodes = db.query(ProxmoxNode).filter(
@@ -321,7 +322,7 @@ class AlertEngine:
         """Ack any active vm_unexpected_stop alert when the VM is running again."""
         try:
             from app.models.alert_models import AlertEvent
-            now = datetime.utcnow()
+            now = utcnow()
             active = db.query(AlertEvent).filter(
                 AlertEvent.rule_key == rule_key,
                 AlertEvent.acknowledged == False,
@@ -547,7 +548,7 @@ class AlertEngine:
         """Fire if > 5 failed logins from the same IP in the last 10 minutes."""
         try:
             from sqlalchemy import text
-            cutoff = datetime.utcnow() - timedelta(minutes=10)
+            cutoff = utcnow() - timedelta(minutes=10)
             rows = db.execute(text(
                 "SELECT ip_address, COUNT(*) as cnt FROM login_attempts "
                 "WHERE success = 0 AND timestamp >= :cutoff "
@@ -631,14 +632,14 @@ class AlertEngine:
             severity=severity,
             title=title,
             message=message,
-            fired_at=datetime.utcnow(),
+            fired_at=utcnow(),
             acknowledged=False,
         )
         db.add(event)
         db.flush()
 
         # Update last_fired on rule
-        rule.last_fired_at = datetime.utcnow()
+        rule.last_fired_at = utcnow()
 
         # In-app notifications
         if rule.notify_in_app:
@@ -692,7 +693,7 @@ class AlertEngine:
             ).all()
             if not active:
                 return
-            now = datetime.utcnow()
+            now = utcnow()
             for ev in active:
                 ev.acknowledged = True
                 ev.acknowledged_at = now
@@ -808,7 +809,7 @@ class AlertEngine:
         """Online and polled within the last 10 minutes."""
         if node.status != "online" or not node.last_updated:
             return False
-        return datetime.utcnow() - node.last_updated <= timedelta(minutes=self._NODE_STALE_MINUTES)
+        return utcnow() - node.last_updated <= timedelta(minutes=self._NODE_STALE_MINUTES)
 
     def _eval_node_cpu_rule(self, db, rule):
         threshold = rule.threshold or 90.0
@@ -850,7 +851,7 @@ class AlertEngine:
     def _eval_login_failures_rule(self, db, rule):
         from sqlalchemy import text
         threshold = int(rule.threshold or 5)
-        cutoff = datetime.utcnow() - timedelta(minutes=10)
+        cutoff = utcnow() - timedelta(minutes=10)
         try:
             rows = db.execute(text(
                 "SELECT ip_address, COUNT(*) as cnt FROM login_attempts "

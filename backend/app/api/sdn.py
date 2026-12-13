@@ -147,7 +147,7 @@ def create_vnet(
     """Create a new SDN VNet"""
     host = _get_host(host_id, db)
     pve = _pve(host)
-    payload = data.dict(exclude_none=True)
+    payload = data.model_dump(exclude_none=True)
     try:
         pve.cluster.sdn.vnets.post(**payload)
         return {"status": "created", "vnet": data.vnet}
@@ -166,7 +166,7 @@ def update_vnet(
     """Update an SDN VNet"""
     host = _get_host(host_id, db)
     pve = _pve(host)
-    payload = data.dict(exclude_none=True)
+    payload = data.model_dump(exclude_none=True)
     try:
         pve.cluster.sdn.vnets(vnet).put(**payload)
         return {"status": "updated", "vnet": vnet}
@@ -219,7 +219,7 @@ def create_zone(
     """Create a new SDN zone"""
     host = _get_host(host_id, db)
     pve = _pve(host)
-    payload = _pve_params(data.dict(exclude_none=True))
+    payload = _pve_params(data.model_dump(exclude_none=True))
     try:
         pve.cluster.sdn.zones.post(**payload)
         return {"status": "created", "zone": data.zone}
@@ -238,7 +238,7 @@ def update_zone(
     """Update an SDN zone"""
     host = _get_host(host_id, db)
     pve = _pve(host)
-    payload = _pve_params(data.dict(exclude_none=True))
+    payload = _pve_params(data.model_dump(exclude_none=True))
     try:
         pve.cluster.sdn.zones(zone).put(**payload)
         return {"status": "updated", "zone": zone}
@@ -308,7 +308,7 @@ def create_subnet(
     host = _get_host(host_id, db)
     pve = _pve(host)
     vnet = data.vnet
-    payload = _pve_params(data.dict(exclude_none=True, exclude={"vnet"}))
+    payload = _pve_params(data.model_dump(exclude_none=True, exclude={"vnet"}))
     payload.setdefault("type", "subnet")  # required by Proxmox; "subnet" is its only value
     try:
         pve.cluster.sdn.vnets(vnet).subnets.post(**payload)
@@ -328,7 +328,7 @@ def update_subnet(
 ):
     """Update a subnet of a VNet (pass vnet as query param)"""
     _check_subnet_id(subnet)
-    payload = _pve_params(data.dict(exclude_none=True))
+    payload = _pve_params(data.model_dump(exclude_none=True))
     if not payload:
         raise HTTPException(status_code=422, detail="Nothing to update")
     host = _get_host(host_id, db)

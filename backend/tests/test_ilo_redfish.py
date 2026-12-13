@@ -467,7 +467,7 @@ def test_api_returns_400_for_unsupported_ilo_action(monkeypatch):
     s.add(ProxmoxNode(id=5, host_id=1, node_name="pve-hpe", idrac_hostname="ilo.invalid", idrac_type="ilo",
                       idrac_username="u", idrac_password=encrypt_data("p")))
     s.commit()
-    admin = s.query(User).get(1)
+    admin = s.get(User, 1)
     resources = copy.deepcopy(ILO5)
     monkeypatch.setattr(api, "RedfishClient", lambda **kw: _client(resources))
     app.dependency_overrides[require_admin] = lambda: admin

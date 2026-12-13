@@ -35,6 +35,7 @@ from app.models.database import (
     VmAgentEnrollment,
     VmScanResult,
 )
+from app.core.timeutil import utcnow
 from app.models import User, UserRole
 import logging
 
@@ -288,7 +289,7 @@ def _agent_for_user(agent_id: int, user: User, db: Session) -> VmAgent:
 
 
 def _action_status(a: VmAgentAction, now: Optional[datetime] = None) -> str:
-    if a.status == "queued" and a.expires_at <= (now or datetime.utcnow()):
+    if a.status == "queued" and a.expires_at <= (now or utcnow()):
         return "expired"
     return a.status
 
@@ -305,7 +306,7 @@ def _action_out(a: VmAgentAction, db: Session) -> "ActionResponse":
 
 def _enrollment_out(e: VmAgentEnrollment, db: Session) -> dict:
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == e.vm_id).first()
-    status = "used" if e.used_at else ("expired" if e.expires_at <= datetime.utcnow() else "pending")
+    status = "used" if e.used_at else ("expired" if e.expires_at <= utcnow() else "pending")
     return dict(id=e.id, vm_id=e.vm_id, vm_name=vm.name if vm else None, created_at=e.created_at,
                 expires_at=e.expires_at, used_at=e.used_at, agent_id=e.agent_id, status=status)
 
@@ -327,7 +328,7 @@ def create_enrollment(
     if not vm:
         raise HTTPException(status_code=404, detail="VM not found")
     token = secrets.token_urlsafe(32)
-    now = datetime.utcnow()
+    now = utcnow()
     e = VmAgentEnrollment(token_hash=_hash_token(token), vm_id=vm.id, created_by=current_user.id,
                           created_at=now, expires_at=now + timedelta(minutes=payload.ttl_minutes))
     db.add(e)
@@ -384,7 +385,7 @@ def register_agent(
     """VM calls this once with its enrollment token and receives an agent token."""
     _require_feature(db)
     token_hash = _hash_token(_bearer(authorization))
-    now = datetime.utcnow()
+    now = utcnow()
 
     e = db.query(VmAgentEnrollment).filter(VmAgentEnrollment.token_hash == token_hash).first()
     if not e or e.used_at or e.expires_at <= now:
@@ -449,7 +450,7 @@ def report_scans(
     agent = _get_agent_by_token(authorization or "", db)
     _require_feature(db)
 
-    now = datetime.utcnow()
+    now = utcnow()
     if agent.last_seen and (now - agent.last_seen).total_seconds() < MIN_REPORT_INTERVAL_S:
         raise HTTPException(status_code=429, detail="Reporting too often",
                             headers={"Retry-After": str(MIN_REPORT_INTERVAL_S)})
@@ -502,7 +503,7 @@ def get_pending_actions(
     marks it dispatched, so each action is delivered once."""
     agent = _get_agent_by_token(authorization or "", db)
     _require_feature(db)
-    now = datetime.utcnow()
+    now = utcnow()
     if agent.last_poll_at and (now - agent.last_poll_at).total_seconds() < MIN_POLL_INTERVAL_S:
         raise HTTPException(status_code=429, detail="Polling too often",
                             headers={"Retry-After": str(MIN_POLL_INTERVAL_S)})
@@ -556,7 +557,7 @@ def report_action_result(
                                        VmAgentAction.agent_id == agent.id).first()
     if not a:
         raise HTTPException(status_code=404, detail="Action not found")
-    now = datetime.utcnow()
+    now = utcnow()
     done = db.execute(
         update(VmAgentAction)
         .where(VmAgentAction.id == a.id, VmAgentAction.status == "dispatched")
@@ -1305,7 +1306,7 @@ def set_remediation(
     if not payload.enabled:
         cancelled = (db.query(VmAgentAction)
                      .filter(VmAgentAction.agent_id == agent.id, VmAgentAction.status == "queued")
-                     .update({"status": "cancelled", "completed_at": datetime.utcnow()},
+                     .update({"status": "cancelled", "completed_at": utcnow()},
                              synchronize_session=False))
     db.commit()
     _audit(db, "vm_agent_remediation_enabled" if payload.enabled else "vm_agent_remediation_disabled",
@@ -1335,7 +1336,7 @@ def queue_action(
         raise HTTPException(status_code=409, detail="Agent is disabled")
     if not agent.remediation_enabled:
         raise HTTPException(status_code=409, detail="Remediation is not enabled for this agent")
-    now = datetime.utcnow()
+    now = utcnow()
     queued = db.query(VmAgentAction).filter(VmAgentAction.agent_id == agent.id, VmAgentAction.status == "queued",
                                             VmAgentAction.expires_at > now).count()
     if queued >= MAX_QUEUED_ACTIONS_PER_AGENT:
@@ -1390,7 +1391,7 @@ def cancel_action(
     done = db.execute(
         update(VmAgentAction)
         .where(VmAgentAction.id == a.id, VmAgentAction.status == "queued")
-        .values(status="cancelled", completed_at=datetime.utcnow())
+        .values(status="cancelled", completed_at=utcnow())
         .execution_options(synchronize_session=False)
     ).rowcount
     db.commit()

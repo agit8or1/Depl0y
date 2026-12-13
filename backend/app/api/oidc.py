@@ -38,6 +38,7 @@ from app.models import User
 from app.models.database import UserOidcIdentity
 from app.services import oidc as svc
 from app.api import auth as auth_api
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -211,7 +212,7 @@ async def _callback(request: Request, db: Session, cfg: dict, flow: Optional[dic
     if not user.is_active:
         return _fail(db, "account_disabled", ip, ua, user=user)
 
-    now = datetime.utcnow()
+    now = utcnow()
     if link_by_email:
         identity = UserOidcIdentity(user_id=user.id, issuer=iss, subject=sub, email=email[:255],
                                     linked_via="email", created_at=now)

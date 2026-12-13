@@ -4,6 +4,7 @@ from typing import List, Dict, Optional, Any
 from proxmoxer import ProxmoxAPI
 from proxmoxer.core import ResourceException
 from app.services.tls_trust import install as _install_tls_pinning
+from app.core.timeutil import utcnow
 
 _install_tls_pinning()  # verify=False requests check the pinned certificate
 from sqlalchemy.orm import Session
@@ -902,7 +903,7 @@ def poll_proxmox_resources(db: Session, host_id: int) -> bool:
             existing = db.query(ProxmoxNode).filter(ProxmoxNode.host_id == host_id).all()
             for node in existing:
                 node.status = "offline"
-                node.last_updated = datetime.utcnow()
+                node.last_updated = utcnow()
             db.commit()
             return False
 
@@ -931,13 +932,13 @@ def poll_proxmox_resources(db: Session, host_id: int) -> bool:
                 )
                 if node:
                     node.status = "offline"
-                    node.last_updated = datetime.utcnow()
+                    node.last_updated = utcnow()
                 else:
                     db.add(ProxmoxNode(
                         host_id=host_id,
                         node_name=node_name,
                         status="offline",
-                        last_updated=datetime.utcnow(),
+                        last_updated=utcnow(),
                     ))
                 continue
 
@@ -956,7 +957,7 @@ def poll_proxmox_resources(db: Session, host_id: int) -> bool:
                 )
                 if node:
                     node.status = "offline"
-                    node.last_updated = datetime.utcnow()
+                    node.last_updated = utcnow()
                 continue
 
             # Fetch VM and LXC counts for this node
@@ -984,7 +985,7 @@ def poll_proxmox_resources(db: Session, host_id: int) -> bool:
                 node.uptime = resources["uptime"]
                 node.vm_count = vm_count
                 node.lxc_count = lxc_count
-                node.last_updated = datetime.utcnow()
+                node.last_updated = utcnow()
             else:
                 node = ProxmoxNode(
                     host_id=host_id,
@@ -999,11 +1000,11 @@ def poll_proxmox_resources(db: Session, host_id: int) -> bool:
                     uptime=resources["uptime"],
                     vm_count=vm_count,
                     lxc_count=lxc_count,
-                    last_updated=datetime.utcnow(),
+                    last_updated=utcnow(),
                 )
                 db.add(node)
 
-        host.last_poll = datetime.utcnow()
+        host.last_poll = utcnow()
         db.commit()
         logger.info(f"Successfully polled Proxmox host {host.name}")
 

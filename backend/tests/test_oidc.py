@@ -25,11 +25,12 @@ from app.core.security import create_access_token
 from app.models.database import AuditLog, Base, SystemSettings, User, UserOidcIdentity, UserRole
 from app.models.security import AccountLockout, LoginAttempt
 from app.services import oidc as svc
+from app.core.timeutil import utcnow
 
 API = "/api/v1"
 ISSUER = "https://idp.example.test/realms/lab"
 CLIENT_ID = "depl0y"
-CLIENT_SECRET = "s3cr3t-client-secret-value"
+CLIENT_SECRET = "s3cr3t-client-secret-value-for-tests-0001"  # >= 32 bytes (HS256 key in the alg-confusion test)
 CALLBACK = "https://depl0y.example.test/api/v1/auth/oidc/callback"
 
 
@@ -536,7 +537,7 @@ def test_mandatory_2fa_policy_still_applies(client, idp, db):
 
 
 def test_locked_account_refused(client, idp, db):
-    db.add(AccountLockout(username="alice", locked_until=datetime.utcnow() + timedelta(minutes=10),
+    db.add(AccountLockout(username="alice", locked_until=utcnow() + timedelta(minutes=10),
                           reason="test", failed_attempts=5))
     db.commit()
     _configure(client)

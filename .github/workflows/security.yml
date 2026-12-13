@@ -38,6 +38,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: backend/requirements.txt
+      - name: System libraries WeasyPrint uses (as install.sh and the Dockerfiles install)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libharfbuzz-subset0
       - name: Install the hash-pinned lockfile
         run: |
           pip install --require-hashes -r backend/requirements.txt

@@ -11,6 +11,7 @@ from datetime import datetime
 from app.api.auth import get_current_user
 from app.core.logsafe import log_safe
 from app.models import User
+from app.core.timeutil import utcnow
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ async def submit_bug_report(
 Bug Report from Depl0y
 
 Reported by: {current_user.username} ({current_user.email})
-Time: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}
+Time: {utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}
 Page URL: {bug_report.page_url or 'N/A'}
 
 Description:
@@ -66,7 +67,7 @@ Browser Info:
       </tr>
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; background-color: #f9f9f9; font-weight: bold;">Time:</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">{datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">{utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}</td>
       </tr>
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; background-color: #f9f9f9; font-weight: bold;">Page URL:</td>

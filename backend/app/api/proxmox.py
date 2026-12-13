@@ -1,7 +1,7 @@
 """Proxmox hosts API routes"""
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 import re
@@ -15,6 +15,7 @@ from app.api.auth import (
     accessible_host_ids, ensure_host_access, get_current_user, require_admin, require_operator,
     scope_to_hosts,
 )
+from app.core.timeutil import utcnow
 from app.models import User
 from app.services.proxmox import ProxmoxService, poll_proxmox_resources
 from app.core.cache import pve_cache
@@ -54,7 +55,9 @@ class ProxmoxHostCreate(BaseModel):
     idrac_type: Optional[str] = None  # "idrac", "ilo"
     idrac_use_ssh: Optional[bool] = False
 
-    @validator('hostname')
+    @field_validator('hostname')
+
+    @classmethod
     def hostname_valid(cls, v):
         v = v.strip()
         # Allow bare IPs too — only validate format for hostnames
@@ -65,7 +68,9 @@ class ProxmoxHostCreate(BaseModel):
             )
         return v
 
-    @validator('api_token_id')
+    @field_validator('api_token_id')
+
+    @classmethod
     def token_id_format(cls, v):
         if v is None:
             return v
@@ -78,7 +83,9 @@ class ProxmoxHostCreate(BaseModel):
             )
         return v
 
-    @validator('port')
+    @field_validator('port')
+
+    @classmethod
     def port_range(cls, v):
         if v < 1 or v > 65535:
             raise ValueError('port must be between 1 and 65535')
@@ -108,7 +115,9 @@ class ProxmoxHostUpdate(BaseModel):
     idrac_type: Optional[str] = None
     idrac_use_ssh: Optional[bool] = None
 
-    @validator('api_token_id')
+    @field_validator('api_token_id')
+
+    @classmethod
     def token_id_format(cls, v):
         if v is None:
             return v
@@ -144,8 +153,7 @@ class ProxmoxHostResponse(BaseModel):
     idrac_type: Optional[str] = None
     idrac_use_ssh: Optional[bool] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ProxmoxNodeResponse(BaseModel):
@@ -170,8 +178,7 @@ class ProxmoxNodeResponse(BaseModel):
     idrac_type: Optional[str] = None
     idrac_use_ssh: Optional[bool] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class NodeIdracUpdate(BaseModel):
@@ -527,7 +534,7 @@ async def get_federation_summary(
     # Sort by host_id for stable ordering
     summaries.sort(key=lambda x: x["host_id"])
 
-    response = _federation_response(summaries, datetime.utcnow().isoformat() + "Z")
+    response = _federation_response(summaries, utcnow().isoformat() + "Z")
     pve_cache.set(cache_key, response, ttl=60)
     return _federation_for_user(response, current_user, db)
 
@@ -637,7 +644,7 @@ async def update_proxmox_host(
     if host_data.notes is not None:
         host.notes = host_data.notes or None
 
-    host.updated_at = datetime.utcnow()
+    host.updated_at = utcnow()
     db.commit()
     db.refresh(host)
 
@@ -907,7 +914,7 @@ async def get_host_version(
             "release": version_info.get("release", ""),
             "repoid": version_info.get("repoid", ""),
             "latency_ms": latency_ms,
-            "fetched_at": datetime.utcnow().isoformat() + "Z",
+            "fetched_at": utcnow().isoformat() + "Z",
         }
         pve_cache.set(cache_key, response, ttl=300)
         return response
@@ -1155,7 +1162,7 @@ async def get_datacenter_summary(
             "node_distribution": node_distribution,
             # Recent activity
             "recent_tasks": recent_tasks,
-            "fetched_at": datetime.utcnow().isoformat() + "Z",
+            "fetched_at": utcnow().isoformat() + "Z",
         }
 
         pve_cache.set(cache_key, response, ttl=30)

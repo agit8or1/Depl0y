@@ -342,7 +342,7 @@ export default {
     }
 
     watch(isAuthenticated, (auth) => {
-      if (auth) { fetchRunning(); startPolling() }
+      if (auth) { fetchRunning(); if (document.visibilityState !== 'hidden') startPolling() }
       else { stopPolling(); runningTasks.value = [] }
     })
 
@@ -528,15 +528,27 @@ export default {
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
-    onMounted(() => {
-      if (isAuthenticated.value) {
+    // Pause the running-tasks poll while the tab is hidden; refresh once on return.
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        stopPolling()
+      } else if (isAuthenticated.value) {
         fetchRunning()
         startPolling()
       }
+    }
+
+    onMounted(() => {
+      if (isAuthenticated.value) {
+        fetchRunning()
+        if (document.visibilityState !== 'hidden') startPolling()
+      }
+      document.addEventListener('visibilitychange', onVisibility)
     })
 
     onUnmounted(() => {
       stopPolling()
+      document.removeEventListener('visibilitychange', onVisibility)
       if (detailPollTimer) { clearInterval(detailPollTimer); detailPollTimer = null }
     })
 

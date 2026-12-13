@@ -31,7 +31,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 function fmtBps(bytes) {
@@ -48,7 +49,6 @@ export default {
     const loading  = ref(true)
     const measuring = ref(false)
     const nodes    = ref([])
-    let timer = null
 
     const barPct = (val, max) => (!max ? 0 : Math.min(100, (val / max) * 100))
 
@@ -100,8 +100,7 @@ export default {
       }
     }
 
-    onMounted(() => { fetchData(); timer = setInterval(fetchData, 10000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetchData, 10000)
 
     return { loading, measuring, nodes, fmtBps, barPct }
   }

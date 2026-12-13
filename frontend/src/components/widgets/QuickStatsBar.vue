@@ -20,7 +20,8 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted, h } from 'vue'
+import { ref, computed, h } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 // Inline SVG icon components
@@ -61,7 +62,6 @@ export default {
       used_disk_gb: 0,
     })
 
-    let timer = null
 
     // Fetch container count separately (from cluster resources)
     const ctCount = ref(0)
@@ -155,8 +155,7 @@ export default {
       }
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 30000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 30000)
 
     return { loading, kpis }
   }

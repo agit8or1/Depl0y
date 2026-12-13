@@ -43,7 +43,8 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
 
@@ -53,7 +54,6 @@ export default {
     const router = useRouter()
     const searchQuery = ref('')
     const allVms = ref([])
-    let timer = null
 
     const actions = [
       { to: '/deploy',    icon: '➕', title: 'Deploy VM',     desc: 'Create a new virtual machine' },
@@ -96,8 +96,7 @@ export default {
       } catch (e) {}
     }
 
-    onMounted(() => { loadVms(); timer = setInterval(loadVms, 60000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(loadVms, 60000)
 
     return { searchQuery, searchResults, actions, goToVM }
   }

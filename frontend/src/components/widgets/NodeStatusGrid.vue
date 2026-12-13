@@ -68,7 +68,8 @@
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
 
@@ -78,7 +79,6 @@ export default {
     const router = useRouter()
     const loading = ref(true)
     const nodes = ref([])
-    let timer = null
 
     const statusClass = (node) => `card-${node.status}`
 
@@ -126,8 +126,7 @@ export default {
       }
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 30000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 30000)
 
     return { loading, nodes, statusClass, navigate }
   }

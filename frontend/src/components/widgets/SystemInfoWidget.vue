@@ -11,7 +11,8 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
+import { usePolling } from '@/composables/usePolling.js'
 import api from '@/services/api'
 
 const fmtUptime = (s) => {
@@ -36,7 +37,6 @@ export default {
   setup() {
     const loading = ref(true)
     const data = ref({})
-    let timer = null
 
     const infoItems = computed(() => {
       const d = data.value
@@ -65,8 +65,7 @@ export default {
       loading.value = false
     }
 
-    onMounted(() => { fetch(); timer = setInterval(fetch, 120000) })
-    onUnmounted(() => clearInterval(timer))
+    usePolling(fetch, 120000)
 
     return { loading, infoItems }
   }

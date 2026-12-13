@@ -1,6 +1,6 @@
 """Security utilities for authentication and encryption"""
-from datetime import datetime, timedelta
-from typing import Optional, Union
+from datetime import timedelta
+from typing import Optional
 import jwt
 import bcrypt
 import pyotp

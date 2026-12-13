@@ -1,5 +1,4 @@
 """iDRAC / iLO out-of-band management via Redfish API."""
-import ssl
 from app.core.path_segments import REDFISH_ID, path_segment
 from app.core.errors import PublicError
 import requests

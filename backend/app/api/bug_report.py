@@ -1,12 +1,11 @@
 """Bug Report API routes"""
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from typing import Optional
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import logging
-from datetime import datetime
 
 from app.api.auth import get_current_user
 from app.core.logsafe import log_safe

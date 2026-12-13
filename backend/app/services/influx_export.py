@@ -423,7 +423,7 @@ def collect_lines(db, ts: Optional[int] = None) -> List[str]:
     from app.models.database import ProxmoxHost, ProxmoxNode
 
     ts = int(ts if ts is not None else time.time())
-    hosts = db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all()  # noqa: E712
+    hosts = db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all()
     host_names = {h.id: h.name for h in db.query(ProxmoxHost).all()}
     nodes = db.query(ProxmoxNode).all()
 

@@ -3,7 +3,6 @@ from app.core.logsafe import log_safe
 import json
 import logging
 import time
-from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
@@ -787,7 +786,7 @@ def run_ai_report_schedules():
         now = utcnow()
         due = (
             db.query(ReportSchedule)
-            .filter(ReportSchedule.enabled == True)  # noqa: E712
+            .filter(ReportSchedule.enabled == True)
             .filter(ReportSchedule.next_run_at.isnot(None))
             .filter(ReportSchedule.next_run_at <= now)
             .all()

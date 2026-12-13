@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 # Host keys are verified and SHA-1 "ssh-rsa" is refused in ssh_trust; the
 # constant is re-exported here for existing importers.
-from app.services.ssh_trust import SSH_DISABLED_ALGORITHMS, ssh_connect  # noqa: F401
+from app.services.ssh_trust import SSH_DISABLED_ALGORITHMS, ssh_connect
 
 
 def _run(client, cmd: str) -> str:

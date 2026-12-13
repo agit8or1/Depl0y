@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import api_error
 from app.models import ProxmoxHost
-from app.api.auth import get_current_user, require_operator, require_admin
+from app.api.auth import get_current_user, require_admin
 from app.services.proxmox import ProxmoxService
 import logging
 

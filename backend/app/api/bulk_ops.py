@@ -6,7 +6,7 @@ from typing import Optional, List, Any, Dict
 from app.core.database import get_db
 from app.core.errors import api_error, error_brief
 from app.models import ProxmoxHost
-from app.api.auth import ensure_hosts_access, get_current_user, require_operator
+from app.api.auth import ensure_hosts_access, require_operator
 from app.services.proxmox import ProxmoxService
 from app.core.cache import pve_cache
 import logging
@@ -232,7 +232,6 @@ def bulk_snapshot(req: BulkSnapshotRequest, db: Session = Depends(get_db),
     Snapshot name template supports: {vmid}, {name}, {date}.
     """
     _ensure_req_hosts(req, current_user, db)
-    from datetime import datetime
     today = utcnow().strftime("%Y%m%d")
 
     results = []
@@ -912,7 +911,6 @@ def script_nightly_snapshot(req: ScriptNightlySnapshotRequest,
     Designed to be triggered at midnight / on a schedule.
     """
     _ensure_req_hosts(req, current_user, db)
-    from datetime import datetime
     host = _get_host(req.host_id, db)
     pve = _pve(host)
     today = utcnow().strftime("%Y%m%d")

@@ -1,6 +1,5 @@
 """Application configuration"""
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Optional
 import os
 from cryptography.fernet import Fernet
 

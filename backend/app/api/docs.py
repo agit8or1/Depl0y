@@ -7,7 +7,7 @@ from app.core.errors import api_error
 import logging
 import os
 import markdown
-from weasyprint import HTML, CSS
+from weasyprint import HTML
 from datetime import datetime
 import tempfile
 

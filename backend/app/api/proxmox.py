@@ -9,7 +9,7 @@ import re
 from app.core.database import get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error, error_message, error_brief
-from app.core.security import encrypt_data, decrypt_data
+from app.core.security import encrypt_data
 from app.models import ProxmoxHost, ProxmoxNode
 from app.api.auth import (
     accessible_host_ids, ensure_host_access, get_current_user, require_admin, require_operator,

@@ -1,6 +1,5 @@
 """Analysis/recommendations DB models"""
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, ForeignKey
-from datetime import datetime
 from app.models.database import Base
 from app.core.timeutil import utcnow
 

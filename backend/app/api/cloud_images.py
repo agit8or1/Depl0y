@@ -318,7 +318,6 @@ def fetch_latest_cloud_images(
     try:
         import requests
         import re
-        from datetime import datetime
 
         updated_images = []
         errors = []

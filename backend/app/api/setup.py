@@ -244,7 +244,7 @@ def enable_proxmox_cluster_ssh(
                 detail="Proxmox root password is required"
             )
 
-        logger.info(f"Starting inter-node SSH setup for Proxmox cluster")
+        logger.info("Starting inter-node SSH setup for Proxmox cluster")
 
         # Check if inter-node SSH is already working
         # SECURITY: Sanitize node names to prevent command injection
@@ -280,7 +280,7 @@ def enable_proxmox_cluster_ssh(
             return {
                 "success": True,
                 "already_configured": True,
-                "message": f"Inter-node SSH is already configured! Nodes can communicate with each other."
+                "message": "Inter-node SSH is already configured! Nodes can communicate with each other."
             }
 
         # Set up SSH keys on Proxmox cluster nodes
@@ -355,7 +355,7 @@ echo "SSH_SETUP_COMPLETE"
         )
 
         if verify_result.returncode != 0 or 'VERIFIED' not in verify_result.stdout:
-            raise Exception(f"Inter-node SSH verification failed")
+            raise Exception("Inter-node SSH verification failed")
 
         logger.info("Inter-node SSH setup completed successfully")
 

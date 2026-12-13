@@ -13,7 +13,7 @@ from app.core.errors import InvalidInput, error_brief
 import logging
 import re
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -453,7 +453,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
     # contention across threads.
     nodes = db.query(ProxmoxNode).all()
     host_by_id: Dict[int, ProxmoxHost] = {
-        h.id: h for h in db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all()  # noqa: E712
+        h.id: h for h in db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all()
     }
 
     def _pve_node_job(node, host):
@@ -476,7 +476,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
         jobs.append(_pve_node_job(node, host))
 
     # PBS servers (time via SSH)
-    for pbs in db.query(PBSServer).filter(PBSServer.is_active == True).all():  # noqa: E712
+    for pbs in db.query(PBSServer).filter(PBSServer.is_active == True).all():
         def _pbs_job(pbs=pbs):
             try:
                 return _collect_pbs(pbs)
@@ -532,7 +532,7 @@ def collect_all(db: Session) -> List[TimeTarget]:
         jobs.append(_bmc_pbs_job)
 
     # Standalone BMCs
-    for b in db.query(StandaloneBMC).filter(StandaloneBMC.is_active == True).all():  # noqa: E712
+    for b in db.query(StandaloneBMC).filter(StandaloneBMC.is_active == True).all():
         def _bmc_standalone_job(b=b):
             try:
                 return _collect_bmc(
@@ -791,7 +791,7 @@ def check_drift_and_alert(db: Session, threshold_seconds: Optional[int] = None) 
             try:
                 open_evts = [
                     e for e in db.query(AlertEvent).filter(
-                        and_(AlertEvent.rule_key == rule_key, AlertEvent.acknowledged == False)  # noqa: E712
+                        and_(AlertEvent.rule_key == rule_key, AlertEvent.acknowledged == False)
                     ).all()
                     if t.ntp_enabled is True or "NTP" not in (e.title or "") + (e.message or "")
                 ]

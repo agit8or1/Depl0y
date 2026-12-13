@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.api.auth import ensure_host_access, get_current_user, require_admin, scope_to_hosts
+from app.api.auth import ensure_host_access, require_admin, scope_to_hosts
 from app.core.logsafe import log_safe
 from app.core.errors import api_error
 from app.core.errors import InvalidInput

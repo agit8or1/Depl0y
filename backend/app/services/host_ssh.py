@@ -26,7 +26,7 @@ def ssh_address(host) -> str:
         local = next((x for x in status if x.get("type") == "node" and x.get("local") and x.get("ip")), None)
         if local:
             address = local["ip"]
-    except Exception as exc:  # noqa: BLE001 - fall back to the API hostname
+    except Exception as exc:
         logger.warning("Could not look up the node address for %s, using the hostname for SSH: %s",
                        host.hostname, exc)
     _cache[host.id] = (time.time() + _CACHE_TTL, address)

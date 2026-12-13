@@ -169,7 +169,7 @@ def gather(pve, jump: str = None) -> dict:
         api = pve.nodes(r["node"]).lxc(r["vmid"]) if r["type"] == "lxc" else pve.nodes(r["node"]).qemu(r["vmid"])
         try:
             config = api.config.get()
-        except Exception as exc:  # noqa: BLE001 - a guest that vanished mid-survey is skipped
+        except Exception as exc:
             logger.debug("hazfs: config of %s failed: %s", r["vmid"], exc)
             continue
         guests.append({"vmid": int(r["vmid"]), "name": r.get("name") or "", "node": r["node"],
@@ -181,7 +181,7 @@ def gather(pve, jump: str = None) -> dict:
             return name, {"error": "node is offline"}
         try:
             return name, survey_node(ips[name], jump)
-        except Exception as exc:  # noqa: BLE001 - report per node, keep the rest
+        except Exception as exc:
             return name, {"error": f"could not read the node over SSH: {exc}"}
 
     with ThreadPoolExecutor(max_workers=8) as pool:

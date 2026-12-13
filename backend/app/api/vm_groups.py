@@ -83,7 +83,7 @@ def list_vm_groups(db: Session = Depends(get_db),
     if allowed is not None:
         # Groups bound to a host follow that host's access; unbound groups
         # (just names and VMID lists) stay visible.
-        q = q.filter((VMGroup.host_id == None) | (VMGroup.host_id.in_(allowed)))  # noqa: E711
+        q = q.filter((VMGroup.host_id == None) | (VMGroup.host_id.in_(allowed)))
     groups = q.order_by(VMGroup.name).all()
     return [_group_to_response(g) for g in groups]
 

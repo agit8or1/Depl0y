@@ -5,7 +5,7 @@ import threading
 import time
 import logging
 from datetime import datetime, timedelta
-from typing import Dict, Any, Optional, List
+from typing import Dict, Optional, List
 from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
@@ -584,7 +584,7 @@ class AlertEngine:
 
     def _evaluate_user_rule(self, db, rule):
         """Evaluate a single user-configured rule."""
-        from app.models.alert_models import AlertRule, AlertEvent
+        from app.models.alert_models import AlertEvent
         from app.models.database import Notification, User, UserRole
 
         rule_key = f"user_rule:{rule.id}"

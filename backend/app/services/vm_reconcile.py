@@ -137,7 +137,7 @@ def reconcile_host(db, host: ProxmoxHost, live_names: Dict[int, str],
 def reconcile_all(db, now: Optional[datetime] = None) -> Dict[str, Dict[str, int]]:
     """Reconcile every active host whose VM list can be read; others are left alone."""
     out = {}
-    for host in db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all():  # noqa: E712
+    for host in db.query(ProxmoxHost).filter(ProxmoxHost.is_active == True).all():
         try:
             svc, live = _live_vms(host)
         except Exception as exc:

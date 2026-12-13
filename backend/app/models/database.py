@@ -1,7 +1,6 @@
 """
 Database models for Depl0y
 """
-from datetime import datetime
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Text, Enum, JSON, UniqueConstraint, Index
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import relationship

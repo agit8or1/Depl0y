@@ -129,7 +129,7 @@ def get_active_provider(db: Session) -> Optional[AIProvider]:
     """Return a configured provider or None if not set/enabled."""
     row = (
         db.query(AIProviderSettings)
-        .filter(AIProviderSettings.enabled == True)  # noqa: E712
+        .filter(AIProviderSettings.enabled == True)
         .order_by(AIProviderSettings.id.asc())
         .first()
     )
@@ -152,7 +152,7 @@ def get_active_provider(db: Session) -> Optional[AIProvider]:
 def get_active_model(db: Session) -> str:
     row = (
         db.query(AIProviderSettings)
-        .filter(AIProviderSettings.enabled == True)  # noqa: E712
+        .filter(AIProviderSettings.enabled == True)
         .order_by(AIProviderSettings.id.asc())
         .first()
     )

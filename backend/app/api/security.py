@@ -208,7 +208,8 @@ async def lookup_ip_country(
     current_user: User = Depends(require_admin),
 ):
     """Look up the country for an IP address using ip-api.com."""
-    import urllib.request, json as _json, ipaddress as _ip
+    import ipaddress as _ip
+    from app.core import async_http
     try:
         addr = _ip.ip_address(ip_address)
     except ValueError:
@@ -219,23 +220,25 @@ async def lookup_ip_country(
     if getattr(addr, "scope_id", None):
         raise HTTPException(status_code=400, detail="Invalid IP address")
     canonical = addr.compressed
+    url = f"http://ip-api.com/json/{canonical}?fields=status,country,countryCode,city,isp,org"
     try:
-        url = f"http://ip-api.com/json/{canonical}?fields=status,country,countryCode,city,isp,org"
-        req = urllib.request.Request(url, headers={"User-Agent": "depl0y/1.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = _json.loads(resp.read().decode())
-            if data.get("status") == "success":
-                return {
-                    "ip": ip_address,
-                    "country": data.get("country"),
-                    "country_code": data.get("countryCode"),
-                    "city": data.get("city"),
-                    "isp": data.get("isp"),
-                    "org": data.get("org"),
-                }
-            return {"ip": ip_address, "country": None, "country_code": None, "error": "Private or reserved IP"}
+        # Async: a slow ip-api.com must not stall the event loop for other requests.
+        data = await async_http.request_json("GET", url, timeout=5,
+                                             headers={"User-Agent": "depl0y/1.0"})
     except Exception as e:
         raise api_error(502, 'GeoIP lookup failed', e)
+    if not isinstance(data, dict):
+        raise api_error(502, 'GeoIP lookup failed')
+    if data.get("status") == "success":
+        return {
+            "ip": ip_address,
+            "country": data.get("country"),
+            "country_code": data.get("countryCode"),
+            "city": data.get("city"),
+            "isp": data.get("isp"),
+            "org": data.get("org"),
+        }
+    return {"ip": ip_address, "country": None, "country_code": None, "error": "Private or reserved IP"}
 
 
 # ─────────────────────────────────────────────────────────────

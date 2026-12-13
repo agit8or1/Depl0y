@@ -138,28 +138,24 @@ def test_rag_delete_requires_md5_doc_id(client, monkeypatch):
 
 @pytest.mark.parametrize("ip", ["fe80::1%25x%3Ffields%3Dall", "fe80::1%25eth0", "not-an-ip"])
 def test_geoip_lookup_rejects_scoped_or_invalid_addresses(client, ip, monkeypatch):
-    import urllib.request
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: pytest.fail("no request expected"))
+    import httpx
+    from app.core import async_http
+    monkeypatch.setattr(async_http, "_TRANSPORT",
+                        httpx.MockTransport(lambda req: pytest.fail("no request expected")))
     r = client.get(f"{API}/security/lookup-ip/{ip}", headers=BearerHeaders("admin"))
     assert r.status_code == 400
 
 
 def test_geoip_lookup_uses_canonical_address(client, monkeypatch):
-    import io, json, urllib.request
+    import httpx
+    from app.core import async_http
     seen = []
 
-    class _Resp(io.BytesIO):
-        def __enter__(self):
-            return self
+    def handler(req):
+        seen.append(str(req.url))
+        return httpx.Response(200, json={"status": "success", "country": "X", "countryCode": "XX"})
 
-        def __exit__(self, *a):
-            return False
-
-    def fake(req, timeout=None):
-        seen.append(req.full_url)
-        return _Resp(json.dumps({"status": "success", "country": "X", "countryCode": "XX"}).encode())
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    monkeypatch.setattr(async_http, "_TRANSPORT", httpx.MockTransport(handler))
     r = client.get(f"{API}/security/lookup-ip/2001:0db8:0000:0000:0000:0000:0000:0001", headers=BearerHeaders("admin"))
     assert r.status_code == 200
     assert seen == ["http://ip-api.com/json/2001:db8::1?fields=status,country,countryCode,city,isp,org"]

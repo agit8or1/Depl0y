@@ -1,4 +1,5 @@
 """Authentication API routes"""
+from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ import io
 import base64
 import secrets
 import string
+import asyncio
 import hashlib
 import time
 from collections import defaultdict
@@ -917,16 +919,23 @@ async def login(credentials: LoginRequest, request: Request, response: Response,
 
     user = db.query(User).filter(User.username == credentials.username).first()
 
-    # SECURITY: always perform bcrypt verification to prevent timing attacks
-    if user:
-        password_valid = verify_password(credentials.password, user.hashed_password)
-    else:
+    # SECURITY: always perform bcrypt verification to prevent timing attacks. bcrypt is
+    # deliberately slow CPU work, so it runs in the threadpool: on the event loop it
+    # stalled every other request for each login (and serialised concurrent logins).
+    stored_hash = user.hashed_password if user else None
+
+    def _check_password() -> bool:
+        if stored_hash is not None:
+            return verify_password(credentials.password, stored_hash)
         dummy_hash = get_password_hash("dummy_password_for_timing_protection")
         verify_password(credentials.password, dummy_hash)
-        password_valid = False
+        return False
 
-    # Small random delay to further mitigate timing attacks (1-50ms)
-    time.sleep(random.uniform(0.001, 0.05))
+    password_valid = await run_in_threadpool(_check_password)
+
+    # Small random delay to further mitigate timing attacks (1-50ms), without blocking
+    # the event loop.
+    await asyncio.sleep(random.uniform(0.001, 0.05))
 
     if not user or not password_valid:
         # Record failure in both DB (per-username) and in-memory IP tracker
@@ -958,7 +967,6 @@ async def login(credentials: LoginRequest, request: Request, response: Response,
             pass
         # Webhook + Slack dispatch for login_failed (non-blocking)
         try:
-            import asyncio
             from app.services.webhook_dispatcher import dispatcher
             from app.core.database import SessionLocal
 

@@ -30,7 +30,7 @@ PyJWT==2.15.1
 # >=0.6.5 fixes four quadratic-time BER/DER decoder DoS advisories (CVE-2026-119194..119197).
 pyasn1>=0.6.5
 passlib[bcrypt]==1.9.6
-pyotp==2.12.4
+pyotp==2.12.5
 qrcode==8.2
 # >=13.0.0: every earlier release carries critical advisories (e.g. GHSA-8g5g-8vmr-9782,
 # GHSA-w889-685w-c8fh). 13.0.0 requires Python >= 3.11.

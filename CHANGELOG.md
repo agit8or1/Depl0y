@@ -7,13 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.131] - 2026-12-16 📐 Engineering, security and code-quality standards
 
-Documentation only; no application code changed.
+Documentation and a dev-dependency patch; no application code changed.
 
 ### Added
 
 - **`docs/ENGINEERING_STANDARDS.md`**: the security, dependency, code-construction, performance, automated-scanning,
   testing, remediation and reporting standards that every change must follow.
 - **`AGENTS.md`**: points Codex and other AI coding agents to the standards and to `CLAUDE.md`.
+
+### Security
+
+- **`semver` 7.8.5 → 7.8.6** (frontend lockfile) for GHSA-rfgr-cjwv-66j6, a moderate ReDoS in range parsing. It is
+  a dev-only dependency of `eslint-plugin-vue` and `@vue/test-utils`; nothing in the shipped bundle uses it.
 
 ### Changed
 

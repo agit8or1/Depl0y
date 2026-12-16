@@ -5,6 +5,21 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.131] - 2026-12-16 📐 Engineering, security and code-quality standards
+
+Documentation only; no application code changed.
+
+### Added
+
+- **`docs/ENGINEERING_STANDARDS.md`**: the security, dependency, code-construction, performance, automated-scanning,
+  testing, remediation and reporting standards that every change must follow.
+- **`AGENTS.md`**: points Codex and other AI coding agents to the standards and to `CLAUDE.md`.
+
+### Changed
+
+- **`CLAUDE.md`** and **`CONTRIBUTING.md`** link to the standards. `CLAUDE.md` holds the project-specific
+  requirements that section 12 of the standards refers to.
+
 ## [2.2.130] - 2026-12-13 🧹 Technical debt, performance and warning cleanup
 
 From the 2026-12-12 independent audit. Every change below is covered by tests.

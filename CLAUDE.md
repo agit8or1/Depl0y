@@ -2,6 +2,13 @@
 
 These apply to anyone changing this repository, human or AI assistant.
 
+## Engineering, security and code-quality standards
+
+Every change must follow [`docs/ENGINEERING_STANDARDS.md`](docs/ENGINEERING_STANDARDS.md): secure-development
+review, CVE and dependency checks, code construction, performance, automated scanning, regression tests,
+remediation targets and end-of-task reporting. The rest of this file holds the project-specific requirements
+that its section 12 refers to.
+
 ## Roadmap and development status
 
 The feature inventory [`docs/roadmap.json`](docs/roadmap.json) is the single source of truth for the roadmap

@@ -1,0 +1,5 @@
+# Bandit settings for `bandit -r backend/app scripts --ini .bandit` (CI: quality.yml).
+# Tests are excluded: they use assert, fixed temp paths and fake credentials on
+# purpose. Reviewed false positives are marked inline with `# nosec <id> - <reason>`.
+[bandit]
+exclude = backend/tests,scripts/tests,.claude

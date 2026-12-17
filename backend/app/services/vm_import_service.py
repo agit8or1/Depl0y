@@ -15,10 +15,23 @@ import xml.etree.ElementTree as ET  # kept for type hints (Element) only
 from defusedxml.ElementTree import parse as _safe_xml_parse
 from typing import Dict, Any, Optional, List
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
-IMPORT_UPLOAD_DIR = "/tmp/depl0y-imports"
-os.makedirs(IMPORT_UPLOAD_DIR, exist_ok=True)
+# Under the service's own state directory, not the shared /tmp: there another
+# local user could create the path first and then swap or symlink the files an
+# import reads and writes. Created on first use, so importing this module needs
+# no writable state directory.
+IMPORT_UPLOAD_DIR = os.path.join(settings.UPLOAD_DIR, "imports")
+
+
+def new_import_dir(job_id: str) -> str:
+    """Create the private working directory for one import job."""
+    os.makedirs(IMPORT_UPLOAD_DIR, mode=0o700, exist_ok=True)
+    path = os.path.join(IMPORT_UPLOAD_DIR, job_id)
+    os.mkdir(path, mode=0o700)  # job ids are fresh uuid4s: an existing path is refused
+    return path
 
 # In-memory job store (ephemeral - jobs are cleared on restart)
 _import_jobs: Dict[str, Dict[str, Any]] = {}
@@ -256,7 +269,8 @@ def extract_ova(ova_path: str, extract_dir: str) -> Optional[str]:
             # PEP 706 "data" filter on top of _safe_tar_members (also strips setuid/
             # special bits). Feature-detected: Python 3.11 before 3.11.4 lacks it.
             kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
-            tar.extractall(extract_dir, members=safe, **kw)
+            # Reviewed (B202): members filtered by _safe_tar_members
+            tar.extractall(extract_dir, members=safe, **kw)  # nosec B202
     except Exception as e:
         logger.warning(f"tarfile extraction failed: {e}. Trying zip...")
         try:

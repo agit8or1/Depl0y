@@ -218,7 +218,6 @@ def _download_file(
 
                 elapsed = max(0.1, time.time() - start_time)
                 speed_mbs = (downloaded / (1024 * 1024)) / elapsed
-                pct_file = (downloaded / file_size * 100) if file_size else 0
 
                 if grand_total > 0:
                     overall_pct = min(55, int((total_so_far / grand_total) * 55))

@@ -1,0 +1,4 @@
+# Coverage measurement for the weekly audit, installed with --no-deps next to the
+# backend lockfile (which already provides pytest). Locked by scripts/quality/lock.sh.
+pytest-cov==7.1.0
+coverage==7.18.0

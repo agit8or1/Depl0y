@@ -147,6 +147,15 @@
               <a href="https://github.com/agit8or1/Depl0y/issues" target="_blank" class="btn btn-outline btn-sm">GitHub</a>
             </div>
           </div>
+          <div class="doc-card">
+            <div class="doc-icon">&#128737;</div>
+            <h3>Security &amp; Code Quality</h3>
+            <p>How Depl0y is reviewed, tested and scanned. Report security issues privately, not as public bugs.</p>
+            <div class="doc-actions">
+              <a href="https://github.com/agit8or1/Depl0y/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Security Policy</a>
+              <a href="https://github.com/agit8or1/Depl0y/security/advisories/new" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Report a Vulnerability</a>
+            </div>
+          </div>
         </div>
       </section>
     </main>

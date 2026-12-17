@@ -32,7 +32,8 @@ def call(method, path, body=None, form=None, quiet=False):
         headers["Authorization"] = f"Bearer {TOKEN}"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        # Reviewed (B310): local demo API (DEMO_API)
+        with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310
             raw = r.read()
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
@@ -47,7 +48,8 @@ import urllib.parse  # noqa: E402
 # ---- wait for backend -----------------------------------------------------
 for _ in range(90):
     try:
-        urllib.request.urlopen(BASE.replace("/api/v1", "/") , timeout=3).read()
+        # Reviewed (B310): local demo API
+        urllib.request.urlopen(BASE.replace("/api/v1", "/") , timeout=3).read()  # nosec B310
         break
     except Exception:
         time.sleep(1)

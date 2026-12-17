@@ -1429,6 +1429,26 @@
       "note": "dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs; every job ran green on main with the pins (runs 46527254777 and 46527254575)."
     },
     {
+      "id": "readiness.static-analysis",
+      "category": "readiness",
+      "title": "Lint, static security analysis, secret and workflow checks on every pull request",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Added in 2.2.132 (.github/workflows/quality.yml): Ruff, Bandit (medium/high must be zero), ESLint, ShellCheck, Hadolint, actionlint, zizmor and gitleaks (tree and full history), plus a ratchet on 12 code-quality debt metrics (scripts/quality/baseline.json). Every check was run locally on 2026-12-17 and is clean; no CI run yet."
+    },
+    {
+      "id": "readiness.weekly-audit",
+      "category": "readiness",
+      "title": "Weekly security and quality audit with coverage, SBOM, container scans and a combined report",
+      "scope": "current",
+      "implementation": "complete",
+      "validation": [],
+      "readiness": "not_ready",
+      "note": "Added in 2.2.132 (.github/workflows/weekly-audit.yml): backend and frontend coverage against a baseline, lint and debt, duplication, full-history secret scan, OSV over lockfiles and built images, pip-audit of CI tools, CycloneDX SBOMs, bundle size and startup time; scripts/quality/weekly_report.py reports PASS/FAIL/WARNING/NOT RUN/NOT APPLICABLE/UNAVAILABLE and never PASS without a record. Reporting scripts unit-tested; individual steps run locally on 2026-12-17; no CI run yet."
+    },
+    {
       "id": "readiness.e2e",
       "category": "readiness",
       "title": "Browser end-to-end tests against the mock demo",

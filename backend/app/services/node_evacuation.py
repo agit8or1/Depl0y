@@ -1058,10 +1058,9 @@ def run_evacuation(pve, job: Job, entries: list):
             job.log(f"{sid}: skipped: {info}")
             continue
         try:
-            outcome = _move(pve, job, source, e)
+            _move(pve, job, source, e)
         except Exception as exc:
             job.set(sid, status="failed", detail=f"unexpected error: {exc}")
-            outcome = "failed"
         job.log(f"{sid}: {job.results[sid]['status']}: {job.results[sid]['detail']}")
     remaining = _safe(lambda: [f"{'ct' if r.get('type') == 'lxc' else 'vm'}:{r['vmid']}"
                                for r in pve.cluster.resources.get(type="vm") if r.get("node") == source], None)

@@ -1,0 +1,8 @@
+# Hadolint (Dockerfile lint) settings, used by .github/workflows/quality.yml.
+ignored:
+  # DL3008 "pin versions in apt-get install": Debian removes superseded package
+  # versions from its mirrors, so exact pins break every rebuild after a security
+  # update. The base images are pinned by tag and updated by Dependabot instead,
+  # and each build installs that release's current (patched) packages.
+  # Reviewed 2026-12-17; revisit if images move to digest pinning with snapshot mirrors.
+  - DL3008

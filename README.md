@@ -20,6 +20,8 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
   <img alt="Hardware: Redfish, iDRAC, iLO" src="https://img.shields.io/badge/hardware-Redfish%20%C2%B7%20iDRAC%20%C2%B7%20iLO-0b5fff">
   <a href="https://github.com/agit8or1/Depl0y/actions/workflows/security.yml"><img alt="Tests and dependency audit" src="https://github.com/agit8or1/Depl0y/actions/workflows/security.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/agit8or1/Depl0y/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/agit8or1/Depl0y/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/agit8or1/Depl0y/actions/workflows/quality.yml"><img alt="Code quality and static analysis" src="https://github.com/agit8or1/Depl0y/actions/workflows/quality.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/agit8or1/Depl0y/actions/workflows/weekly-audit.yml"><img alt="Weekly security and quality audit" src="https://github.com/agit8or1/Depl0y/actions/workflows/weekly-audit.yml/badge.svg?branch=main"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
 </p>
 
@@ -30,6 +32,7 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
   <a href="docs/FEATURES.md">Documentation</a> ·
   <a href="https://github.com/agit8or1/Depl0y/releases">Releases</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="#security--code-quality">Security</a> ·
   <a href="https://mspreboot.com">MSPReboot</a>
 </p>
 
@@ -37,22 +40,22 @@ It is a self-hosted panel that sits next to the Proxmox web interface rather tha
 
 ## Development status
 
-<p align="center"><a href="ROADMAP.md"><img src="docs/badges/development.svg" alt="Development completion: 100%"></a> <a href="ROADMAP.md"><img src="docs/badges/testing.svg" alt="Testing & validation: 82%"></a> <a href="ROADMAP.md"><img src="docs/badges/readiness.svg" alt="Production readiness: 57%"></a></p>
+<p align="center"><a href="ROADMAP.md"><img src="docs/badges/development.svg" alt="Development completion: 100%"></a> <a href="ROADMAP.md"><img src="docs/badges/testing.svg" alt="Testing & validation: 81%"></a> <a href="ROADMAP.md"><img src="docs/badges/readiness.svg" alt="Production readiness: 56%"></a></p>
 
 <p align="center">
   <a href="ROADMAP.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-      <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 100%, Testing &amp; validation 82%, Production readiness 57%">
+      <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 100%, Testing &amp; validation 81%, Production readiness 56%">
     </picture>
   </a>
 </p>
 
 | Indicator | Progress | What it measures |
 |---|---|---|
-| **Development completion** | `████████████████████` **100%** | 94 of 94 current-release features fully implemented; 0 partly built, 0 not started |
-| **Testing & validation** | `████████████████░░░░` **82%** | 62 verified in production, 32 by automated tests only, 0 on the mock demo only, 0 untested |
-| **Production readiness** | `███████████░░░░░░░░░` **57%** | 46 ready, 16 usable with limitations, 32 not ready |
+| **Development completion** | `████████████████████` **100%** | 96 of 96 current-release features fully implemented; 0 partly built, 0 not started |
+| **Testing & validation** | `████████████████░░░░` **81%** | 62 verified in production, 32 by automated tests only, 0 on the mock demo only, 2 untested |
+| **Production readiness** | `███████████░░░░░░░░░` **56%** | 46 ready, 16 usable with limitations, 34 not ready |
 
 The three are measured separately and never combined. 15 future features are listed in the roadmap but excluded from all three. [How the figures are calculated](docs/STATUS_METHODOLOGY.md).
 
@@ -72,7 +75,7 @@ The three are measured separately and never combined. 15 future features are lis
 | MSP and product integrations | `██████████` 100% | 62% | 25% | 4 |
 | User interface and experience | `██████████` 100% | 100% | 91% | 6 |
 | Installation and upgrades | `██████████` 100% | 80% | 60% | 5 |
-| Testing and production readiness | `██████████` 100% | 100% | 100% | 7 |
+| Testing and production readiness | `██████████` 100% | 77% | 77% | 9 |
 
 </details>
 
@@ -277,7 +280,53 @@ BMC does not answer Redfish.
 - The noVNC console and the map view need outbound browser access, so the panel
   is not fully air-gapped.
 
-## Security
+## Security & Code Quality
+
+Security, reliability and code quality are ongoing priorities throughout our
+development process. Depl0y holds the keys to your hypervisors and server
+hardware, so we use several layers of automated testing, code analysis and
+routine security reviews to find potential vulnerabilities, improve performance
+and keep the software reliable.
+
+Our development practices include:
+
+- **Routine security reviews.** Regular reviews of the application code and its
+  security controls to find weaknesses and insecure coding practices.
+- **Vulnerability and CVE monitoring.** Published security advisories are tracked
+  against every dependency Depl0y ships, and against its build and CI tooling.
+- **Automated code analysis.** Every change is checked for coding errors,
+  insecure patterns, poor construction, unnecessary complexity and
+  maintainability problems.
+- **Dependency and supply-chain security.** Dependencies are locked with hashes,
+  reviewed for security, maintenance and compatibility, and listed in a software
+  bill of materials. Releases are signed.
+- **Credential and secret protection.** Automated checks help prevent passwords,
+  API keys and tokens from being committed.
+- **Performance and efficiency.** Application performance, database efficiency
+  and resource use are reviewed, and load size and startup time are measured.
+- **Automated and regression testing.** Thousands of automated tests cover the
+  application's features and its security controls, so updates do not
+  reintroduce old problems.
+- **AI-assisted code review.** AI development and review tools are used alongside
+  conventional engineering and automated analysis to find defects and
+  improvements.
+- **Ongoing security audits.** Routine incremental reviews and periodic
+  comprehensive audits of the source code, dependencies, application security and
+  development practices.
+- **Responsible vulnerability management.** Reported concerns are investigated
+  and prioritised by severity, exposure and potential impact, and fixes are
+  published with [security advisories](https://github.com/agit8or1/Depl0y/security/advisories).
+
+We believe in transparency, continuous improvement and responsible disclosure.
+No software can be guaranteed free of vulnerabilities, but we are committed to
+continually improving the security, reliability and quality of Depl0y. The
+results of the automated checks are public on the
+[Actions tab](https://github.com/agit8or1/Depl0y/actions).
+
+**Found a potential security issue?** Please report it privately as described in
+the [Security Policy](SECURITY.md#reporting-a-vulnerability), not in a public issue.
+
+### Built into Depl0y
 
 - Proxmox passwords, API token secrets and BMC passwords are stored
   Fernet-encrypted; the key lives in `/etc/depl0y/config.env`.
@@ -287,8 +336,12 @@ BMC does not answer Redfish.
 - Managed hosts' TLS certificates and SSH host keys are pinned. The first one
   seen is trusted automatically and flagged *unconfirmed* under Settings until
   an admin checks its fingerprint; see [SECURITY.md](SECURITY.md) for strict mode.
-- Report vulnerabilities privately — see [SECURITY.md](SECURITY.md). Please do
-  not open a public issue for a security problem.
+- Releases are signed with minisign, and the installer and in-app updater refuse
+  anything unsigned; see [Verifying releases](SECURITY.md#verifying-releases).
+
+For contributors: [engineering standards](docs/ENGINEERING_STANDARDS.md) ·
+[testing and quality checks](docs/TESTING.md) · [release checklist](docs/RELEASE_CHECKLIST.md) ·
+[contributing](CONTRIBUTING.md).
 
 ## Upgrades and backups
 
@@ -329,6 +382,9 @@ credentials cannot be decrypted, so back up both files together.
 | [Architecture](docs/ARCHITECTURE.md) | internals, background jobs, state on disk, running from source |
 | [Proxmox API tokens](PROXMOX_API_TOKENS.md) | token creation in detail |
 | [Security policy](SECURITY.md) | reporting vulnerabilities, verifying releases, host pinning |
+| [Engineering standards](docs/ENGINEERING_STANDARDS.md) | security, quality and testing rules for every change |
+| [Testing and quality checks](docs/TESTING.md) | every automated check, how to run it locally, coverage and debt baselines |
+| [Release checklist](docs/RELEASE_CHECKLIST.md) | what must pass before a release is published |
 | [Contributing](CONTRIBUTING.md) | development setup, tests and the roadmap rule for commits |
 | [Capture tooling](scripts/screenshots/README.md) | regenerate the screenshots and video |
 | [Changelog](CHANGELOG.md) | release history |

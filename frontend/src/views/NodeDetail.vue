@@ -2702,8 +2702,8 @@ onUnmounted(() => {
 })
 
 // ── Copy helpers ──────────────────────────────────────────────────────────
-const copyNodeName = () => copyToClipboard(node, { toast: true })
-const copySshCommand = () => copyToClipboard(`ssh root@${node}`, { toast: true })
+const copyNodeName = () => copyToClipboard(node.value, { toast: true })
+const copySshCommand = () => copyToClipboard(`ssh root@${node.value}`, { toast: true })
 </script>
 
 <style scoped>

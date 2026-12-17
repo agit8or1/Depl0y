@@ -1029,7 +1029,7 @@
                     ref="vmidInput"
                     v-model="vmidTagInput"
                     @keydown.enter.prevent="addVmidTag"
-                    @keydown.comma.prevent="addVmidTag"
+                    @keydown="$event.key === ',' && ($event.preventDefault(), addVmidTag())"
                     @keydown.tab.prevent="addVmidTag"
                     @keydown.backspace="onVmidBackspace"
                     class="vmid-tag-text-input"

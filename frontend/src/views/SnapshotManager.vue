@@ -1134,8 +1134,8 @@ watch(() => route.query, async () => {
 
 <!-- ─── SnapNode sub-component defined inline ──────────────────────────────── -->
 <script>
-// Recursive snapshot tree node component
-import { defineComponent, h, ref } from 'vue'
+// Recursive snapshot tree node component. defineComponent, h and ref come from the
+// <script setup> imports above: both blocks share one module scope.
 
 export const SnapNode = defineComponent({
   name: 'SnapNode',

@@ -6,7 +6,6 @@ and failures can be injected. No real cluster is touched.
 """
 import copy
 import itertools
-import re
 
 import pytest
 

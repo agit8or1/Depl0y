@@ -73,8 +73,9 @@ second sample can be the same cached payload.
 | `/var/lib/depl0y/isos` | uploaded ISO images |
 | `/var/lib/depl0y/cloud-images` | cloud image templates |
 | `/var/lib/depl0y/ssh_keys` | generated SSH key pairs |
+| `/var/lib/depl0y/cache/` | Dell firmware catalog cache (mode 0700) |
 | `/var/log/depl0y/` | application logs |
-| `/tmp/depl0y-imports/` | VM import working directory |
+| `/var/lib/depl0y/imports/` | VM import working directory (mode 0700, `UPLOAD_DIR/imports`) |
 | `/etc/depl0y/config.env` | secrets and configuration |
 
 ---

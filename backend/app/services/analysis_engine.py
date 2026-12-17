@@ -204,7 +204,6 @@ class AnalysisEngine:
         maxmem = vm.get("maxmem") or 0
         mem = vm.get("mem") or 0
         cpu_frac = vm.get("cpu") or 0.0   # fraction of allocated (0.0 – 1.0+)
-        uptime = vm.get("uptime") or 0
 
         # VM stopped (not a template)
         template = vm.get("template", 0)

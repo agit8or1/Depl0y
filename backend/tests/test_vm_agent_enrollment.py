@@ -1,7 +1,7 @@
 """VM-agent enrollment: only an admin-issued, single-use, VM-bound token can register an agent."""
 import threading
 import types
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi import FastAPI, HTTPException

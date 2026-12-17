@@ -292,7 +292,6 @@ def enable_proxmox_cluster_ssh(
 
         # Build safe node list for the shell script
         safe_node_list = ' '.join([shlex.quote(node) for node in node_names])
-        safe_proxmox_host = shlex.quote(proxmox_host)
 
         # Create a safe setup script that doesn't include the password
         setup_script = f"""#!/bin/bash

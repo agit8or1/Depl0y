@@ -16,6 +16,7 @@ mkdir -p "$STATE"/{db,isos,cloud-images,logs,run}
 
 # Stop the mocks, the demo backend and the file server however this script ends.
 # Without this every run leaves all four running in its abandoned namespace.
+# shellcheck disable=SC2046  # one PID per word is intended
 cleanup() { kill $(jobs -p) 2>/dev/null || true; wait 2>/dev/null || true; }
 trap cleanup EXIT
 

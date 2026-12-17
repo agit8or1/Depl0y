@@ -177,8 +177,6 @@ export default {
       autoRefresh: false,
       autoScroll: true,
       refreshCountdown: 5,
-      _refreshTimer: null,
-      _countdownTimer: null,
 
       // Update Log state
       updateRawLines: [],

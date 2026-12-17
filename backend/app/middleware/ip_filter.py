@@ -30,7 +30,8 @@ def _get_country(ip: str) -> Optional[str]:
     try:
         url = f"http://ip-api.com/json/{ip}?fields=status,countryCode"
         req = urllib.request.Request(url, headers={"User-Agent": "depl0y/1.0"})
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        # Fixed host; `ip` is the connecting socket's address, already parsed by ipaddress.
+        with urllib.request.urlopen(req, timeout=3) as resp:  # nosec B310
             data = json.loads(resp.read().decode())
             if data.get("status") == "success":
                 code = data.get("countryCode")

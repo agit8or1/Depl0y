@@ -9,6 +9,44 @@ review, CVE and dependency checks, code construction, performance, automated sca
 remediation targets and end-of-task reporting. The rest of this file holds the project-specific requirements
 that its section 12 refers to.
 
+## Depl0y-specific security and reliability requirements
+
+Depl0y holds Proxmox, PBS, BMC and VMware credentials and runs commands on hypervisors, nodes and guests,
+some of them as root. Before a change is complete, check it against these:
+
+- **Infrastructure credentials.** Stored Fernet-encrypted, never logged, never returned by the API, never put on
+  a command line or in a URL. Use `app.core.logsafe` for anything derived from a request or a host.
+- **Deployment authorization.** Role checks (viewer, operator, admin) on every route; infrastructure-wide actions
+  are admin-only. API keys and console tickets follow the same rules as sessions, including mandatory 2FA.
+- **Host isolation.** Non-admins reach only the Proxmox hosts granted to them. `{host_id}`, `{vm_id}` and
+  `{node_id}` path parameters are checked centrally in `get_current_user`; anything else that names a host
+  (query, body, other ids) must call `ensure_host_access` or `scope_to_hosts`. `tests/test_host_scoping.py`
+  sweeps every route.
+- **Provisioning integrity.** Nothing user-supplied reaches a shell unvalidated: validate against an
+  allow-list, quote every shell layer separately (`shlex.quote`), prefer argument lists to shells, and add a
+  test that runs the generated command. Managed hosts' TLS certificates and SSH host keys stay pinned.
+- **Upgrade reliability, recovery and rollback.** Releases are signed; `install.sh` and `depl0y-update` verify
+  before using anything, work in private directories (never fixed names in `/tmp`), back up code and database,
+  and roll back on a failed health check. Migrations must apply to existing databases.
+- **Private state.** Work files belong under `settings.UPLOAD_DIR` (`/var/lib/depl0y`) with mode 0700, not in
+  the shared `/tmp`.
+
+## Quality checks
+
+Every check, its baseline and the recorded exceptions are in [`docs/TESTING.md`](docs/TESTING.md); release
+requirements are in [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md).
+
+- Run before pushing: `ruff check .`, `bandit -r backend/app scripts --ini .bandit -ll -ii`,
+  `python3 scripts/quality/metrics.py --check`, `cd frontend && npm run lint:check`, and ShellCheck on changed
+  shell scripts (tools: `pip install --require-hashes -r scripts/quality/requirements.txt`).
+- New code must not raise any debt metric (`scripts/quality/baseline.json`) or lower coverage
+  (`scripts/quality/coverage-baseline.json`). Lower a baseline after a cleanup; never raise one without a
+  reason in the PR.
+- Suppress a finding only on the line, with the reason on the line above (`# nosec Bxxx`, a ruff per-file
+  ignore, an ESLint rule entry), and add it to the exceptions table in `docs/TESTING.md`.
+- Security fixes need a regression test that fails on the previous code.
+- Never report a scan or test as passing unless it ran and passed.
+
 ## Roadmap and development status
 
 The feature inventory [`docs/roadmap.json`](docs/roadmap.json) is the single source of truth for the roadmap
@@ -40,4 +78,4 @@ follow it exactly.
 - Pin GitHub Actions to full commit SHAs with the version in a comment, and give workflows the minimum
   permissions they need.
 - Tests: `cd backend && python -m pytest -q tests`, `cd frontend && npm test && npm run build`,
-  `python3 -m unittest discover -s scripts/tests -p 'test_dev_status.py'`.
+  `python3 -m pytest -q scripts/tests`.

@@ -63,8 +63,8 @@ try:
             
             print("✓ Created default admin user")
             print(f"  ID: {admin_user.id}")
-            print(f"  Username: admin")
-            print(f"  Password: admin")
+            print("  Username: admin")
+            print("  Password: admin")
             print(f"  2FA Enabled: {admin_user.totp_enabled}")
             print(f"  Active: {admin_user.is_active}")
             print(f"  Role: {admin_user.role}")

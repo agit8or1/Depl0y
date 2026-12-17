@@ -203,7 +203,7 @@ def _gib(n) -> str:
 
 
 def _fingerprint(action: dict) -> str:
-    return hashlib.sha1(json.dumps(action, sort_keys=True).encode()).hexdigest()[:12]
+    return hashlib.sha1(json.dumps(action, sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:12]
 
 
 def arc_target(mem_total: int) -> int:

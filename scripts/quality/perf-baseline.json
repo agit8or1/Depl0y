@@ -1,0 +1,9 @@
+{
+  "_comment": "Baseline for scripts/quality/perf_metrics.py; update deliberately with --write-baseline. Bundle sizes measured 2026-12-17 (v2.2.131 tree). backend_import_ms is reported weekly without a baseline until one is taken from the CI runner: timings from a developer machine are not comparable.",
+  "metrics": {
+    "bundle_js_kb": 4404,
+    "bundle_css_kb": 1203,
+    "bundle_gzip_kb": 1432,
+    "entry_js_gzip_kb": 119
+  }
+}

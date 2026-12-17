@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.database import SessionLocal, engine
-from app.models.database import Base, ProxmoxHost, ProxmoxNode, SystemSettings, User, UserRole
+from app.models.database import Base, ProxmoxNode, SystemSettings, User, UserRole
 from app.services import influx_export as ix
 
 

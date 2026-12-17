@@ -27,7 +27,7 @@ MiB = 1024 ** 2
 
 
 def _seed(*parts) -> int:
-    return int(hashlib.md5("|".join(str(p) for p in parts).encode()).hexdigest()[:8], 16)
+    return int(hashlib.md5("|".join(str(p) for p in parts).encode(), usedforsecurity=False).hexdigest()[:8], 16)
 
 
 def wobble(base: float, spread: float, *key) -> float:

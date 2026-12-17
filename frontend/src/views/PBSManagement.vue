@@ -759,7 +759,6 @@ export default {
       // Aggregated dashboard summary per PBS server (from /pbs-mgmt/{id}/summary)
       serverSummaries: {},
       loadingSummaries: {},
-      _summaryTimer: null,
 
       activeTab: 'overview',
 
@@ -813,7 +812,6 @@ export default {
       },
 
       lastRefreshed: null,
-      _refreshTimer: null,
       highlightKey: null,
       runningSync: {},
       syncModal: {
@@ -867,7 +865,7 @@ export default {
     },
 
     async fetchServerStats(serverId) {
-      this.$set ? this.$set(this.loadingServerStats, serverId, true) : (this.loadingServerStats[serverId] = true)
+      this.loadingServerStats[serverId] = true  // Vue 3: plain assignment is reactive
       try {
         const [dsRes, jobRes] = await Promise.allSettled([
           api.get(`/pbs-mgmt/${serverId}/datastores`),

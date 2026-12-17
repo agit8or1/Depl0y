@@ -30,6 +30,18 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
 
+  # CI quality tools (scripts/quality/requirements.in and coverage.in). Re-lock with
+  # scripts/quality/lock.sh on the PR branch if `lock.sh --check` fails.
+  - package-ecosystem: pip
+    directory: /scripts/quality
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, ci]
+    groups:
+      quality-tools:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

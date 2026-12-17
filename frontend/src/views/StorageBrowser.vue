@@ -228,7 +228,7 @@
                     <tr v-if="expandedVolid === item.volid" class="detail-row">
                       <td colspan="6" class="detail-cell">
                         <div class="detail-panel">
-                          <component :is="'div'" v-html="renderDetail(item)"></component>
+                          <div v-html="renderDetail(item)"></div>
                         </div>
                       </td>
                     </tr>

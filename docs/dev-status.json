@@ -25,13 +25,13 @@
   },
   "rule": "Each indicator = sum of item credits / (100 x current-release items), rounded down. Future-scope items are excluded from all three.",
   "overall": {
-    "items": 94,
+    "items": 96,
     "development": {
       "percent": 100,
-      "points": 9400,
-      "max": 9400,
+      "points": 9600,
+      "max": 9600,
       "counts": {
-        "complete": 94,
+        "complete": 96,
         "substantial": 0,
         "partial": 0,
         "early": 0,
@@ -39,24 +39,24 @@
       }
     },
     "testing": {
-      "percent": 82,
+      "percent": 81,
       "points": 7800,
-      "max": 9400,
+      "max": 9600,
       "counts": {
         "production": 62,
         "automated": 32,
         "demo": 0,
-        "none": 0
+        "none": 2
       }
     },
     "readiness": {
-      "percent": 57,
+      "percent": 56,
       "points": 5400,
-      "max": 9400,
+      "max": 9600,
       "counts": {
         "ready": 46,
         "limited": 16,
-        "not_ready": 32
+        "not_ready": 34
       }
     }
   },
@@ -483,13 +483,13 @@
     {
       "id": "readiness",
       "title": "Testing and production readiness",
-      "items": 7,
+      "items": 9,
       "development": {
         "percent": 100,
-        "points": 700,
-        "max": 700,
+        "points": 900,
+        "max": 900,
         "counts": {
-          "complete": 7,
+          "complete": 9,
           "substantial": 0,
           "partial": 0,
           "early": 0,
@@ -497,30 +497,33 @@
         }
       },
       "testing": {
-        "percent": 100,
+        "percent": 77,
         "points": 700,
-        "max": 700,
+        "max": 900,
         "counts": {
           "production": 7,
           "automated": 0,
           "demo": 0,
-          "none": 0
+          "none": 2
         }
       },
       "readiness": {
-        "percent": 100,
+        "percent": 77,
         "points": 700,
-        "max": 700,
+        "max": 900,
         "counts": {
           "ready": 7,
           "limited": 0,
-          "not_ready": 0
+          "not_ready": 2
         }
       }
     }
   ],
   "lists": {
-    "implementedAwaitingTesting": [],
+    "implementedAwaitingTesting": [
+      "readiness.static-analysis",
+      "readiness.weekly-audit"
+    ],
     "implementedAwaitingProductionVerification": [
       "proxmox.os-power",
       "proxmox.node-evacuation",

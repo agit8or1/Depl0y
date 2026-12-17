@@ -115,3 +115,9 @@ depl0y-highlight.mp4
 *.bak
 *~
 test.db
+
+# Coverage reports (weekly audit, `npm run test:coverage`, pytest --cov)
+frontend/coverage/
+coverage.xml
+coverage.json
+junit*.xml

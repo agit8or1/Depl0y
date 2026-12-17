@@ -2,20 +2,48 @@
 import gzip
 import logging
 import os
+import shutil
+import tempfile
 import time
-import xml.etree.ElementTree as ET
-from urllib.request import urlretrieve
+import urllib.request
+
+from defusedxml.ElementTree import iterparse
+
+from app.core.config import settings
 from app.core.timeutil import utcnow
 
 logger = logging.getLogger(__name__)
 
 CATALOG_URL = "https://downloads.dell.com/catalog/Catalog.xml.gz"
-CATALOG_CACHE_PATH = "/tmp/dell_firmware_catalog.xml.gz"
+# In the service's own state directory: a fixed name in the shared /tmp could be
+# created first by another local user, who could then feed us a forged catalog or
+# point the download at another file through a symlink.
+CATALOG_CACHE_DIR = os.path.join(settings.UPLOAD_DIR, "cache")
+CATALOG_CACHE_PATH = os.path.join(CATALOG_CACHE_DIR, "dell_firmware_catalog.xml.gz")
+CATALOG_DOWNLOAD_TIMEOUT = 60  # seconds per socket operation
 CATALOG_TTL_SECONDS = 86400  # 24 hours
 
 # In-memory parsed catalog: {system_id_hex: {"bios": (version, date), "idrac": (version, date)}}
 _catalog: dict = {}
 _catalog_mtime: float = 0
+
+
+def _download_catalog() -> None:
+    """Fetch the catalog into a private temp file next to the cache, then swap it in."""
+    os.makedirs(CATALOG_CACHE_DIR, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=CATALOG_CACHE_DIR, suffix=".part")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            # Fixed https URL: no user input reaches urlopen.
+            with urllib.request.urlopen(CATALOG_URL, timeout=CATALOG_DOWNLOAD_TIMEOUT) as resp:  # nosec B310
+                shutil.copyfileobj(resp, out)
+        os.replace(tmp, CATALOG_CACHE_PATH)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _load_catalog() -> dict:
@@ -38,8 +66,7 @@ def _load_catalog() -> dict:
     if needs_dl:
         logger.info("Downloading Dell firmware catalog from %s", CATALOG_URL)
         try:
-            urlretrieve(CATALOG_URL, CATALOG_CACHE_PATH + ".tmp")
-            os.replace(CATALOG_CACHE_PATH + ".tmp", CATALOG_CACHE_PATH)
+            _download_catalog()
             logger.info("Dell firmware catalog downloaded successfully")
         except Exception as exc:
             logger.error("Failed to download Dell firmware catalog: %s", exc)
@@ -51,7 +78,7 @@ def _load_catalog() -> dict:
     parsed: dict = {}
     try:
         with gzip.open(CATALOG_CACHE_PATH, "rb") as fh:
-            for event, elem in ET.iterparse(fh, events=["end"]):
+            for event, elem in iterparse(fh, events=["end"]):
                 local = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
                 if local == "SoftwareComponent":
                     _parse_component(elem, parsed)

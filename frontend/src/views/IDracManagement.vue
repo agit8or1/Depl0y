@@ -797,7 +797,13 @@
             <label class="form-label">Password</label>
             <input v-model="bmcForm.idrac_password" type="password" class="form-control" placeholder="Leave blank to keep existing" />
           </div>
-          <p class="text-muted text-xs" style="margin:0">Both Redfish (HTTPS) and SSH are attempted on this address using these credentials.</p>
+          <div class="form-group">
+            <label class="form-label d-flex" style="align-items:center;gap:0.5rem;cursor:pointer">
+              <input type="checkbox" v-model="bmcForm.idrac_use_ssh" />
+              Also read hardware data over SSH
+            </label>
+            <p class="text-muted text-xs" style="margin:0.25rem 0 0">Redfish (HTTPS) is always used. Tick this only if this address is the server's own operating system: a BMC address does not serve an OS shell, and every attempt waits for a timeout.</p>
+          </div>
         </div>
         <div class="modal-footer" style="justify-content:space-between">
           <button @click="clearBMC()" class="btn btn-danger" :disabled="bmcSaving" title="Remove all BMC credentials from this server">Clear BMC Config</button>
@@ -1962,7 +1968,9 @@ export default {
         idrac_port: srv.idrac_port || 443,
         idrac_username: srv.idrac_username || '',
         idrac_password: '',
-        idrac_use_ssh: true,  // legacy field; always true (Redfish + SSH both attempted)
+        // Show the stored setting. Saving used to send `true` unconditionally, which
+        // switched SSH polling back on for BMC-only addresses on every edit.
+        idrac_use_ssh: !!srv.idrac_use_ssh,
       }
       showBMCModal.value = true
     }
@@ -1991,20 +1999,6 @@ export default {
         } else {
           const res = await api.proxmox.updateHost(_bmcTarget.id, payload)
           Object.assign(_bmcTarget, res.data)
-        }
-        // Apply SSH toggle immediately without requiring a page reload
-        const newSSH = bmcForm.value.idrac_use_ssh || false
-        if (_bmcTarget._useSSH !== newSSH) {
-          _bmcTarget._useSSH = newSSH
-          _bmcTarget._info = null
-          _bmcTarget._hardware = null
-          _bmcTarget._network = null
-          _bmcTarget._firmware = null
-          _bmcTarget._sensors = null
-          _bmcTarget._sshHardware = null
-          _bmcTarget._logs = null
-          _bmcTarget._thermal = null
-          _bmcTarget._powerUsage = null
         }
         toast.success('Saved')
         showBMCModal.value = false

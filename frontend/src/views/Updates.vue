@@ -154,7 +154,6 @@ export default {
       refreshing: {},
       applying: {},
       lastRefreshed: null,
-      _refreshTimer: null,
       applyConfirm: { show: false, row: null, running: false },
     }
   },

@@ -183,7 +183,7 @@
                   class="tag-text-input"
                   placeholder="Add tag, press Enter or comma..."
                   @keydown.enter.prevent="addTag"
-                  @keydown.comma.prevent="addTag"
+                  @keydown="$event.key === ',' && ($event.preventDefault(), addTag())"
                   @keydown.backspace="removeLastTagOnBackspace"
                 />
               </div>

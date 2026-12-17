@@ -5,6 +5,67 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.132] - 2026-12-17 🛡️ Security and code-quality program
+
+Automated security and quality checks on every pull request, a weekly audit, baselines that new code must not
+regress, and the fixes the first full run of those checks turned up. Every fix below has a regression test that
+fails on 2.2.131.
+
+### Security
+
+- **LLM VM: shell injection through Ollama model names.** The model name for pulling, deleting and RAG embedding
+  models reached a root shell on the LLM VM with broken quoting, so an operator with access to that host could run
+  arbitrary commands on the VM as root. Model names are now checked against Ollama's naming rules (400 otherwise),
+  and each shell layer is quoted separately. `/llm/.../conv-logs` `limit` is bounded (1–1000).
+- **Installer: fixed working directory in `/tmp`.** `install.sh` unpacked the verified release into
+  `/tmp/depl0y-install`, which another local user could pre-create between `rm -rf` and `mkdir` and then change the
+  files root runs next. It now uses a private `mktemp -d` directory, removed on exit.
+- **Backend: fixed paths in `/tmp`.** VM-import uploads (`/tmp/depl0y-imports`) and the Dell firmware catalog
+  (`/tmp/dell_firmware_catalog.xml.gz`) used predictable names in the shared `/tmp`. They now live under
+  `/var/lib/depl0y` in 0700 directories; the catalog is written to a private temporary file and renamed into place.
+- **Firmware catalog:** the download has a 60-second timeout (it could hang the daily job), and the XML is parsed
+  with `defusedxml`.
+
+### Fixed
+
+- **Node detail:** the copy buttons copied `[object Object]` instead of the value.
+- **Backups and Create VM:** typing a comma did not add a tag (Vue 3 has no `.comma` key modifier).
+- **LLM:** unloading a model reported success when Ollama returned an error; the streaming model pull has a
+  connect and read timeout.
+- **Snapshot manager:** a duplicate import between its two `<script>` blocks stopped ESLint from parsing the file.
+
+### Added
+
+- **`.github/workflows/quality.yml`** on every pull request: Ruff, Bandit (medium and high findings must be zero),
+  ESLint, ShellCheck, Hadolint, actionlint, zizmor, gitleaks over the tree and full history, and a ratchet on 12
+  code-quality debt metrics (`scripts/quality/baseline.json`) so new code cannot add to existing debt.
+- **`.github/workflows/weekly-audit.yml`**: full test suites with line coverage against a baseline, lint and debt,
+  duplication, full-history secret scan, OSV-Scanner over lockfiles and the built container images, pip-audit of
+  the CI tools, CycloneDX SBOMs, bundle size and startup time. One report states each check as PASS, FAIL, WARNING,
+  NOT RUN, NOT APPLICABLE or UNAVAILABLE; nothing counts as passing unless it ran and passed.
+- **About page and README: "Security & Code Quality"** sections describing the development practices, with links
+  to the security policy, private vulnerability reporting and the live check results. They show no scores or
+  pass/fail states of their own.
+- **`docs/TESTING.md`** (every check, how to run it, baselines, coverage targets, recorded exceptions) and
+  **`docs/RELEASE_CHECKLIST.md`**.
+- Frontend `npm run lint:check` and `npm run test:coverage` (`@vitest/coverage-v8`).
+- CI tools are hash-locked (`scripts/quality/requirements.txt`, re-locked with `scripts/quality/lock.sh`), and
+  downloaded binaries are checksum-verified (`scripts/quality/install-tools.sh`). Dependabot covers them.
+
+### Changed
+
+- **`CLAUDE.md`** lists Depl0y's own security requirements (credentials, authorization, host isolation,
+  provisioning integrity, upgrades and rollback, private state) and the checks to run. `AGENTS.md`,
+  `CONTRIBUTING.md`, `SECURITY.md` and the pull-request template point to them.
+- Every checkout in `codeql.yml` and `security.yml` sets `persist-credentials: false`.
+- `backend/Dockerfile` installs with `--no-install-recommends`.
+- Unused variables, imports and dead code removed across the backend and scripts (Pyflakes clean).
+
+### Known limitations
+
+- The backend container image still runs as root. The Debian/Ubuntu install runs the service as `depl0y`.
+- No coverage badge: there is no coverage service. Coverage is reported in the weekly audit.
+
 ## [2.2.131] - 2026-12-16 📐 Engineering, security and code-quality standards
 
 Documentation and a dev-dependency patch; no application code changed.

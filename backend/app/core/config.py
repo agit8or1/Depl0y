@@ -21,11 +21,11 @@ def get_app_version():
         
         if result:
             return result[0]
-    except Exception as e:
+    except Exception:
         # Fallback to hardcoded version if database query fails
         pass
 
-    return "2.2.131"
+    return "2.2.132"
 
 
 def _persistent_secret(env_name: str, filename: str, generate) -> str:

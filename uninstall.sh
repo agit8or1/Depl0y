@@ -173,10 +173,18 @@ fi
 # Remove temporary files and caches
 echo ""
 echo "🧹 Cleaning up temporary files and caches..."
-rm -f /tmp/depl0y-*.tar.gz 2>/dev/null || true
-rm -rf /tmp/depl0y-install 2>/dev/null || true
-rm -f /tmp/enable_cloud_images.sh 2>/dev/null || true
-rm -rf /tmp/depl0y* 2>/dev/null || true
+# Only the names older Depl0y versions used, and only when root or the depl0y user owns
+# them: /tmp is shared, so a wildcard would also delete other users' files. Current
+# versions keep their work files in private directories that are removed on exit.
+for tmp_path in /tmp/depl0y-install /tmp/depl0y-update /tmp/depl0y-imports /tmp/depl0y-update.log \
+                /tmp/depl0y-update-install.sh /tmp/depl0y-update-runner.sh /tmp/dell_firmware_catalog.xml.gz \
+                /tmp/depl0y-latest.tar.gz /tmp/depl0y-update.tar.gz; do
+    [ -e "$tmp_path" ] && [ ! -L "$tmp_path" ] || continue
+    case "$(stat -c %U "$tmp_path" 2>/dev/null)" in
+        root|depl0y) rm -rf -- "$tmp_path" ;;
+        *) echo "  Skipping $tmp_path (owned by another user)" ;;
+    esac
+done
 echo "✓ Temporary files cleaned"
 
 # Optional: Remove installed packages (commented out by default for safety)

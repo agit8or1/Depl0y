@@ -142,17 +142,6 @@
               </button>
             </div>
 
-            <div class="or-divider">
-              <span>OR</span>
-            </div>
-
-            <p class="text-sm text-muted"><strong>Manual Setup:</strong> Run this command on your server:</p>
-            <div class="command-box">
-              <code>sudo /tmp/enable_cloud_images.sh</code>
-              <button @click="copyCommand" class="btn btn-sm btn-outline">
-                {{ commandCopied ? '✓ Copied' : 'Copy' }}
-              </button>
-            </div>
             <div class="action-buttons">
               <button @click="showSetupInstructions = true" class="btn btn-sm btn-outline">
                 📖 View Full Instructions
@@ -1570,14 +1559,12 @@
           <button @click="showSetupInstructions = false" class="btn-close">×</button>
         </div>
         <div class="modal-body setup-instructions">
-          <h4>Step 1: Run the Setup Script</h4>
-          <p>SSH into your Depl0y server and run:</p>
-          <div class="command-box">
-            <code>sudo /tmp/enable_cloud_images.sh</code>
-          </div>
+          <h4>Step 1: Start the Setup</h4>
+          <p>Click <strong>Enable Cloud Images Now</strong> above (administrators only).</p>
 
           <h4>Step 2: Enter Proxmox Password</h4>
-          <p>The script will prompt for your Proxmox root password to configure SSH access.</p>
+          <p>Enter the Proxmox root password. Depl0y uses it once to install its SSH key on the
+            Proxmox server and does not store it.</p>
 
           <h4>Step 3: Verify</h4>
           <p>Click "Re-check Status" above to verify the setup completed successfully.</p>
@@ -2560,7 +2547,6 @@ export default {
     // Cloud Image Setup
     const sshStatus = ref(null)
     const checkingSSH = ref(false)
-    const commandCopied = ref(false)
     const showSetupInstructions = ref(false)
     const showPasswordPrompt = ref(false)
     const proxmoxPassword = ref('')
@@ -2990,15 +2976,6 @@ export default {
       } finally {
         checkingSSH.value = false
       }
-    }
-
-    const copyCommand = () => {
-      navigator.clipboard.writeText('sudo /tmp/enable_cloud_images.sh')
-      commandCopied.value = true
-      toast.success('Command copied to clipboard!')
-      setTimeout(() => {
-        commandCopied.value = false
-      }, 2000)
     }
 
     const enableCloudImages = async () => {
@@ -4058,7 +4035,6 @@ export default {
       logLines,
       sshStatus,
       checkingSSH,
-      commandCopied,
       showSetupInstructions,
       showPasswordPrompt,
       proxmoxPassword,
@@ -4081,7 +4057,6 @@ export default {
       getRoleBadge,
       refreshLogs,
       checkSSHStatus,
-      copyCommand,
       enableCloudImages,
       enableClusterSSH,
       updateInfo,
@@ -5194,23 +5169,6 @@ export default {
   margin: 0 0 0.5rem 0;
 }
 
-.command-box {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: #1e293b;
-  padding: 1rem;
-  border-radius: 0.375rem;
-  margin: 1rem 0;
-}
-
-.command-box code {
-  flex: 1;
-  color: #10b981;
-  font-family: monospace;
-  font-size: 0.95rem;
-}
-
 .action-buttons {
   display: flex;
   gap: 1rem;
@@ -5256,32 +5214,6 @@ export default {
   border-radius: 0.375rem;
   overflow-x: auto;
   margin: 0.5rem 0;
-}
-
-.or-divider {
-  text-align: center;
-  margin: 1.5rem 0;
-  position: relative;
-}
-
-.or-divider::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  border-top: 1px solid var(--border-color);
-  z-index: 0;
-}
-
-.or-divider span {
-  background: white;
-  padding: 0 1rem;
-  position: relative;
-  z-index: 1;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
 .btn-lg {

@@ -217,6 +217,19 @@ update_nginx() {
     return 0
 }
 
+# unit_hardening_missing UNIT: true when the service unit lacks a setting that
+# unit_add_hardening adds.
+unit_hardening_missing() {
+    ! grep -q '^PrivateTmp=' "$1"
+}
+
+# unit_add_hardening UNIT: give the backend its own /tmp (PrivateTmp=true), so other
+# local users cannot see, pre-create or swap its temporary files. Settings already in
+# the unit, including a deliberate PrivateTmp=false, are left alone.
+unit_add_hardening() {
+    grep -q '^PrivateTmp=' "$1" || sed -i '/^\[Service\]$/a PrivateTmp=true' "$1"
+}
+
 # END testable functions
 
 # 0711: service users may traverse to the verified release, but not list the directory.
@@ -411,10 +424,11 @@ fi
 # SECRET_KEY only signs login tokens and was exposed, so replace it.
 migrate_unit() {
     [ -f "$UNIT_FILE" ] && [ ! -L "$UNIT_FILE" ] || return 0
-    local inline_keys=false venv_path=false
+    local inline_keys=false venv_path=false hardening=false
     grep -qE '^Environment="?(SECRET_KEY|ENCRYPTION_KEY)=' "$UNIT_FILE" && inline_keys=true
     grep -qx 'Environment="PATH=/opt/depl0y/backend/venv/bin"' "$UNIT_FILE" && venv_path=true
-    [ "$inline_keys" = true ] || [ "$venv_path" = true ] || return 0
+    unit_hardening_missing "$UNIT_FILE" && hardening=true
+    [ "$inline_keys" = true ] || [ "$venv_path" = true ] || [ "$hardening" = true ] || return 0
 
     local enc="" pid
     if [ "$inline_keys" = true ]; then
@@ -467,14 +481,14 @@ migrate_unit() {
     if [ "$inline_keys" = true ] && ! grep -q "^EnvironmentFile=-\{0,1\}$ENV_FILE" "$new_unit"; then
         sed -i "/^\[Service\]/a EnvironmentFile=$ENV_FILE" "$new_unit"
     fi
+    unit_add_hardening "$new_unit"
     install -m 0644 -o root -g root "$new_unit" "$UNIT_FILE"
     rm -f "$new_unit"
     systemctl daemon-reload
-    if [ "$inline_keys" = true ]; then
-        log "✅ Secrets moved to $ENV_FILE (everyone will need to sign in again)"
-    else
-        log "✅ Service PATH fixed"
-    fi
+    [ "$inline_keys" = true ] && log "✅ Secrets moved to $ENV_FILE (everyone will need to sign in again)"
+    [ "$venv_path" = true ] && log "✅ Service PATH fixed"
+    [ "$hardening" = true ] && log "✅ Backend now has a private /tmp (PrivateTmp)"
+    return 0
 }
 migrate_unit
 

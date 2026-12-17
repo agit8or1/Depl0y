@@ -11,7 +11,7 @@
 
 # FastAPI and web framework
 fastapi==0.168.0
-uvicorn[standard]==0.56.0
+uvicorn[standard]==0.57.0
 python-multipart==0.0.34
 starlette==1.10.0
 
@@ -89,4 +89,4 @@ pip>=26.2
 setuptools>=84.1.0
 
 # AI Reports subsystem
-openai>=1.35.0
+openai>=3.69.0

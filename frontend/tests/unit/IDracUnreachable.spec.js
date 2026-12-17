@@ -18,10 +18,10 @@ vi.mock('vue-chartjs', () => ({ Bar: { render: () => null }, Doughnut: { render:
 import { installBrowserStubs, mountView } from './helpers/viewHarness.js'
 import IDracManagement from '@/views/IDracManagement.vue'
 
-const node = (id) => ({
+const node = (id, useSsh = false) => ({
   id, name: `node${id}`, node_name: `node${id}`, host_id: 1, hostname: `node${id}.example.net`,
   idrac_hostname: `192.0.2.${10 + id}`, idrac_port: 443, idrac_username: 'root', idrac_type: 'idrac',
-  idrac_use_ssh: false,
+  idrac_use_ssh: useSsh,
 })
 const ok = { power_state: 'On', health: 'OK', model: 'PowerEdge', stale: false, error: null }
 // What the poller stores when a poll fails: last good values, stale, and the error.
@@ -74,6 +74,33 @@ describe('BMC page: unreachable servers', () => {
     const cards = view.wrapper.findAll('.error-inline')
     expect(cards.every(c => c.attributes('title') !== undefined)).toBe(true)
     expect(text).toContain('Pending first poll')
+  })
+
+  it('the card of a failed server drops the kept health, dims the kept power state and shows one alert', async () => {
+    await open()
+    const card = view.wrapper.find('#srv-card-pve_node-2 .status-row')
+    expect(card.exists()).toBe(true)
+    expect(card.find('.health-badge').exists()).toBe(false)          // no stale "OK"
+    const power = card.find('.power-badge')
+    expect(power.classes()).toContain('badge-stale')
+    expect(power.attributes('title')).toContain('Last known reading')
+    expect(card.text()).toContain('⚠ Unreachable')
+    expect(card.text()).not.toContain('⚠ Critical')                   // same cause, shown once
+    // a healthy server is unchanged
+    const healthy = view.wrapper.find('#srv-card-pve_node-1 .status-row')
+    expect(healthy.find('.health-badge').text()).toBe('OK')
+    expect(healthy.find('.power-badge').classes()).not.toContain('badge-stale')
+  })
+
+  it('shows the SSH pill and tile only for servers with SSH polling enabled', async () => {
+    apiMock.current.fixture('idrac.listNodes', [node(1), node(2), node(3, true)])
+    const vm = await open()
+    const pills = view.wrapper.findAll('.status-right .type-pill--pbs').filter(p => p.text() === 'SSH')
+    expect(pills).toHaveLength(1)
+    expect(view.wrapper.find('#srv-card-pve_node-3 .status-right').text()).toContain('SSH')
+    expect(vm.dash.sshMode).toBe(1)
+    vm.setTileFilter('ssh')
+    expect(vm.filteredServers.map(s => s.id)).toEqual([3])
   })
 
   it('shows no Unreachable badge when every poll succeeded', async () => {

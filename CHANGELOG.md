@@ -5,6 +5,33 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.133] - 2026-12-17 🔒 Hardening follow-ups
+
+Follow-ups from the 2.2.132 audit. Every fix has a regression test that fails on 2.2.132.
+
+### Security
+
+- **Cloud-image setup no longer points admins at a root script in `/tmp`.** Settings, the documentation page and a
+  deployment error told administrators to run `sudo /tmp/enable_cloud_images.sh`. Depl0y has never created that
+  file, so anyone with a local account could have placed a script there for an administrator to run as root. Every
+  instruction now points to the in-app setup (Settings → Cloud Image Setup → Enable Cloud Images Now).
+- **The Proxmox root password stays off the command line.** Cloud-image and cluster SSH setup passed it to
+  `sshpass -p`, where any local user could read it in the process list while the command ran. It now goes to
+  `sshpass -e` in the environment.
+- **The backend has a private `/tmp`** (`PrivateTmp=true`): new installs get it from `install.sh`, and the updater
+  adds it to existing installs' service unit. A failed update restores the previous unit with everything else.
+- **`uninstall.sh` no longer runs `rm -rf /tmp/depl0y*` as root.** It removes only the file names older versions
+  used, only when root or the `depl0y` user owns them, and never through a symlink.
+
+### Fixed
+
+- **Settings → Enable inter-node SSH always failed with HTTP 500.** Its first check passed both `capture_output` and
+  `stderr` to `subprocess.run`, which Python rejects before running anything.
+
+### Changed
+
+- Code-quality debt baselines lowered (`ruff_security` 243 → 241, `bandit_low` 272 → 270).
+
 ## [2.2.132] - 2026-12-17 🛡️ Security and code-quality program
 
 Automated security and quality checks on every pull request, a weekly audit, baselines that new code must not

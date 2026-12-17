@@ -1854,7 +1854,7 @@ Net: **46 items → 25 visible + 7 behind More**. Section structure and persiste
 
 ### Clarified (not code)
 - **PBS sync jobs from pbs1 → pbs2 don't exist at the PBS level.** Verified both servers directly with ticket-auth:
-  - pbs1 (192.168.22.8): `/config/sync=[]`, `/admin/sync=[]`
+  - pbs1 (192.0.2.8): `/config/sync=[]`, `/admin/sync=[]`
   - pbs2 (10.0.0.4): `/config/sync=[]`, `/admin/sync=[]`, **`/config/remote=[]`**
   Neither PBS has any sync job *or* a configured remote. Whatever the UI showed — PBS itself is empty. The Create-Sync-Job flow (v2.2.30) must have either failed to save or was not actually submitted. Try it again: PBS Management → Add Server (re-add pbs2 if not already registered), then use the **+ Create Sync Job** button on pbs1's card. First pick the remote (it'll scan pbs2's datastores), then the local datastore, schedule, Save.
   Network view of Topology: hard-refresh the page and look at the **View** toggle in the top-left toolbar — three buttons: **Infrastructure · Network · Combined**.
@@ -1961,7 +1961,7 @@ Net: **46 items → 25 visible + 7 behind More**. Section structure and persiste
 - **Graceful empty state** when the agent isn't responding — lists the 3 steps to enable it (turn on QEMU Guest Agent in Options → install `qemu-guest-agent` in the guest → reboot).
 
 ### Verified
-- VM 120 (Ubuntu 24.04) on pve2: hostname=ubuntu, kernel 6.8.0-106-generic, eth0 at 192.168.22.69, 3 filesystems, qemu-guest-agent 8.2.2.
+- VM 120 (Ubuntu 24.04) on pve2: hostname=ubuntu, kernel 6.8.0-106-generic, eth0 at 192.0.2.69, 3 filesystems, qemu-guest-agent 8.2.2.
 
 ## [2.2.35] - 2026-04-21 🌗 PCIPassthrough dark-mode contrast
 
@@ -2189,7 +2189,7 @@ Result: the CPU / Memory card alone dropped from ~12 buttons + 6 "Current:" span
 ## [2.2.10] - 2026-04-18 🖧 iDRAC Management: Remove Proxmox Datacenter Entries
 
 ### Fixed
-- **Proxmox datacenter (ProxmoxHost) entries removed from iDRAC/iLO Management** — `pve.agit8or.net` and similar cluster connection endpoints were appearing in the hardware management list. ProxmoxHosts are cluster API endpoints, not physical servers. Individual physical servers are represented by ProxmoxNodes, which already have their own per-node iDRAC entries. The iDRAC/iLO page now shows: ProxmoxNodes (physical servers), PBS servers, and standalone BMCs only
+- **Proxmox datacenter (ProxmoxHost) entries removed from iDRAC/iLO Management** — `pve.example.net` and similar cluster connection endpoints were appearing in the hardware management list. ProxmoxHosts are cluster API endpoints, not physical servers. Individual physical servers are represented by ProxmoxNodes, which already have their own per-node iDRAC entries. The iDRAC/iLO page now shows: ProxmoxNodes (physical servers), PBS servers, and standalone BMCs only
 
 ---
 

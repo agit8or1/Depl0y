@@ -111,7 +111,7 @@ def test_other_hosts_are_unaffected(calls):
     with pytest.raises(requests.exceptions.ConnectTimeout):
         PBSService(_server())._get("/version")
     calls.behaviour = lambda: _Resp({"version": "4.0"})
-    assert PBSService(_server(name="pbs1", hostname="192.168.22.8"))._get("/version") == {"version": "4.0"}
+    assert PBSService(_server(name="pbs1", hostname="192.0.2.8"))._get("/version") == {"version": "4.0"}
 
 
 def test_certificate_errors_do_not_count_as_an_outage(calls):

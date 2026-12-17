@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Production stage - use nginx to serve
-FROM nginx:1.30-alpine
+FROM nginx:1.31-alpine
 
 # Apply Alpine security updates the base image does not have yet
 RUN apk upgrade --no-cache

@@ -34,6 +34,11 @@ Docker base images and the CI tool lockfiles.
 | `outdated` | outdated npm packages (report only; Dependabot proposes the updates) |
 | `sbom` | CycloneDX SBOMs of the Python and npm dependencies (artifact `sbom`) |
 | `image-backend`, `image-frontend` | OSV-Scanner over the built container images (OS and language packages) |
+
+The OSV checks FAIL on a high or critical advisory (CVSS 7.0 or more) with a fixed
+version published for the scanned package in its own ecosystem (for an image, its own
+distribution release; a fix in another Debian or Alpine release does not count). Other
+findings are a WARNING.
 | `performance` | built bundle size and backend startup (import) time |
 
 Each check reports one of these states:
@@ -178,6 +183,9 @@ other finding, neither accepted nor dismissed automatically.
   which is not set up. Coverage is reported in each weekly audit instead.
 - No dynamic application security testing or penetration test is part of these
   checks.
-- The backend container image runs as root (as it always has); the Debian/Ubuntu
-  install runs the service as the unprivileged `depl0y` user.
+- The backend container image runs as root (as it always has) and still contains the
+  compilers used to build Python packages, which carry most of its OS advisories
+  (almost all without a published fix, so they are WARNING, not FAIL). A multi-stage
+  build would remove them. The Debian/Ubuntu install runs the service as the
+  unprivileged `depl0y` user.
 - Startup time has no baseline yet (see Performance above).

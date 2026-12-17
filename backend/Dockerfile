@@ -3,9 +3,10 @@ FROM python:3.13-slim
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies. Pango/HarfBuzz are runtime libraries for WeasyPrint (PDF
-# export): app.main imports it at startup, so without them the backend cannot start.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Apply Debian security updates the base image does not have yet, then install system
+# dependencies. Pango/HarfBuzz are runtime libraries for WeasyPrint (PDF export):
+# app.main imports it at startup, so without them the backend cannot start.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     gcc \
     libc6-dev \
     g++ \

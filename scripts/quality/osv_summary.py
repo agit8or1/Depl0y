@@ -23,8 +23,19 @@ import sys
 HIGH = 7.0
 
 
-def _fixed(vuln: dict) -> bool:
+def _fixed(vuln: dict, package: dict) -> bool:
+    """A fixed version exists for this package in this ecosystem.
+
+    An advisory lists every distribution release and package it affects (for a
+    Debian CVE: Debian:11, Debian:12, Debian:13, ...). Only the entry for the
+    scanned package's own ecosystem says whether a fix exists for it; a fix in
+    another release is not one this image can install.
+    """
     for aff in vuln.get("affected", []):
+        target = aff.get("package") or {}
+        if target and (target.get("name") != package.get("name")
+                       or target.get("ecosystem") != package.get("ecosystem")):
+            continue
         for rng in aff.get("ranges", []):
             if rng.get("type") in ("ECOSYSTEM", "SEMVER") and any("fixed" in e for e in rng.get("events", [])):
                 return True
@@ -51,7 +62,7 @@ def summarise(report: dict) -> list[dict]:
                     "ecosystem": pkg["package"].get("ecosystem"),
                     "ids": ids,
                     "severity": _severity(group.get("max_severity")),
-                    "fix_available": any(_fixed(vulns[i]) for i in ids if i in vulns),
+                    "fix_available": any(_fixed(vulns[i], pkg["package"]) for i in ids if i in vulns),
                 })
     return rows
 

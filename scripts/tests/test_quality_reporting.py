@@ -85,13 +85,21 @@ class WeeklyReport(unittest.TestCase):
             record.main(["lint", "OK", "s", "--dir", str(self.dir)])
 
 
-def _report(severity, fixed):
+def _report(severity, fixed, ecosystem="PyPI", affected=None):
     events = [{"introduced": "0"}] + ([{"fixed": "2.0"}] if fixed else [])
+    if affected is None:
+        affected = [{"package": {"name": "pkg", "ecosystem": ecosystem},
+                     "ranges": [{"type": "ECOSYSTEM", "events": events}]}]
     return {"results": [{"source": {}, "packages": [{
-        "package": {"name": "pkg", "version": "1.0", "ecosystem": "PyPI"},
+        "package": {"name": "pkg", "version": "1.0", "ecosystem": ecosystem},
         "groups": [{"ids": ["GHSA-1"], "max_severity": severity}],
-        "vulnerabilities": [{"id": "GHSA-1", "affected": [{"ranges": [{"type": "ECOSYSTEM", "events": events}]}]}],
+        "vulnerabilities": [{"id": "GHSA-1", "affected": affected}],
     }]}]}
+
+
+def _entry(name, ecosystem, fixed):
+    events = [{"introduced": "0"}] + ([{"fixed": "9.9"}] if fixed else [])
+    return {"package": {"name": name, "ecosystem": ecosystem}, "ranges": [{"type": "ECOSYSTEM", "events": events}]}
 
 
 class OsvSummary(unittest.TestCase):
@@ -109,6 +117,15 @@ class OsvSummary(unittest.TestCase):
         self.assertEqual(self.run_summary(_report("9.8", False), 1), ("WARNING", 0))
         self.assertEqual(self.run_summary(_report("5.0", True), 1), ("WARNING", 0))
         self.assertEqual(self.run_summary(_report("", True), 1), ("WARNING", 0))
+
+    def test_fix_counts_only_for_the_scanned_release_and_package(self):
+        # A Debian CVE fixed in Debian 12 and 14, or in another package, but not
+        # in the image's own Debian 13 package, has no fix this image can install.
+        unfixed_here = [_entry("pkg", "Debian:12", True), _entry("pkg", "Debian:13", False),
+                        _entry("pkg", "Debian:14", True), _entry("other", "Debian:13", True)]
+        self.assertEqual(self.run_summary(_report("9.8", False, "Debian:13", unfixed_here), 1), ("WARNING", 0))
+        fixed_here = unfixed_here + [_entry("pkg", "Debian:13", True)]
+        self.assertEqual(self.run_summary(_report("9.8", False, "Debian:13", fixed_here), 1), ("FAIL", 1))
 
     def test_incomplete_scans_are_unavailable(self):
         self.assertEqual(self.run_summary({"results": []}, 127), ("UNAVAILABLE", 2))

@@ -58,12 +58,16 @@ fails on 2.2.131.
   provisioning integrity, upgrades and rollback, private state) and the checks to run. `AGENTS.md`,
   `CONTRIBUTING.md`, `SECURITY.md` and the pull-request template point to them.
 - Every checkout in `codeql.yml` and `security.yml` sets `persist-credentials: false`.
-- `backend/Dockerfile` installs with `--no-install-recommends`.
+- **Container images apply OS security updates at build time** (`apt-get upgrade`, `apk upgrade`). The first
+  image scan found fixes the base images did not have yet: `shadow` (Debian) in the backend image, `busybox` and
+  `zlib` (Alpine) in the frontend image. `backend/Dockerfile` also installs with `--no-install-recommends`.
 - Unused variables, imports and dead code removed across the backend and scripts (Pyflakes clean).
 
 ### Known limitations
 
-- The backend container image still runs as root. The Debian/Ubuntu install runs the service as `depl0y`.
+- The backend container image still runs as root, and keeps its compilers (gcc, binutils) after building the
+  Python packages; most of its ~970 OS advisories are in those and have no fix published. The Debian/Ubuntu install
+  runs the service as `depl0y` and is not affected.
 - No coverage badge: there is no coverage service. Coverage is reported in the weekly audit.
 
 ## [2.2.131] - 2026-12-16 📐 Engineering, security and code-quality standards

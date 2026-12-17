@@ -13,3 +13,5 @@ os.environ["LOG_FILE"] = f"{_TEST_DB_DIR}/app.log"
 os.environ["DEPL0Y_SSH_KNOWN_HOSTS"] = f"{_TEST_DB_DIR}/ssh/known_hosts"
 # Keep _persistent_secret's generated key files out of /var/lib/depl0y.
 os.environ["DEPL0Y_KEY_DIR"] = f"{_TEST_DB_DIR}/keys"
+# VM import work dirs and the firmware catalog cache live under UPLOAD_DIR.
+os.environ["UPLOAD_DIR"] = f"{_TEST_DB_DIR}/state"

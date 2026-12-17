@@ -92,8 +92,7 @@ async def vmware_prepare_import(
     Poll /{job_id}/progress until status == 'parsed', then call /{job_id}/deploy.
     """
     job_id = svc.create_import_job()
-    import_dir = os.path.join(svc.IMPORT_UPLOAD_DIR, job_id)
-    os.makedirs(import_dir, exist_ok=True)
+    import_dir = svc.new_import_dir(job_id)
 
     job = svc.get_import_job(job_id)
     job["import_dir"] = import_dir
@@ -221,8 +220,7 @@ async def upload_import_file(
         )
 
     job_id = svc.create_import_job()
-    import_dir = os.path.join(svc.IMPORT_UPLOAD_DIR, job_id)
-    os.makedirs(import_dir, exist_ok=True)
+    import_dir = svc.new_import_dir(job_id)
 
     job = svc.get_import_job(job_id)
     job["import_dir"] = import_dir

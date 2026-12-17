@@ -5,6 +5,20 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.134] - 2026-12-17 🧭 Roadmap check accepts squash merges
+
+### Fixed
+
+- **Development status check on `main` failed after squash merges.** GitHub's squash message lists every commit's
+  `Roadmap:` trailer, so `Roadmap: none` can stand next to real item ids; the check reported "none" as an unknown
+  item (PR #77's merge commit). `none` is now ignored when other ids are present; unknown ids still fail.
+
+### Notes
+
+- Production installs updated to 2.2.133 by the 2.2.132 updater get the backend's private `/tmp` (`PrivateTmp=true`)
+  with this update: the unit migration ships in the updater, which takes effect from the update after it is
+  installed.
+
 ## [2.2.133] - 2026-12-17 🔒 Hardening follow-ups
 
 Follow-ups from the 2.2.132 audit. Every fix has a regression test that fails on 2.2.132.

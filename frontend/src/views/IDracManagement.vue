@@ -125,7 +125,7 @@
                   <span v-else class="text-muted">—</span>
                 </td>
                 <td class="text-xs">
-                  <span v-if="srv._status?.error && !srv._useSSH" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
+                  <span v-if="isUnreachable(srv)" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
                   <span v-else-if="srv._status?.health" :class="['health-badge', `health-${(srv._status.health||'unknown').toLowerCase()}`]">{{ srv._status.health }}</span>
                   <span v-else class="text-muted">—</span>
                 </td>
@@ -192,8 +192,8 @@
               <span v-if="srv._status?.power_state" :class="['power-badge', srv._status.power_state === 'On' ? 'power-on' : 'power-off']">
                 {{ srv._status.power_state }}
               </span>
-              <span v-if="srv._status?.error && !srv._useSSH" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
-              <span v-if="!srv._status && srv.idrac_hostname && !srv._useSSH" class="text-muted text-xs">Pending first poll…</span>
+              <span v-if="isUnreachable(srv)" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
+              <span v-if="!srv._status && srv.idrac_hostname" class="text-muted text-xs">Pending first poll…</span>
               <span v-if="alertLevel(srv) === 'crit'" class="alert-badge alert-badge--crit" :title="alertReason(srv)">⚠ Critical</span>
               <span v-else-if="alertLevel(srv) === 'warn'" class="alert-badge alert-badge--warn" :title="alertReason(srv)">⚠ Warning</span>
             </div>
@@ -279,9 +279,9 @@
             <div v-if="srv._info && srv._activeTab === 'overview'">
 
               <!-- ── Health issues summary ─────────────────────────────── -->
-              <div v-if="(srv._info?.health && srv._info.health !== 'OK' && srv._info.health !== 'Unknown') || (srv._status?.error && !srv._useSSH)" class="health-issues-panel">
+              <div v-if="(srv._info?.health && srv._info.health !== 'OK' && srv._info.health !== 'Unknown') || isUnreachable(srv)" class="health-issues-panel">
                 <div class="health-issues-title">
-                  <span v-if="srv._info?.health === 'Critical' || (srv._status?.error && !srv._useSSH)" class="hi-badge hi-badge--crit">⚠ Critical</span>
+                  <span v-if="srv._info?.health === 'Critical' || isUnreachable(srv)" class="hi-badge hi-badge--crit">⚠ Critical</span>
                   <span v-else class="hi-badge hi-badge--warn">⚠ Warning</span>
                   Detected issues
                 </div>
@@ -1029,6 +1029,12 @@ export default {
       _clearingSel: false,
     })
 
+    // The last poll got nothing from the BMC (Redfish, nor SSH where enabled); the
+    // poller keeps the previous readings and sets `error`. This used to be hidden
+    // for "SSH mode" servers, which every server is on this page (`_useSSH: true`),
+    // so no server was ever shown as unreachable.
+    const isUnreachable = (srv) => !!srv._status?.error
+
     const allServers = computed(() => [
       ...allNodes.value,
       ...allPBS.value,
@@ -1049,7 +1055,7 @@ export default {
         healthy: servers.filter(s => s._status?.health === 'OK' && !s._status?.error).length,
         warning: servers.filter(s => s._status?.health === 'Warning').length,
         critical: servers.filter(s => s._status?.health === 'Critical').length,
-        unreachable: servers.filter(s => s._status?.error && !s._useSSH).length,
+        unreachable: servers.filter(isUnreachable).length,
         sshMode: servers.filter(s => s._useSSH).length,
         unconfigured: servers.filter(s => !s.idrac_hostname && s._stype !== 'standalone' && !s._useSSH).length,
         totalWatts,
@@ -1075,7 +1081,7 @@ export default {
       healthy: (s) => s._status?.health === 'OK' && !s._status?.error,
       warning: (s) => s._status?.health === 'Warning',
       critical: (s) => s._status?.health === 'Critical',
-      unreachable: (s) => !!s._status?.error && !s._useSSH,
+      unreachable: isUnreachable,
       ssh: (s) => !!s._useSSH,
       unconfigured: (s) => !s.idrac_hostname && s._stype !== 'standalone' && !s._useSSH,
     }
@@ -1091,20 +1097,20 @@ export default {
     const alertedServers = computed(() =>
       allServers.value.filter(s => {
         if (s._status?.health === 'Critical') return true
-        if (s._status?.error && !s._useSSH) return true
+        if (isUnreachable(s)) return true
         if (s._status?.health === 'Warning') return true
         return false
       })
     )
 
     const alertLevel = (srv) => {
-      if (srv._status?.health === 'Critical' || (srv._status?.error && !srv._useSSH)) return 'crit'
+      if (srv._status?.health === 'Critical' || isUnreachable(srv)) return 'crit'
       if (srv._status?.health === 'Warning') return 'warn'
       return ''
     }
 
     const alertReason = (srv) => {
-      if (srv._status?.error && !srv._useSSH) return 'Unreachable'
+      if (isUnreachable(srv)) return 'Unreachable'
       if (srv._status?.health === 'Critical') return 'Critical'
       if (srv._status?.health === 'Warning') return 'Warning'
       return ''
@@ -1113,14 +1119,15 @@ export default {
     /** Build a list of specific issues for the health issues panel in Overview. */
     const healthIssues = (srv) => {
       const issues = []
-      const health = srv._info?.health || srv._status?.health
-      if (!health || health === 'OK' || health === 'Unknown') return issues
-
-      // BMC unreachable
-      if (srv._status?.error && !srv._useSSH) {
+      // BMC unreachable. First: a failed poll keeps the last good health (often
+      // "OK") and only adds `error`, so this must not wait for a bad health value.
+      if (isUnreachable(srv)) {
         issues.push({ level: 'critical', label: 'BMC Unreachable', detail: srv._status.error })
         return issues
       }
+
+      const health = srv._info?.health || srv._status?.health
+      if (!health || health === 'OK' || health === 'Unknown') return issues
 
       // Temperature sensors over or near threshold
       const temps = srv._thermal?.temperatures || []
@@ -2250,6 +2257,7 @@ export default {
       showUpdateModal, updateOutput, updateRunning, updateSuccess, runUpdate,
       netEditForm, netSaving, startNetEdit, cancelNetEdit, saveNetwork,
       showBMCModal, bmcForm, bmcSaving, openConfigBMC, saveBMC, clearBMC, clearBMCDirect,
+      isUnreachable,
       showStandaloneModal, standaloneForm, standaloneSaving, openAddStandalone, openEditStandalone, saveStandalone, deleteStandalone, deletePBS,
       showPBSModal, pbsForm, pbsSaving, openAddPBS, savePBS,
       pollNow,

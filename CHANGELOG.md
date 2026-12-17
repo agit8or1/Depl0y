@@ -5,6 +5,17 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.136] - 2026-12-17 🚨 BMC page shows unreachable servers again
+
+### Fixed
+
+- **Hardware page never showed a server as unreachable.** When a BMC poll fails, the poller keeps the last readings
+  (health often still "OK") and records the error. Every place that should show it (the card and table badges,
+  the Unreachable tile and its filter, the alert bar, and the health-issues panel) also required the server not
+  to be in "SSH mode", and the page puts every server in that mode. They all now show a failed poll. The
+  health-issues panel also checked for "BMC Unreachable" only after returning early on "OK" health, so it could
+  never list it. "Pending first poll…" appears again for a server with no poll result yet.
+
 ## [2.2.135] - 2026-12-17 🖥️ BMC polling: SSH only where there is an OS
 
 ### Fixed

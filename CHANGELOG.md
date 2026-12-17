@@ -5,6 +5,24 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.135] - 2026-12-17 🖥️ BMC polling: SSH only where there is an OS
+
+### Fixed
+
+- **Editing a BMC switched SSH polling back on.** The Edit BMC form (Hardware → Edit BMC) always sent
+  `idrac_use_ssh: true`, with no control to see or change it. Each edit therefore re-enabled SSH polling of the BMC's
+  address, which serves no OS shell. The poller then tried SSH every two minutes; on older iDRACs every attempt
+  waited for a timeout and logged a warning. The form now has an **Also read hardware data over SSH** checkbox that
+  shows the stored setting and saves what it shows.
+- **A BMC's own SSH no longer counts as hardware data.** If the BMC's SSH accepted the login (newer iDRACs do), its
+  empty answers were taken as success, and the poller recorded the server as powered on and healthy whenever
+  Redfish failed. SSH hardware data now requires a Linux shell; otherwise the attempt fails and is logged.
+
+### After updating
+
+- Servers whose BMC address is not the server's own OS should have **Also read hardware data over SSH** unticked
+  (Hardware → Edit BMC). Redfish keeps working either way.
+
 ## [2.2.134] - 2026-12-17 🧭 Roadmap check accepts squash merges
 
 ### Fixed

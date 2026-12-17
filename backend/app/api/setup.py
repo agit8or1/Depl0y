@@ -17,6 +17,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _run_with_password(password: str, cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
+    """Run cmd under sshpass with the password in the environment (sshpass -e).
+
+    `sshpass -p <password>` would put the Proxmox root password on the command line,
+    where every local user can read it in the process list while the command runs.
+    """
+    env = dict(os.environ, SSHPASS=password)
+    return subprocess.run(['/usr/bin/sshpass', '-e', *cmd], env=env,
+                          capture_output=True, text=True, timeout=timeout)
+
+
 class CloudImageSetupRequest(BaseModel):
     proxmox_password: str
 
@@ -126,16 +137,14 @@ def enable_cloud_images(
         # Copy SSH key to Proxmox using sshpass
         logger.info(f"Copying SSH key to {proxmox_host}")
         # Backend already runs as depl0y user, no need for sudo -u
-        copy_result = subprocess.run(
+        copy_result = _run_with_password(
+            password,
             [
-                '/usr/bin/sshpass', '-p', password,
                 '/usr/bin/ssh-copy-id',
                 *openssh_options(proxmox_host),
                 '-i', f'{ssh_key_path}.pub',
                 f'root@{proxmox_host}'
             ],
-            capture_output=True,
-            text=True,
             timeout=30
         )
 
@@ -149,15 +158,13 @@ def enable_cloud_images(
             # SECURITY: Use proper shell escaping with shlex.quote to prevent command injection
             import shlex
             safe_public_key = shlex.quote(public_key)
-            alt_result = subprocess.run(
+            alt_result = _run_with_password(
+                password,
                 [
-                    '/usr/bin/sshpass', '-p', password,
                     '/usr/bin/ssh', *openssh_options(proxmox_host),
                     f'root@{proxmox_host}',
                     f"mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo {safe_public_key} >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && sort -u ~/.ssh/authorized_keys -o ~/.ssh/authorized_keys"
                 ],
-                capture_output=True,
-                text=True,
                 timeout=30
             )
 
@@ -269,10 +276,10 @@ def enable_proxmox_cluster_ssh(
                 *openssh_options(proxmox_host), f'root@{proxmox_host}',
                 f'ssh -o ConnectTimeout=5 {pve_hop_options(test_node_2)} {test_node_2} echo test'
             ],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,  # capture_output cannot be combined with this (ValueError)
             text=True,
-            timeout=15,
-            stderr=subprocess.STDOUT
+            timeout=15
         )
 
         if check_result.returncode == 0 and 'test' in check_result.stdout:
@@ -326,14 +333,11 @@ done
 echo "SSH_SETUP_COMPLETE"
 """
 
-        # Execute setup via SSH to Proxmox using sshpass
-        # SECURITY: Password is passed via -p flag, not in shell command
-        result = subprocess.run(
-            ['/usr/bin/sshpass', '-p', password, '/usr/bin/ssh',
-             *openssh_options(proxmox_host), f'root@{proxmox_host}',
-             setup_script],
-            capture_output=True,
-            text=True,
+        # Execute setup via SSH to Proxmox; the password goes to sshpass in its
+        # environment, never on a command line or into the script.
+        result = _run_with_password(
+            password,
+            ['/usr/bin/ssh', *openssh_options(proxmox_host), f'root@{proxmox_host}', setup_script],
             timeout=60
         )
 

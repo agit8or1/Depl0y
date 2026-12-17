@@ -1,7 +1,7 @@
 {
   "$comment": "The Depl0y feature inventory: the single source of truth for the roadmap and every progress figure. Each feature has separate implementation, validation and readiness fields; see docs/STATUS_METHODOLOGY.md. Change a feature's fields in the same commit as the work, then run `python3 scripts/dev_status.py`.",
   "schema": 2,
-  "asOf": "2026-12-13",
+  "asOf": "2026-12-17",
   "categories": [
     {
       "id": "proxmox",
@@ -1271,8 +1271,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-12-13",
-      "note": "v2.2.126, v2.2.127, v2.2.128, v2.2.129 (2026-12-12) and v2.2.130 (2026-12-13) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing."
+      "verified": "2026-12-17",
+      "note": "v2.2.126, v2.2.127, v2.2.128, v2.2.129 (2026-12-12), v2.2.130 (2026-12-13) and v2.2.131 (2026-12-17) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing."
     },
     {
       "id": "install.in-app-updater",
@@ -1284,8 +1284,8 @@
         "production"
       ],
       "readiness": "ready",
-      "verified": "2026-12-13",
-      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 and -> 2.2.130 on 2026-12-13 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded."
+      "verified": "2026-12-17",
+      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 , -> 2.2.130 on 2026-12-13 and -> 2.2.131 on 2026-12-17 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded."
     },
     {
       "id": "install.updater-rollback",
@@ -1355,8 +1355,8 @@
         "automated"
       ],
       "readiness": "ready",
-      "verified": "2026-12-12",
-      "note": "Runs on every push, PR and daily on main (.github/workflows/security.yml). pip-audit covers every pin in the hash-pinned lockfile, the declared minimums of requirements.in and a freshly installed venv (pip freeze --all). An incomplete scan fails as a scanner failure. The lockfile must match requirements.in. PRs get GitHub dependency review (high/critical), and Dependabot proposes weekly updates. On 2026-12-12: all jobs green on main for v2.2.126, v2.2.127 and v2.2.128. After each production update the production venv was audited (pip freeze --all, 100 packages, 0 vulnerabilities after 2.2.127/2.2.128). The installed-environment check came from that: setuptools 82.0.1 and pip 25.3 left behind in production, now locked."
+      "verified": "2026-12-17",
+      "note": "Runs on every push, PR and daily on main (.github/workflows/security.yml). pip-audit covers every pin in the hash-pinned lockfile, the declared minimums of requirements.in and a freshly installed venv (pip freeze --all). An incomplete scan fails as a scanner failure. The lockfile must match requirements.in. PRs get GitHub dependency review (high/critical), and Dependabot proposes weekly updates. On 2026-12-12: all jobs green on main for v2.2.126, v2.2.127 and v2.2.128. After each production update the production venv was audited (pip freeze --all, 100 packages, 0 vulnerabilities after 2.2.127/2.2.128). The installed-environment check came from that: setuptools 82.0.1 and pip 25.3 left behind in production, now locked. On 2026-12-16 the daily runs on main failed frontend-audit on a new advisory, GHSA-rfgr-cjwv-66j6 (moderate ReDoS in dev-only semver 7.8.5); v2.2.131 moved it to 7.8.6 and the run on main went green. After the 2.2.131 production update (2026-12-17), pip-audit of the production venv (pip freeze --all, 100 packages) found 0 vulnerabilities."
     },
     {
       "id": "readiness.code-scanning",

@@ -2,17 +2,17 @@
 
 # Depl0y roadmap and development status
 
-As of 2026-12-17, across 94 current-release features:
+As of 2026-12-17, across 96 current-release features:
 
 | Indicator | Progress |
 |---|---|
 | **Development completion** | `████████████████████` **100%** |
-| **Testing & validation** | `████████████████░░░░` **82%** |
-| **Production readiness** | `███████████░░░░░░░░░` **57%** |
+| **Testing & validation** | `████████████████░░░░` **81%** |
+| **Production readiness** | `███████████░░░░░░░░░` **56%** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">
-  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 100%, Testing &amp; validation 82%, Production readiness 57%">
+  <img src="docs/dev-status.svg" width="880" alt="Development status: Development completion 100%, Testing &amp; validation 81%, Production readiness 56%">
 </picture>
 
 Generated from [`docs/roadmap.json`](docs/roadmap.json), the single source of truth, by `scripts/dev_status.py`. Machine-readable output: [`docs/dev-status.json`](docs/dev-status.json). Methodology: [`docs/STATUS_METHODOLOGY.md`](docs/STATUS_METHODOLOGY.md).
@@ -48,8 +48,8 @@ A feature is never marked unbuilt because it has not been tested, reviewed or ac
 | [MSP and product integrations](#msp-and-product-integrations) | `██████████` 100% | 62% | 25% | 4 | 3 |
 | [User interface and experience](#user-interface-and-experience) | `██████████` 100% | 100% | 91% | 6 | 3 |
 | [Installation and upgrades](#installation-and-upgrades) | `██████████` 100% | 80% | 60% | 5 | 3 |
-| [Testing and production readiness](#testing-and-production-readiness) | `██████████` 100% | 100% | 100% | 7 | 1 |
-| **All categories** | `██████████` **100%** | **82%** | **57%** | **94** | 15 |
+| [Testing and production readiness](#testing-and-production-readiness) | `██████████` 100% | 77% | 77% | 9 | 1 |
+| **All categories** | `██████████` **100%** | **81%** | **56%** | **96** | 15 |
 
 ## Proxmox cluster and host management
 
@@ -231,7 +231,7 @@ Development 100% · testing 80% · readiness 60% · 5 current-release features.
 
 ## Testing and production readiness
 
-Development 100% · testing 100% · readiness 100% · 7 current-release features.
+Development 100% · testing 77% · readiness 77% · 9 current-release features.
 
 | Feature | Implementation | Validation | Readiness | Notes |
 |---|---|---|---|---|
@@ -242,14 +242,18 @@ Development 100% · testing 100% · readiness 100% · 7 current-release features
 | Feature inventory with separate development, testing and readiness figures <br><sub>`readiness.dev-status`</sub> | 🟢 Implemented | Production, Automated tests | ✅ Ready | scripts/dev_status.py and its tests; .github/workflows/dev-status.yml. The three-figure version ran green on main (run 46527254575). The branch failure paths and the main publish path were verified on GitHub on 2026-11-30. *Verified 2026-11-30.* [Docs](docs/STATUS_METHODOLOGY.md) |
 | Private vulnerability reporting and published advisories <br><sub>`readiness.security-advisories`</sub> | 🟢 Implemented | Production | ✅ Ready | Two GitHub security advisories published for 2.2.111 and 2.2.114. *Verified 2026-11-10.* [Docs](SECURITY.md) |
 | Every GitHub Action pinned to a commit SHA <br><sub>`readiness.action-pinning`</sub> | 🟢 Implemented | Production | ✅ Ready | dev-status.yml and security.yml pin actions/checkout, setup-python and setup-node to full SHAs; every job ran green on main with the pins (runs 46527254777 and 46527254575). *Verified 2026-11-30.* |
+| Lint, static security analysis, secret and workflow checks on every pull request <br><sub>`readiness.static-analysis`</sub> | 🟢 Implemented | Untested | — Not ready | Added in 2.2.132 (.github/workflows/quality.yml): Ruff, Bandit (medium/high must be zero), ESLint, ShellCheck, Hadolint, actionlint, zizmor and gitleaks (tree and full history), plus a ratchet on 12 code-quality debt metrics (scripts/quality/baseline.json). Every check was run locally on 2026-12-17 and is clean; no CI run yet. |
+| Weekly security and quality audit with coverage, SBOM, container scans and a combined report <br><sub>`readiness.weekly-audit`</sub> | 🟢 Implemented | Untested | — Not ready | Added in 2.2.132 (.github/workflows/weekly-audit.yml): backend and frontend coverage against a baseline, lint and debt, duplication, full-history secret scan, OSV over lockfiles and built images, pip-audit of CI tools, CycloneDX SBOMs, bundle size and startup time; scripts/quality/weekly_report.py reports PASS/FAIL/WARNING/NOT RUN/NOT APPLICABLE/UNAVAILABLE and never PASS without a record. Reporting scripts unit-tested; individual steps run locally on 2026-12-17; no CI run yet. |
 | Browser end-to-end tests against the mock demo *(future)* <br><sub>`readiness.e2e`</sub> | 🔴 Early implementation | Untested | — Not ready | The screenshot harness drives a browser against mock servers but asserts only themes and off-box requests; no CI job. |
 
 ## Implemented, awaiting testing
 
 Fully built; counted as complete for development, not yet for testing or readiness.
 
-### No test evidence, or mock demo only (0)
+### No test evidence, or mock demo only (2)
 
+- **Lint, static security analysis, secret and workflow checks on every pull request** (`readiness.static-analysis`)
+- **Weekly security and quality audit with coverage, SBOM, container scans and a combined report** (`readiness.weekly-audit`)
 
 ### Automated tests only, awaiting real infrastructure (32)
 

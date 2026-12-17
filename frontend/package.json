@@ -9,8 +9,10 @@
     "deploy": "vite build && BUILD_TS=$(date +%Y%m%d%H%M%S) && sed -i \"s/const CACHE_VERSION = '[^']*'/const CACHE_VERSION = 'v${BUILD_TS}'/\" dist/sw.js && sudo rsync -a --delete dist/ /opt/depl0y/frontend/dist/ && sudo chown -R www-data:www-data /opt/depl0y/frontend/dist/",
     "preview": "vite preview",
     "lint": "eslint . --fix",
+    "lint:check": "eslint .",
     "test": "node --test tests/*.test.mjs && vitest run",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "axios": "^1.22.0",
@@ -29,6 +31,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "2.6.0",
     "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.13.0",

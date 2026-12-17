@@ -5,8 +5,9 @@ WORKDIR /app
 
 # Install system dependencies. Pango/HarfBuzz are runtime libraries for WeasyPrint (PDF
 # export): app.main imports it at startup, so without them the backend cannot start.
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    libc6-dev \
     g++ \
     libmariadb-dev \
     pkg-config \

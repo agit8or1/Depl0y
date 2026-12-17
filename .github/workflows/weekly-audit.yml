@@ -1,0 +1,375 @@
+name: Weekly security and quality audit
+
+# A comprehensive pass over the whole tree once a week (and on demand). Every job
+# records its check with scripts/quality/record.py; the final "report" job combines
+# them with each job's real outcome (scripts/quality/weekly_report.py), so a check
+# that failed, was skipped or never recorded a result is FAIL, NOT RUN or
+# UNAVAILABLE in the report, never PASS. The report is in the run summary and in
+# the "audit-report" artifact (JSON). See docs/TESTING.md.
+#
+# Everything here runs against the repository only, with synthetic test data and a
+# read-only token. Nothing is uploaded anywhere except this run's artifacts.
+
+on:
+  schedule:
+    - cron: "23 4 * * 6"   # Saturday 04:23 UTC, outside the daily audit and Monday's CodeQL run
+  workflow_dispatch:
+  # A pull request that changes the audit itself runs it, so the audit is proven
+  # before it is merged rather than at its next scheduled run.
+  pull_request:
+    paths:
+      - .github/workflows/weekly-audit.yml
+      - scripts/quality/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: System libraries WeasyPrint uses
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libharfbuzz-subset0
+      - name: Install the backend lockfile and the coverage tools
+        run: |
+          pip install --require-hashes -r backend/requirements.txt
+          pip install --require-hashes --no-deps -r scripts/quality/coverage.txt
+          pip check
+      - name: pytest with coverage
+        working-directory: backend
+        run: |
+          code=0
+          python -m pytest -q tests --cov=app --cov-report=json:../coverage.json \
+            --cov-report=xml:../coverage.xml --junitxml=../junit-backend.xml || code=$?
+          echo "pytest exit code $code"
+      - name: Record
+        if: always()
+        run: |
+          python3 scripts/quality/test_status.py backend --kind pytest --junit junit-backend.xml \
+            --coverage coverage.json --tool "pytest=$(python -m pytest --version | awk '{print $2}')" \
+            --tool "coverage=$(python -m coverage --version | awk 'NR==1{print $3}' | tr -d ,)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backend-coverage
+          path: |
+            coverage.xml
+            coverage.json
+            junit-backend.xml
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-backend-tests
+          path: status/
+          retention-days: 90
+
+  frontend-tests:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: node:test files
+        run: node --test --test-reporter=junit --test-reporter-destination=../junit-node.xml tests/*.test.mjs || true
+      - name: Vitest with coverage
+        run: npx vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=../junit-vitest.xml || true
+      - name: Record
+        if: always()
+        working-directory: .
+        run: |
+          python3 scripts/quality/test_status.py frontend --kind vitest \
+            --junit junit-node.xml --junit junit-vitest.xml \
+            --coverage frontend/coverage/coverage-summary.json \
+            --tool "vitest=$(cd frontend && npx vitest --version | awk '{print $NF}')" \
+            --tool "node=$(node --version)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: frontend-coverage
+          path: |
+            frontend/coverage/
+            junit-node.xml
+            junit-vitest.xml
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-frontend-tests
+          path: status/
+          retention-days: 90
+
+  static-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install the pinned tools
+        run: |
+          pip install --require-hashes -r scripts/quality/requirements.txt
+          scripts/quality/install-tools.sh "$RUNNER_TEMP/bin" gitleaks hadolint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Lint and SAST (whole tree)
+        run: |
+          s=PASS; notes=()
+          ruff check . || { s=FAIL; notes+=("ruff"); }
+          bandit -r backend/app scripts --ini .bandit -ll -ii -q || { s=FAIL; notes+=("bandit medium/high"); }
+          bandit -r backend/app scripts --ini .bandit -f json -o bandit-full.json -q || true
+          mapfile -t sh < <(scripts/quality/shell-files.sh)
+          shellcheck -S warning "${sh[@]}" || { s=FAIL; notes+=("shellcheck"); }
+          hadolint backend/Dockerfile frontend/Dockerfile .oss-scanner/Dockerfile || { s=FAIL; notes+=("hadolint"); }
+          actionlint || { s=FAIL; notes+=("actionlint"); }
+          zizmor --offline .github/workflows || { s=FAIL; notes+=("zizmor"); }
+          summary="ruff, bandit, shellcheck, hadolint, actionlint, zizmor"
+          [ "$s" = PASS ] || summary="failed: ${notes[*]}"
+          python3 scripts/quality/record.py lint "$s" "$summary" \
+            --tool "ruff=$(ruff --version | awk '{print $2}')" \
+            --tool "bandit=$(bandit --version | awk 'NR==1{print $2}')" \
+            --tool "shellcheck=$(shellcheck --version | awk '/^version/{print $2}')" \
+            --tool "hadolint=$(hadolint --version | awk '{print $NF}')" \
+            --tool "actionlint=$(actionlint -version | head -1)" \
+            --tool "zizmor=$(zizmor --version | awk '{print $2}')"
+      - name: Code-quality debt
+        run: |
+          code=0
+          python3 scripts/quality/metrics.py --check --json quality-metrics.json > quality-metrics.md || code=$?
+          cat quality-metrics.md >> "$GITHUB_STEP_SUMMARY"
+          case $code in 0) s=PASS ;; 1) s=FAIL ;; *) s=UNAVAILABLE ;; esac
+          python3 scripts/quality/record.py quality-debt "$s" "debt metrics against scripts/quality/baseline.json" \
+            --tool "radon=$(radon --version)"
+      - name: Duplicate code
+        run: |
+          # Report only: duplication is tracked against the 5% target in docs/TESTING.md.
+          if npx --yes jscpd@5.4.3 backend/app frontend/src scripts --min-lines 10 --min-tokens 70 \
+              --ignore "**/tests/**,**/node_modules/**" --reporters json --output jscpd --silent; then
+            pct=$(python3 -c "import json; print(round(json.load(open('jscpd/jscpd-report.json'))['statistics']['total']['percentage'], 2))")
+            s=$(python3 -c "print('PASS' if $pct < 5 else 'WARNING')")
+            python3 scripts/quality/record.py duplication "$s" "duplicated lines ${pct}% (target below 5%)" \
+              --tool "jscpd=5.4.3" --detail "percentage=$pct"
+          else
+            python3 scripts/quality/record.py duplication UNAVAILABLE "jscpd did not complete"
+          fi
+      - name: Secrets (full history)
+        run: |
+          git fetch --quiet --unshallow || true
+          if gitleaks git . --config .gitleaks.toml --redact --no-banner; then s=PASS; m="no leaks in the working tree or history"
+          else s=FAIL; m="gitleaks reported findings (see job log; values are redacted)"; fi
+          python3 scripts/quality/record.py secrets "$s" "$m" --tool "gitleaks=$(gitleaks version)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: static-analysis
+          path: |
+            bandit-full.json
+            quality-metrics.json
+            jscpd/jscpd-report.json
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-static-analysis
+          path: status/
+          retention-days: 90
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install the pinned tools
+        run: |
+          pip install --require-hashes -r scripts/quality/requirements.txt
+          pip install pip-audit==2.10.1
+          scripts/quality/install-tools.sh "$RUNNER_TEMP/bin" osv-scanner
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: OSV-Scanner (runtime, build and CI lockfiles)
+        run: |
+          code=0
+          osv-scanner scan source -L backend/requirements.txt -L frontend/package-lock.json \
+            -L scripts/quality/requirements.txt -L requirements.txt:scripts/quality/coverage.txt \
+            --format json > osv-lockfiles.json || code=$?
+          { read -r s; rest=$(cat); } < <(python3 scripts/quality/osv_summary.py osv-lockfiles.json "$code" --label lockfiles || true)
+          printf '### Lockfiles (OSV)\n\n%s\n\n' "$rest" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/quality/record.py osv-lockfiles "$s" "$(head -1 <<<"$rest")" \
+            --tool "osv-scanner=$(osv-scanner --version | awk 'NR==1{print $3}')"
+      - name: pip-audit (CI tool lockfiles)
+        run: |
+          s=PASS
+          for f in scripts/quality/requirements.txt scripts/quality/coverage.txt; do
+            pip-audit -r "$f" --require-hashes --disable-pip --no-deps --progress-spinner off || s=FAIL
+          done
+          python3 scripts/quality/record.py ci-dependencies "$s" "pip-audit of the CI tool lockfiles" \
+            --tool "pip-audit=2.10.1"
+      - name: Outdated packages (report only)
+        run: |
+          (cd frontend && npm outdated --long > ../npm-outdated.txt) || true   # exits 1 when anything is outdated
+          n=$(tail -n +2 npm-outdated.txt | grep -c . || true)
+          { echo "### npm outdated"; echo; echo "~~~"; cat npm-outdated.txt; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/quality/record.py outdated PASS \
+            "$n npm packages have newer versions (Dependabot proposes updates weekly)" --detail "npm_outdated=$n"
+      - name: SBOM (CycloneDX)
+        run: |
+          s=PASS
+          cyclonedx-py requirements backend/requirements.txt --of JSON -o sbom-backend-python.cdx.json || s=UNAVAILABLE
+          (cd frontend && npm sbom --sbom-format cyclonedx --package-lock-only --omit dev) > sbom-frontend-npm.cdx.json || s=UNAVAILABLE
+          counts=$(python3 -c "
+          import json
+          print(', '.join(f'{f}: {len(json.load(open(f)).get(\"components\", []))} components'
+                for f in ('sbom-backend-python.cdx.json', 'sbom-frontend-npm.cdx.json')))") || s=UNAVAILABLE
+          python3 scripts/quality/record.py sbom "$s" "${counts:-SBOM generation failed}" \
+            --tool "cyclonedx-py=$(cyclonedx-py --version | awk '{print $NF}')" --tool "npm=$(npm --version)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sbom
+          path: sbom-*.cdx.json
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dependency-reports
+          path: |
+            osv-lockfiles.json
+            npm-outdated.txt
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-dependencies
+          path: status/
+          retention-days: 90
+
+  containers:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: backend, context: backend, file: backend/Dockerfile }
+          - { image: frontend, context: frontend, file: frontend/Dockerfile }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install osv-scanner
+        run: |
+          scripts/quality/install-tools.sh "$RUNNER_TEMP/bin" osv-scanner
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build and scan the image (OS and language packages)
+        env:
+          IMAGE: ${{ matrix.image }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.file }}
+        run: |
+          check="image-$IMAGE"
+          if ! docker build --pull -q -f "$DOCKERFILE" -t "depl0y-$IMAGE:audit" "$CONTEXT"; then
+            python3 scripts/quality/record.py "$check" FAIL "image did not build"; exit 0
+          fi
+          code=0
+          osv-scanner scan image "depl0y-$IMAGE:audit" --format json > "osv-$IMAGE.json" || code=$?
+          { read -r s; rest=$(cat); } < <(python3 scripts/quality/osv_summary.py "osv-$IMAGE.json" "$code" --label "$IMAGE image" || true)
+          printf '### %s image (OSV)\n\n%s\n\n' "$IMAGE" "$rest" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/quality/record.py "$check" "$s" "$(head -1 <<<"$rest")" \
+            --tool "osv-scanner=$(osv-scanner --version | awk 'NR==1{print $3}')"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-containers-${{ matrix.image }}
+          path: |
+            status/
+            osv-${{ matrix.image }}.json
+          retention-days: 90
+
+  performance:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libharfbuzz-subset0
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes -r backend/requirements.txt
+          (cd frontend && npm ci && npm run build)
+      - name: Bundle size and backend startup
+        run: |
+          python3 scripts/quality/perf_metrics.py --dist frontend/dist --python "$RUNNER_TEMP/venv/bin/python" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-performance
+          path: status/
+          retention-days: 90
+
+  report:
+    needs: [backend-tests, frontend-tests, static-analysis, dependencies, containers, performance]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: status-*
+          path: status
+      - name: Combine
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          version=$(grep -o 'return "[0-9.]*"' backend/app/core/config.py | grep -o '[0-9.]\+' | head -1)
+          python3 scripts/quality/weekly_report.py --status-dir status --results "$RESULTS" --version "$version" \
+            --expected "backend-tests,frontend-tests,static-analysis:lint,static-analysis:quality-debt,static-analysis:duplication,static-analysis:secrets,dependencies:osv-lockfiles,dependencies:ci-dependencies,dependencies:outdated,dependencies:sbom,containers:image-backend,containers:image-frontend,performance" \
+            --out audit-report.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: audit-report
+          path: audit-report.json
+          retention-days: 365

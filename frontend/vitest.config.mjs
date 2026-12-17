@@ -15,6 +15,15 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/unit/**/*.spec.js'],
     restoreMocks: true,
-    unstubGlobals: true
+    unstubGlobals: true,
+    // `npm run test:coverage` (weekly audit). Every source file counts, tested or not,
+    // so the figure cannot be raised by leaving untested files out.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{js,vue}'],
+      all: true,
+      reporter: ['text-summary', 'json-summary', 'cobertura'],
+      reportsDirectory: 'coverage'
+    }
   }
 })

@@ -1,0 +1,15 @@
+# Ruff: the lint rules enforced in CI (.github/workflows/quality.yml).
+# Wider rule families (bugbear, security, async, performance, complexity) are
+# tracked as debt with a ratchet by scripts/quality/metrics.py instead.
+target-version = "py311"
+extend-exclude = [".claude", "frontend", "backend/venv"]
+
+[lint]
+# E9: syntax errors. F: pyflakes (undefined names, unused imports and variables,
+# redefinitions, broken format strings). Both are zero across the tree.
+select = ["E9", "F"]
+
+[lint.per-file-ignores]
+# Tests import shared pytest fixtures into the module and take them as parameters,
+# which pyflakes reports as a redefinition (F811). Reviewed 2026-12-17.
+"backend/tests/**" = ["F811"]

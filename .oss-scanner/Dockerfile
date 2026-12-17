@@ -37,9 +37,12 @@ RUN mkdir -p /var/lib/depl0y/db /var/lib/depl0y/isos /var/lib/depl0y/cloud-image
       /var/lib/depl0y/cloud-init /var/lib/depl0y/ssh_keys /var/log/depl0y /etc/depl0y
 
 # Frontend: install and build exactly as the release does (node_modules is not tracked in git).
-RUN cd frontend && npm ci --no-audit --no-fund && npm run build
+WORKDIR /src/frontend
+RUN npm ci --no-audit --no-fund && npm run build
 
 # Smoke test: the FastAPI app imports and its routes register. The project has no unit test suite;
 # start it offline with: cd /src/backend && uvicorn app.main:app --host 127.0.0.1 --port 8000
-RUN cd backend && (python -c "import app.main as m; print('depl0y API paths:', len(m.app.openapi()['paths']))" \
-    || echo "WARNING: backend import smoke test failed")
+WORKDIR /src/backend
+RUN python -c "import app.main as m; print('depl0y API paths:', len(m.app.openapi()['paths']))" \
+    || echo "WARNING: backend import smoke test failed"
+WORKDIR /src

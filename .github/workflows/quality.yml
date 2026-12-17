@@ -1,0 +1,120 @@
+name: Code quality and static analysis
+
+# Every pull request and push to main. Complements "Tests and dependency audit"
+# (security.yml: tests, builds, pip-audit, npm audit, dependency review) and CodeQL.
+#
+#   python    ruff (enforced rules in ruff.toml), bandit (medium+ severity and
+#             confidence must be zero), and the code-quality debt ratchet
+#             (scripts/quality/metrics.py --check against baseline.json)
+#   frontend  ESLint (frontend/eslint.config.mjs)
+#   shell     ShellCheck on every tracked shell script (warnings and above)
+#   docker    Hadolint on every Dockerfile (.hadolint.yaml)
+#   workflows actionlint and zizmor on .github/workflows
+#   secrets   gitleaks on the working tree and the full git history (.gitleaks.toml)
+#
+# Tools come from the hash-pinned scripts/quality/requirements.txt or as
+# checksum-verified binaries (scripts/quality/install-tools.sh). See docs/TESTING.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned tools
+        run: |
+          pip install --require-hashes -r scripts/quality/requirements.txt
+          pip install uv==0.13.15
+      - name: Tool lockfiles are current
+        run: scripts/quality/lock.sh --check
+      - name: ruff
+        run: ruff check --output-format github .
+      - name: bandit (medium and high must be zero)
+        run: bandit -r backend/app scripts --ini .bandit -ll -ii -q
+      - name: Code-quality debt must not grow
+        run: |
+          set -o pipefail
+          echo "### Code-quality debt" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/quality/metrics.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Quality script tests
+        run: python3 -m unittest discover -s scripts/tests -p 'test_quality_*.py'
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: ESLint
+        run: npm run lint:check
+
+  shell-docker-workflows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned tools
+        run: |
+          pip install --require-hashes -r scripts/quality/requirements.txt
+          scripts/quality/install-tools.sh "$RUNNER_TEMP/bin" hadolint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: ShellCheck
+        run: |
+          mapfile -t files < <(scripts/quality/shell-files.sh)
+          [ "${#files[@]}" -gt 5 ] || { echo "::error::shell script list is unexpectedly short"; exit 1; }
+          shellcheck --version | head -2
+          shellcheck -S warning -f gcc "${files[@]}"
+      - name: Hadolint
+        run: hadolint backend/Dockerfile frontend/Dockerfile .oss-scanner/Dockerfile
+      - name: actionlint
+        run: actionlint
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --format github .github/workflows
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the history scan needs every commit
+      - name: Install gitleaks
+        run: |
+          scripts/quality/install-tools.sh "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: gitleaks (working tree)
+        run: gitleaks dir . --config .gitleaks.toml --redact --no-banner
+      - name: gitleaks (full history)
+        run: gitleaks git . --config .gitleaks.toml --redact --no-banner

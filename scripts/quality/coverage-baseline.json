@@ -1,0 +1,5 @@
+{
+  "_comment": "Line-coverage baselines for scripts/quality/test_status.py, measured 2026-12-17 (backend: pytest-cov over backend/app, 2509 tests; frontend: @vitest/coverage-v8 over src/, every file counted, 570 tests). The weekly audit fails when coverage falls more than the tolerance below the baseline and warns while it is below the target. Raise a baseline after coverage improves; never lower it without a reason in the PR. See docs/TESTING.md.",
+  "backend": {"line_coverage": 59.17, "target": 70},
+  "frontend": {"line_coverage": 40.88, "target": 50}
+}

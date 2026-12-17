@@ -30,6 +30,11 @@ When we receive a security bug report, we will:
 3. Prepare fixes for all supported releases
 4. Release patched versions as soon as possible
 
+Reports are prioritised by severity, exploitability, exposure and impact.
+Actively exploited issues are triaged immediately. Fixes come with regression
+tests, and issues users need to act on are published as
+[GitHub security advisories](https://github.com/agit8or1/Depl0y/security/advisories).
+
 ## Supported Versions
 
 We release patches for security vulnerabilities for the following versions:
@@ -41,6 +46,21 @@ We release patches for security vulnerabilities for the following versions:
 | 1.x     | :x:       | End of life. Contains fixed critical RCEs — see [Historical advisories](#historical-advisories). |
 
 Always run the [latest release](https://github.com/agit8or1/Depl0y/releases/latest).
+
+## Security & Code Quality
+
+Security, reliability and code quality are part of every change, not a
+pre-release step. Every pull request runs the full test suites, static security
+analysis (CodeQL and Bandit), linting, dependency and secret scanning, and checks
+that code-quality debt does not grow. Dependencies are regularly audited against
+published advisories, and a broader audit covering coverage, container images,
+SBOMs and performance runs regularly. Releases are signed.
+
+The checks, their baselines and the recorded exceptions are documented in
+[docs/TESTING.md](docs/TESTING.md), and the rules every change follows in
+[docs/ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md). No software can be
+guaranteed free of vulnerabilities; if you find one, please report it as
+described above.
 
 ## Security Best Practices
 
@@ -122,7 +142,8 @@ When deploying Depl0y in production:
 ## Scanning this repository
 
 Secret scanning and Dependabot alerts are enabled on GitHub, with push
-protection on. To run the same checks locally before opening a pull request:
+protection on. Every automated check, and how to run each one locally, is listed
+in [docs/TESTING.md](docs/TESTING.md). The security scans in short:
 
 ```bash
 # Secrets, in the working tree and in full history.
@@ -137,11 +158,16 @@ pip-audit -r backend/requirements.txt --require-hashes --disable-pip
 # lowest versions backend/requirements.in allows; see .github/workflows/security.yml.
 
 # Frontend dependencies.
-cd frontend && npm audit
+(cd frontend && npm audit)
+
+# Static security analysis (medium and high findings must be zero).
+pip install --require-hashes -r scripts/quality/requirements.txt
+bandit -r backend/app scripts --ini .bandit -ll -ii
 ```
 
-Both scans are expected to come back clean apart from advisories recorded in
-the changelog as having no published upstream fix.
+These scans are expected to come back clean apart from advisories recorded in
+the changelog as having no published upstream fix, and the reviewed exceptions
+listed in [docs/TESTING.md](docs/TESTING.md#exceptions).
 
 ## Known Security Considerations
 

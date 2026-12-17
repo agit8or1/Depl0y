@@ -114,6 +114,34 @@
       </div>
     </div>
 
+    <!-- Security & Code Quality -->
+    <section class="section-card card" aria-labelledby="security-quality-title">
+      <h3 id="security-quality-title" class="section-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Security &amp; Code Quality
+      </h3>
+      <p class="security-intro">
+        Security and reliability are built into our development process through routine code reviews,
+        automated security analysis, vulnerability monitoring and continuous testing.
+      </p>
+      <ul class="security-grid">
+        <li v-for="practice in securityPractices" :key="practice.title" class="security-item">
+          <svg class="security-item-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <div>
+            <div class="security-item-title">{{ practice.title }}</div>
+            <div class="security-item-desc">{{ practice.desc }}</div>
+          </div>
+        </li>
+      </ul>
+      <p class="security-note">
+        No software can be guaranteed free of vulnerabilities. If you find a potential security issue,
+        please report it privately as described in our Security Policy.
+      </p>
+      <div class="security-links">
+        <a v-for="link in securityLinks" :key="link.label" :href="link.href" target="_blank" rel="noopener noreferrer" class="security-link">{{ link.label }}</a>
+      </div>
+    </section>
+
     <!-- Changelog -->
     <div class="section-card card">
       <h3 class="section-title">
@@ -426,6 +454,24 @@ export default {
       },
     ]
 
+    // Practices only, never results: live outcomes are on the linked GitHub pages.
+    const securityPractices = [
+      { title: 'Automated Security Analysis', desc: 'Static analysis checks every change for insecure patterns.' },
+      { title: 'CVE & Dependency Monitoring', desc: 'Pinned dependencies are regularly checked against published advisories.' },
+      { title: 'Code Quality Reviews', desc: 'Linters and complexity checks run on every change.' },
+      { title: 'Credential Protection', desc: 'Secret scanning guards the code and its history against leaked keys.' },
+      { title: 'Regression Testing', desc: 'Thousands of automated tests run before every change is merged.' },
+      { title: 'Performance Reviews', desc: 'Load size and startup time are measured; database access is reviewed.' },
+      { title: 'Routine Security Audits', desc: 'Incremental reviews plus periodic full audits of code and dependencies.' },
+      { title: 'AI-Assisted Code Review', desc: 'AI review tools work alongside conventional analysis and testing.' },
+    ]
+    const securityLinks = [
+      { label: 'Security Policy', href: 'https://github.com/agit8or1/Depl0y/blob/main/SECURITY.md' },
+      { label: 'Report a Vulnerability', href: 'https://github.com/agit8or1/Depl0y/security/advisories/new' },
+      { label: 'GitHub Repository', href: 'https://github.com/agit8or1/Depl0y' },
+      { label: 'View Automated Checks', href: 'https://github.com/agit8or1/Depl0y/actions' },
+    ]
+
     const changelog = [
       {
         version: '1.8.0',
@@ -562,6 +608,8 @@ export default {
       openVersions,
       toggleVersion,
       featureHighlights,
+      securityPractices,
+      securityLinks,
       techStack,
       changelog,
       coreLibs,
@@ -873,6 +921,81 @@ export default {
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-primary);
+}
+
+/* ── Security & Code Quality ── */
+.security-intro {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.security-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+}
+
+.security-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--background);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+}
+
+.security-item-icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--primary-color);
+}
+
+.security-item-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.security-item-desc {
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.security-note {
+  margin: 1rem 0 0.75rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.security-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.security-link {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.security-link:hover,
+.security-link:focus-visible {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
 }
 
 /* ── Changelog ── */
@@ -1511,6 +1634,9 @@ export default {
   .features-grid {
     grid-template-columns: 1fr;
   }
+  .security-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
   .hero-actions {
     flex-direction: column;
     align-items: center;
@@ -1530,6 +1656,9 @@ export default {
   }
   .about-logo {
     font-size: 3rem;
+  }
+  .security-grid {
+    grid-template-columns: 1fr;
   }
   .sysinfo-grid {
     grid-template-columns: 1fr 1fr;

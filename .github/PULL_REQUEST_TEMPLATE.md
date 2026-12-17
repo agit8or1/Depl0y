@@ -31,6 +31,7 @@ Please describe the tests that you ran to verify your changes:
 - [ ] I have commented my code, particularly in hard-to-understand areas
 - [ ] I have made corresponding changes to the documentation
 - [ ] My changes generate no new warnings
+- [ ] The quality checks pass locally (`ruff check .`, Bandit, `scripts/quality/metrics.py --check`, `npm run lint:check`; see docs/TESTING.md), and any suppression has its reason next to it
 - [ ] I have added tests that prove my fix is effective or that my feature works
 - [ ] New and existing unit tests pass locally with my changes
 - [ ] I have reconciled the roadmap: updated `docs/roadmap.json` (and run `python3 scripts/dev_status.py`), or added a `Roadmap: <item-id>` / `Roadmap: none` trailer

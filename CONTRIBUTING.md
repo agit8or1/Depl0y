@@ -165,6 +165,23 @@ three ways:
 The [dev-status workflow](.github/workflows/dev-status.yml) checks every pushed commit
 and fails on a branch whose generated files are stale.
 
+## Quality checks
+
+Pull requests run the test suites, CodeQL, Ruff, Bandit, ESLint, ShellCheck, Hadolint, workflow linting,
+dependency audits and secret scanning, and check that code-quality debt does not grow. Run the same checks
+locally first; [docs/TESTING.md](docs/TESTING.md) lists every command:
+
+```bash
+pip install --require-hashes -r scripts/quality/requirements.txt
+ruff check .
+bandit -r backend/app scripts --ini .bandit -ll -ii -q
+python3 scripts/quality/metrics.py --check
+(cd frontend && npm run lint:check)
+```
+
+A finding may only be suppressed on its own line with the reason next to it, and listed in the exceptions
+table in docs/TESTING.md.
+
 ## Code Style Guidelines
 
 ### Python (Backend)

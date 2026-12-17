@@ -169,10 +169,6 @@ def create_template_on_node(image_id: int, node_id: int, template_vmid: int, db:
         image_filename = image.filename
         with open(image.storage_path, 'rb') as f:
             # Upload via Proxmox API
-            upload_url = f"/nodes/{node.node_name}/storage/local/upload"
-            files = {'filename': (image_filename, f)}
-            data = {'content': 'iso'}
-
             proxmox.proxmox.nodes(node.node_name).storage('local').upload.post(
                 content='iso',
                 filename=f

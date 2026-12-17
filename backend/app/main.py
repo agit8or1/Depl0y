@@ -437,9 +437,10 @@ app.include_router(power_cost_api.router, prefix=f"{settings.API_V1_PREFIX}/powe
 if __name__ == "__main__":
     import uvicorn
 
+    # Development entry point only; the service unit runs uvicorn on 127.0.0.1 behind nginx.
     uvicorn.run(
         "app.main:app",
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=8000,
         reload=settings.DEBUG,
     )

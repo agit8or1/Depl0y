@@ -299,7 +299,7 @@ def get_disk_io_rates(host_id: int, db: Session = Depends(get_db),
     host = _get_host(host_id, db)
     try:
         resources = _pve(host).cluster.resources.get()
-    except Exception as e:
+    except Exception:
         # Return last known good rates rather than an error
         return _disk_io_rates.get(host_id, [])
 

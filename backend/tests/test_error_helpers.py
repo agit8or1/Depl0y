@@ -3,7 +3,6 @@ import io
 import logging
 import re
 
-import pytest
 import requests
 from fastapi import HTTPException
 

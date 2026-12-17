@@ -6,7 +6,6 @@ deploy service talks to a fake proxmoxer object that records every call, so the
 parameters Proxmox would receive are asserted exactly. Nothing leaves the process.
 """
 import hashlib
-import os
 
 import pytest
 from fastapi.testclient import TestClient

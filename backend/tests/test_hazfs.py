@@ -1,5 +1,4 @@
 """Tests for the HA-ZFS wizard's analysis and its node commands (no cluster needed)."""
-import json
 
 from app.services import hazfs
 

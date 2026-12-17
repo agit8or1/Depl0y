@@ -3,7 +3,7 @@ import json
 import os
 import pathlib
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from app.core.timeutil import utcnow
 
 sys.path.insert(0, os.environ.get("DEMO_REPO", "/home/administrator/depl0y") + "/backend")

@@ -222,7 +222,7 @@ def test_builtin_alert_resolve_goes_to_all_channels(db, rec):
 
 # ── Unknown readings never resolve (or fire) ─────────────────────────────────
 
-from datetime import datetime, timedelta  # noqa: E402
+from datetime import timedelta  # noqa: E402
 
 from app.models.database import PBSServer, ProxmoxHost  # noqa: E402
 

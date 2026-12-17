@@ -71,7 +71,8 @@ class UpdateService:
 
         Works with both NOPASSWD sudo (password is ignored) and password-required sudo.
         """
-        stdin, stdout, stderr = client.exec_command(f"sudo -S {cmd}")
+        # Reviewed (B601): constant package-manager commands per OS type
+        stdin, stdout, stderr = client.exec_command(f"sudo -S {cmd}")  # nosec B601
         if password:
             stdin.write((password + "\n").encode())
             stdin.flush()
@@ -129,7 +130,8 @@ class UpdateService:
             stdout.channel.recv_exit_status()
 
             # List upgradable (no sudo needed)
-            _, stdout, _ = client.exec_command(commands["check"])
+            # Reviewed (B601): constant package-manager command
+            _, stdout, _ = client.exec_command(commands["check"])  # nosec B601
             output = stdout.read().decode()
             stdout.channel.recv_exit_status()
             client.close()
@@ -259,7 +261,8 @@ class UpdateService:
 
             def run(cmd, timeout=30):
                 try:
-                    _, stdout, stderr = client.exec_command(cmd, timeout=timeout)
+                    # Reviewed (B601): constant inventory commands
+                    _, stdout, stderr = client.exec_command(cmd, timeout=timeout)  # nosec B601
                     out = stdout.read().decode("utf-8", errors="replace").strip()
                     stdout.channel.recv_exit_status()
                     return out

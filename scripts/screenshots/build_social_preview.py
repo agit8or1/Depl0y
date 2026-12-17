@@ -14,15 +14,19 @@ file; a maintainer uploads it through Settings -> General -> Social preview.
 import os
 import subprocess
 import sys
+import tempfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SRC = os.path.join(REPO, "docs/images/github/infrastructure-dashboard-dark.png")
 OUT = os.path.join(REPO, "docs/images/github/social-preview.png")
-TMP = "/tmp/_social-preview.png"
 LIMIT = 1024 * 1024
 
 if not os.path.exists(SRC):
     sys.exit(f"missing source capture: {SRC}")
+
+# A private temp file, not a fixed name in the shared /tmp.
+fd, TMP = tempfile.mkstemp(suffix=".png")
+os.close(fd)
 
 # Width-fit to 1280, then take the top 640 — the header, the summary tiles and
 # the first row of panels, which is what reads at social-card size.

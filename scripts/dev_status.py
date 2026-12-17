@@ -461,7 +461,7 @@ def render_roadmap(data: dict, stats: dict) -> str:
         "",
         "<picture>",
         '  <source media="(prefers-color-scheme: dark)" srcset="docs/dev-status-dark.svg">',
-        f'  <img src="docs/dev-status.svg" width="880" alt="Development status: '
+        '  <img src="docs/dev-status.svg" width="880" alt="Development status: '
         + escape(", ".join(f"{label} {o[k]['percent']}%" for k, label, _f, _t in INDICATORS)) + '">',
         "</picture>",
         "",

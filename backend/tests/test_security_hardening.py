@@ -1,7 +1,6 @@
 """Regression tests for the 2026-11-09 security review (roles, tokens, audit, 2FA policy, keys)."""
 import os
 import stat
-from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient

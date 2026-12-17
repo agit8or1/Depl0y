@@ -30,7 +30,8 @@ class Handler(SimpleHTTPRequestHandler):
         req = urllib.request.Request(BACKEND + self.path, data=body,
                                      headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
+            # Reviewed (B310): proxies /api/ to the local BACKEND only
+            with urllib.request.urlopen(req, timeout=180) as r:  # nosec B310
                 payload, code, hdrs = r.read(), r.status, r.headers
         except urllib.error.HTTPError as e:
             payload, code, hdrs = e.read(), e.code, e.headers

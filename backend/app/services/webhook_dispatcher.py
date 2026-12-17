@@ -200,16 +200,7 @@ class WebhookDispatcher:
         vm_data: Dict[str, Any],
         host_name: str,
     ) -> list:
-        """Build Slack Block Kit message with a color bar for VM events."""
-        color_map = {
-            "vm.start":    "#22c55e",   # green
-            "vm.create":   "#3b82f6",   # blue
-            "vm.stop":     "#ef4444",   # red
-            "vm.delete":   "#dc2626",   # dark red
-            "vm.shutdown": "#f59e0b",   # amber
-            "vm.migrate":  "#8b5cf6",   # purple
-            "vm.reboot":   "#f97316",   # orange
-        }
+        """Build Slack Block Kit blocks for VM events."""
         emoji_map = {
             "vm.start":    ":arrow_forward:",
             "vm.create":   ":sparkles:",
@@ -219,7 +210,6 @@ class WebhookDispatcher:
             "vm.migrate":  ":truck:",
             "vm.reboot":   ":arrows_counterclockwise:",
         }
-        color = color_map.get(event_type, "#6b7280")
         emoji = emoji_map.get(event_type, ":gear:")
         action = event_type.split(".")[-1].capitalize()
         vmid = vm_data.get("vm_id", vm_data.get("vmid", "?"))

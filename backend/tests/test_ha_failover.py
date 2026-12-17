@@ -1,5 +1,4 @@
 """Tests for the failover wizard's planner and its Proxmox calls (no cluster needed)."""
-import copy
 
 import pytest
 

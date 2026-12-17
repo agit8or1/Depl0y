@@ -1401,7 +1401,8 @@ async def ai_tune_vm(
 
         def run(cmd):
             try:
-                _, stdout, _ = client.exec_command(cmd, timeout=20)
+                # Reviewed (B601): constant diagnostic commands
+                _, stdout, _ = client.exec_command(cmd, timeout=20)  # nosec B601
                 out = stdout.read().decode("utf-8", errors="replace").strip()
                 stdout.channel.recv_exit_status()
                 return out or "N/A"
@@ -1522,7 +1523,8 @@ def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password
 
         for cmd in commands:
             job["output"] += f"$ {cmd}\n"
-            stdin, stdout, stderr = client.exec_command(
+            # Reviewed (B601): constant tuning/install scripts; model names validated and quoted
+            stdin, stdout, stderr = client.exec_command(  # nosec B601
                 f"sudo -S bash -c {shlex.quote(cmd)}"
             )
             if password:
@@ -1733,7 +1735,8 @@ async def get_vm_models(
 
     try:
         client = ssh_connect(vm.ip_address, username=vm.username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-        _, stdout, _ = client.exec_command("ollama list 2>/dev/null", timeout=20)
+        # Reviewed (B601): constant command
+        _, stdout, _ = client.exec_command("ollama list 2>/dev/null", timeout=20)  # nosec B601
         raw = stdout.read().decode("utf-8", errors="replace")
         stdout.channel.recv_exit_status()
         client.close()
@@ -1776,11 +1779,13 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
     import shlex, time as _t, re as _re
 
     job = _apply_jobs[job_id]
-    log_file = f"/tmp/depl0y-pull-{job_id}.log"
+    # On the LLM VM (not this host); job_id is a fresh uuid4, so the name is unpredictable.
+    log_file = f"/tmp/depl0y-pull-{job_id}.log"  # nosec B108
 
     def _ssh_run(cmd, timeout=20):
         c = ssh_connect(ip, username=username, password=password, timeout=20, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-        stdin, stdout, _ = c.exec_command(
+        # Reviewed (B601): cmd quoted; model validated by _require_model_name
+        stdin, stdout, _ = c.exec_command(  # nosec B601
             f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
         )
         if password:
@@ -1934,7 +1939,8 @@ async def delete_ollama_model(
     try:
         client = ssh_connect(vm.ip_address, username=vm.username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
         cmd = f"ollama rm {_shlex.quote(model_name)}"
-        stdin, stdout, stderr = client.exec_command(
+        # Reviewed (B601): model validated by _require_model_name and quoted
+        stdin, stdout, stderr = client.exec_command(  # nosec B601
             f"sudo -S bash -c {_shlex.quote(cmd)}", timeout=30
         )
         if password:
@@ -1972,7 +1978,8 @@ def _ssh_run_quick(ip: str, username: str, password: str, cmd: str, timeout: int
     """Open a short SSH session, run one command, return stdout."""
     import shlex
     c = ssh_connect(ip, username=username, password=password, timeout=15, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-    stdin, stdout, _ = c.exec_command(
+    # Reviewed (B601): constant commands; only a bounded int is interpolated
+    stdin, stdout, _ = c.exec_command(  # nosec B601
         f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
     )
     if password:
@@ -2782,7 +2789,8 @@ async def pull_instance_model(
 
     async def stream():
         try:
-            async with httpx.AsyncClient(timeout=None) as client:
+            # Ollama streams progress continuously; a pull silent for 5 minutes is stuck.
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=300.0)) as client:
                 async with client.stream(
                     "POST",
                     f"http://{ip}:11434/api/pull",
@@ -2927,6 +2935,7 @@ async def unload_instance_model(
                 f"http://{ip}:11434/api/generate",
                 json={"model": model, "keep_alive": 0, "prompt": ""},
             )
+            r.raise_for_status()  # an Ollama error is not a successful unload
             return {"success": True, "model": model, "message": "Model unloaded from VRAM"}
     except httpx.ConnectError:
         raise HTTPException(status_code=503, detail="Ollama is not reachable on this VM.")

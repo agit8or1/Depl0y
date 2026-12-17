@@ -5,7 +5,6 @@ hosts are inactive with unresolvable hostnames, so a refused request never
 reaches Proxmox and an accepted one fails fast.
 """
 import re
-from datetime import datetime
 
 import pytest
 from fastapi.routing import APIRoute

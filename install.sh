@@ -15,7 +15,6 @@ INSTALLER_VERSION="latest"
 ENV_FILE=/etc/depl0y/config.env
 # Release signing key (minisign); same as minisign.pub in the repository.
 MINISIGN_PUBKEY="RWSr/WW0BJrhEcOJU3TiPs935jc6Qqy7yjLeuu5l+jaG0jlZ0CaHHRjH"
-INSTALLER_BUILD="$(date +%Y%m%d%H%M%S)"
 
 echo "╔══════════════════════════════════════════════════════════╗"
 echo "║                                                          ║"
@@ -267,8 +266,12 @@ fi
 # Download latest Depl0y
 echo ""
 echo "⬇️  Downloading the latest Depl0y release from GitHub..."
-cd /tmp
-rm -f depl0y-latest.tar.gz depl0y-SHA256SUMS depl0y-SHA256SUMS.minisig
+# A private working directory (mode 0700, unpredictable name) instead of fixed names
+# in the shared /tmp: another local user could otherwise create the extraction
+# directory first and change the verified files before they are installed and run.
+WORK=$(mktemp -d /tmp/depl0y-install.XXXXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK"
 # Pin the release we expect *before* downloading, and require the signature to be
 # for exactly that tag. Without this, any older signed release served in place of
 # "latest" would verify (a downgrade to a version with known bugs).
@@ -316,11 +319,11 @@ fi
 echo "✓ Checksum verified"
 
 echo "📦 Extracting Depl0y..."
-rm -rf /tmp/depl0y-install
-mkdir -p /tmp/depl0y-install
-cd /tmp/depl0y-install
-tar -xzf /tmp/depl0y-latest.tar.gz
-DEPL0Y_VERSION=$(grep -o 'return "[0-9]\+\.[0-9]\+\.[0-9]\+"' /tmp/depl0y-install/backend/app/core/config.py | grep -o '[0-9.]\+' | head -1)
+SRC="$WORK/src"
+mkdir "$SRC"
+cd "$SRC"
+tar -xzf "$WORK/depl0y-latest.tar.gz"
+DEPL0Y_VERSION=$(grep -o 'return "[0-9]\+\.[0-9]\+\.[0-9]\+"' "$SRC/backend/app/core/config.py" | grep -o '[0-9.]\+' | head -1)
 if [ "$DEPL0Y_VERSION" != "$SIGNED_FOR" ]; then
     echo "❌ The package is version ${DEPL0Y_VERSION:-unknown}, but the signature is for $SIGNED_FOR; aborting." >&2
     exit 1
@@ -341,7 +344,7 @@ echo ""
 echo "🔧 Installing backend..."
 mkdir -p /opt/depl0y
 chmod 755 /opt/depl0y  # Allow nginx to traverse
-cp -r backend /opt/depl0y/
+cp -R backend /opt/depl0y/
 chown -R depl0y:depl0y /opt/depl0y/backend
 chmod -R 755 /opt/depl0y/backend
 
@@ -385,9 +388,9 @@ echo "✓ Backend installed"
 # Install scripts
 echo ""
 echo "📜 Installing scripts..."
-if [ -d "/tmp/depl0y-install/scripts" ]; then
+if [ -d "$SRC/scripts" ]; then
     mkdir -p /opt/depl0y/scripts
-    cp -r /tmp/depl0y-install/scripts/* /opt/depl0y/scripts/
+    cp -R "$SRC"/scripts/* /opt/depl0y/scripts/
     chmod -R 755 /opt/depl0y/scripts
     echo "✓ Scripts installed"
 else
@@ -401,43 +404,43 @@ echo "🎨 Installing frontend..."
 if [ "$UPGRADE_MODE" = true ]; then
     # During upgrade, use pre-built frontend from package (much faster!)
     echo "   Using pre-built frontend from package..."
-    if [ -d "/tmp/depl0y-install/frontend/dist" ]; then
+    if [ -d "$SRC/frontend/dist" ]; then
         mkdir -p /opt/depl0y/frontend/dist
         chmod 755 /opt/depl0y/frontend
-        cp -r /tmp/depl0y-install/frontend/dist/* /opt/depl0y/frontend/dist/
+        cp -R "$SRC"/frontend/dist/* /opt/depl0y/frontend/dist/
         chown -R www-data:www-data /opt/depl0y/frontend/dist
         chmod -R 755 /opt/depl0y/frontend/dist
         echo "✓ Frontend installed (pre-built)"
     else
         echo "⚠️  Pre-built frontend not found, building from source..."
-        cd /tmp/depl0y-install/frontend
+        cd "$SRC/frontend"
         npm install --silent
         npm run build
         mkdir -p /opt/depl0y/frontend/dist
         chmod 755 /opt/depl0y/frontend
-        cp -r dist/* /opt/depl0y/frontend/dist/
+        cp -R dist/* /opt/depl0y/frontend/dist/
         chown -R www-data:www-data /opt/depl0y/frontend/dist
         chmod -R 755 /opt/depl0y/frontend/dist
         echo "✓ Frontend installed (built from source)"
     fi
 else
     # Fresh install - try to use pre-built frontend first
-    if [ -d "/tmp/depl0y-install/frontend/dist" ]; then
+    if [ -d "$SRC/frontend/dist" ]; then
         echo "   Using pre-built frontend from package..."
         mkdir -p /opt/depl0y/frontend/dist
         chmod 755 /opt/depl0y/frontend
-        cp -r /tmp/depl0y-install/frontend/dist/* /opt/depl0y/frontend/dist/
+        cp -R "$SRC"/frontend/dist/* /opt/depl0y/frontend/dist/
         chown -R www-data:www-data /opt/depl0y/frontend/dist
         chmod -R 755 /opt/depl0y/frontend/dist
         echo "✓ Frontend installed (pre-built)"
     else
         echo "   Building frontend from source (this may take 3-5 minutes)..."
-        cd /tmp/depl0y-install/frontend
+        cd "$SRC/frontend"
         npm install
         npm run build
         mkdir -p /opt/depl0y/frontend/dist
         chmod 755 /opt/depl0y/frontend
-        cp -r dist/* /opt/depl0y/frontend/dist/
+        cp -R dist/* /opt/depl0y/frontend/dist/
         chown -R www-data:www-data /opt/depl0y/frontend/dist
         chmod -R 755 /opt/depl0y/frontend/dist
         echo "✓ Frontend installed (built from source)"
@@ -461,9 +464,9 @@ echo "✓ Database directories created"
 # Copy documentation
 echo ""
 echo "📚 Installing documentation..."
-if [ -d "/tmp/depl0y-install/docs" ]; then
+if [ -d "$SRC/docs" ]; then
     mkdir -p /opt/depl0y/docs
-    cp -r /tmp/depl0y-install/docs/* /opt/depl0y/docs/
+    cp -R "$SRC"/docs/* /opt/depl0y/docs/
     chown -R depl0y:depl0y /opt/depl0y/docs
     echo "✓ Documentation installed"
 fi
@@ -558,7 +561,7 @@ echo "🌐 Configuring nginx..."
 # The site config ships in the release as nginx-depl0y.conf (security headers, console
 # WebSocket proxy). /usr/local/sbin/depl0y-update keeps /etc/nginx/sites-available/depl0y.conf
 # current on later updates, so install it under that name.
-install -m 0644 -o root -g root /tmp/depl0y-install/nginx-depl0y.conf /etc/nginx/sites-available/depl0y.conf
+install -m 0644 -o root -g root "$SRC/nginx-depl0y.conf" /etc/nginx/sites-available/depl0y.conf
 ln -sfn /etc/nginx/sites-available/depl0y.conf /etc/nginx/sites-enabled/depl0y.conf
 # Earlier installs enabled a generated sites-available/depl0y instead; two enabled
 # default_server sites would not load. The old file stays in sites-available.
@@ -576,7 +579,7 @@ echo "✓ Nginx configured"
 # Sudo rules and the root-owned updater (/usr/local/sbin/depl0y-update)
 echo ""
 echo "🔐 Configuring permissions..."
-bash /tmp/depl0y-install/scripts/install-updater.sh
+bash "$SRC/scripts/install-updater.sh"
 
 echo "✓ Permissions configured"
 
@@ -740,17 +743,12 @@ fi
 echo ""
 echo "🧹 Cleaning up..."
 cd /
-rm -rf /tmp/depl0y-install
-rm -f /tmp/depl0y-latest.tar.gz
+rm -rf "$WORK"
 
 # Reset admin password if requested
 if [ "$RESET_PASSWORD" = true ]; then
     echo ""
     echo "🔐 Resetting admin password..."
-
-    # Hash for 'admin' password using bcrypt
-    # Generated with: python3 -c "from passlib.hash import bcrypt; print(bcrypt.hash('admin'))"
-    ADMIN_HASH='$2b$12$LQKvFz5K5w5Y5Y5Y5Y5Y5uKX8yN0gZGZGZGZGZGZGZGZGZGZGZGZG'
 
     # Use Python from venv to properly reset the password
     sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 << 'EOF'

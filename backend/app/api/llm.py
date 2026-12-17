@@ -1,8 +1,10 @@
 """LLM Deployment API routes"""
 import logging
+import re
+import shlex
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -1651,6 +1653,20 @@ async def get_apply_job_status(
 # Ollama Model Manager
 # ---------------------------------------------------------------------------
 
+# Ollama model references: "llama3.2:1b", "library/qwen3:8b", "hf.co/org/repo:Q4_K_M".
+# Model names end up in shell commands run with sudo on the VM, so anything else
+# is refused before it gets near a shell (quoting stays in place as well).
+_OLLAMA_MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}")
+
+
+def _require_model_name(name: str, field: str = "model") -> str:
+    name = (name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail=f"{field} is required")
+    if not _OLLAMA_MODEL_RE.fullmatch(name) or ".." in name:
+        raise HTTPException(status_code=400, detail=f"Invalid {field} name")
+    return name
+
 OLLAMA_CATALOG = [
     # Tags verified on registry.ollama.ai on 2026-12-12; sizes are the real downloads.
     # CPU-friendly (runs on 4-16 GB RAM, no GPU needed)
@@ -1779,10 +1795,10 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
     try:
         # Launch the pull as a fire-and-forget background process.
         # We append EXIT:<code> as the last line so polling can detect completion.
-        launch_cmd = (
-            f"nohup bash -c 'ollama pull {shlex.quote(model)} 2>&1; "
-            f"echo \"EXIT:$?\"' > {log_file} 2>&1 &"
-        )
+        # Quote each layer separately: the model inside the inner script, then the
+        # whole inner script as one argument to the background bash.
+        inner = f'ollama pull {shlex.quote(model)} 2>&1; echo "EXIT:$?"'
+        launch_cmd = f"nohup bash -c {shlex.quote(inner)} > {log_file} 2>&1 &"
         _ssh_run(launch_cmd)
         job["output"] = f"$ ollama pull {model}\n[Pulling in background — reading log...]\n"
 
@@ -1841,9 +1857,7 @@ async def pull_ollama_model(
     db: Session = Depends(get_db),
 ):
     """Start an ollama pull job in background; returns job_id for polling."""
-    model = (body.get("model") or "").strip()
-    if not model:
-        raise HTTPException(status_code=400, detail="model is required")
+    model = _require_model_name(body.get("model"))
 
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
     if not vm:
@@ -1902,6 +1916,7 @@ async def delete_ollama_model(
     import paramiko
     import shlex as _shlex
 
+    model_name = _require_model_name(model_name)
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
     if not vm:
         raise HTTPException(status_code=404, detail="VM not found")
@@ -1990,7 +2005,7 @@ def _get_vm_creds(vm_id: int, db) -> tuple:
 @router.get("/ai-tune/{vm_id}/conv-logs")
 async def get_conv_logs(
     vm_id: int,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=1000),
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
@@ -2283,7 +2298,7 @@ async def install_rag(
 ):
     """Install ChromaDB + embedding model for RAG on the VM."""
     import base64 as _b64
-    embed_model = (body.get("embed_model") or "nomic-embed-text").strip()
+    embed_model = _require_model_name(body.get("embed_model") or "nomic-embed-text", "embed_model")
     vm, ip, username, password = _get_vm_creds(vm_id, db)
 
     # RAG service script — use base64 encoding to avoid heredoc quoting issues
@@ -2382,7 +2397,7 @@ async def install_rag(
         "python3 -m venv /opt/depl0y-rag-env 2>/dev/null || true",
         "/opt/depl0y-rag-env/bin/pip install --upgrade pip --quiet",
         "/opt/depl0y-rag-env/bin/pip install chromadb --quiet",
-        f"OLLAMA_MODELS=/usr/share/ollama/.ollama/models ollama pull {embed_model}",
+        f"OLLAMA_MODELS=/usr/share/ollama/.ollama/models ollama pull {shlex.quote(embed_model)}",
         f"echo '{rag_b64}' | base64 -d > /opt/depl0y-rag/rag.py",
         "chmod +x /opt/depl0y-rag/rag.py",
         f"echo '{svc_b64}' | base64 -d > /etc/systemd/system/depl0y-rag.service",
@@ -2763,9 +2778,7 @@ async def pull_instance_model(
     if not ip:
         raise HTTPException(status_code=400, detail="Cannot resolve VM IP address")
 
-    model = body.get("model", "")
-    if not model:
-        raise HTTPException(status_code=400, detail="model is required")
+    model = _require_model_name(body.get("model"))
 
     async def stream():
         try:

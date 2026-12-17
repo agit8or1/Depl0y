@@ -5,6 +5,17 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.137] - 2026-12-17 🧹 BMC page: SSH pill and last-known readings
+
+### Changed
+
+- **The "SSH" pill and tile follow the stored setting.** They showed on every server, because the page puts every
+  server in "SSH mode". They now mark only servers with **Also read hardware data over SSH** ticked (Edit BMC), and
+  the tile is labelled "SSH Enabled".
+- **An unreachable server no longer shows its last "OK" as current.** Its card drops the kept health pill (as the
+  table row already did), its power state is dimmed with a "Last known reading" tooltip in the card and the table,
+  and the "Critical" badge no longer repeats what "Unreachable" says.
+
 ## [2.2.136] - 2026-12-17 🚨 BMC page shows unreachable servers again
 
 ### Fixed

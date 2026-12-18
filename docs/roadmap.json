@@ -893,7 +893,7 @@
         "automated"
       ],
       "readiness": "limited",
-      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. 2.2.123: 'NTP active, not yet synchronised' was reported as NTP disabled; fixed. test_time_sync.py. Settings configured in production; no fix recorded. Production (2.2.123, read-only): all 6 nodes read within 0.6 s of the Depl0y host; the 6+2 iDRACs read 4 to 6 hours ahead, which their raw Redfish DateTime confirms (clock holds UTC but is labelled with a local offset; pve3's is an hour further off); pbs1 needs SSH credentials. Limitation: fix and fix-all not run (they change BMC and node settings).",
+      "note": "services/time_sync.py over SSH and Redfish, fix and fix-all, hourly drift alerts; TimeSync.vue. 2.2.123: 'NTP active, not yet synchronised' was reported as NTP disabled; fixed. test_time_sync.py. Settings configured in production; no fix recorded. Production (2.2.123, read-only): all 6 nodes read within 0.6 s of the Depl0y host; the 6+2 iDRACs read 4 to 6 hours ahead, which their raw Redfish DateTime confirms (clock holds UTC but is labelled with a local offset; pve3's is an hour further off); pbs1 needs SSH credentials. 2.2.138: PVE node NTP state and the node fix used the BMC address with the BMC login (idrac_use_ssh), so they never reached the node OS; they now run on the node as root with Depl0y's SSH key at its /cluster/status address, a failed read keeps NTP unknown with a reason (ntp_note) instead of an error that blocked drift-alert resolution, and test_time_sync.py runs the probe and fix steps in a real shell with stub tools. Limitation: fix and fix-all not run (they change BMC and node settings).",
       "verified": "2026-12-01"
     },
     {

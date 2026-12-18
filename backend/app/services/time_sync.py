@@ -15,7 +15,6 @@ from __future__ import annotations
 from app.core.errors import InvalidInput, error_brief
 import logging
 import re
-import subprocess
 import threading
 import time
 from dataclasses import dataclass, asdict
@@ -338,7 +337,7 @@ def _ssh_failure(exc: BaseException) -> str:
         return "the node's SSH host key changed; review it under SSH host keys"
     if isinstance(exc, HostKeyError):
         return "the node's SSH host key is not approved; review it under SSH host keys"
-    if isinstance(exc, subprocess.TimeoutExpired):
+    if type(exc).__name__ == "TimeoutExpired":   # subprocess.TimeoutExpired from run_on_node
         return "timed out"
     if isinstance(exc, RuntimeError):           # run_on_node: OpenSSH's stderr
         text = str(exc)
@@ -811,6 +810,23 @@ def _bmc_enable_ntp(kind: str, obj: Any, ntp_server: str) -> List[str]:
     return actions
 
 
+def _fix_pve_node(db: Session, node_id: int, ntp_server: str) -> Tuple[List[str], str]:
+    """Run the NTP fix on a PVE node's OS. Returns (actions, node name); raises InvalidInput."""
+    node = db.query(ProxmoxNode).filter(ProxmoxNode.id == node_id).first()
+    if not node:
+        raise InvalidInput("PVE node not found")
+    host = db.query(ProxmoxHost).filter(ProxmoxHost.id == node.host_id).first()
+    if not host:
+        raise InvalidInput("The node's Proxmox host is not configured")
+    ip, jump = _node_os_route(host, node.node_name)
+    try:
+        actions = _node_enable_ntp(ip, jump, ntp_server)
+    except Exception as e:
+        logger.warning("time sync fix: SSH to node %s failed: %s", node.node_name, e)
+        raise InvalidInput(f"SSH to {node.node_name} failed: {_ssh_failure(e)}") from e
+    return actions, node.node_name
+
+
 def fix_target(db: Session, kind: str, target_id: int,
                ntp_server: Optional[str] = None) -> Dict[str, Any]:
     """Apply the NTP remediation for a single target. Returns a result dict."""
@@ -826,19 +842,8 @@ def fix_target(db: Session, kind: str, target_id: int,
 
     try:
         if kind == "pve_node":
-            node = db.query(ProxmoxNode).filter(ProxmoxNode.id == target_id).first()
-            if not node:
-                raise InvalidInput("PVE node not found")
-            host = db.query(ProxmoxHost).filter(ProxmoxHost.id == node.host_id).first()
-            if not host:
-                raise InvalidInput("The node's Proxmox host is not configured")
-            ip, jump = _node_os_route(host, node.node_name)
-            try:
-                actions = _node_enable_ntp(ip, jump, ntp_server)
-            except Exception as e:
-                logger.warning("time sync fix: SSH to node %s failed: %s", node.node_name, e)
-                raise InvalidInput(f"SSH to {node.node_name} failed: {_ssh_failure(e)}") from e
-            result.update(status="ok", actions=actions, target=node.node_name)
+            actions, name = _fix_pve_node(db, target_id, ntp_server)
+            result.update(status="ok", actions=actions, target=name)
 
         elif kind == "pbs":
             pbs = db.query(PBSServer).filter(PBSServer.id == target_id).first()

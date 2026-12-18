@@ -1272,7 +1272,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-18",
-      "note": "v2.2.126, v2.2.127, v2.2.128, v2.2.129 (2026-12-12), v2.2.130 (2026-12-13), v2.2.131 to v2.2.137 (2026-12-17), v2.2.138 and v2.2.139 (2026-12-18) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing. For v2.2.135 to v2.2.139 the full tarball was also unpacked and checked to carry the release's version."
+      "note": "v2.2.126, v2.2.127, v2.2.128, v2.2.129 (2026-12-12), v2.2.130 (2026-12-13), v2.2.131 to v2.2.137 (2026-12-17), v2.2.138, v2.2.139 and v2.2.140 (2026-12-18) were published with scripts/release.sh. The public assets were verified by download (sha256sum -c, minisign -Vm, trusted comment \"depl0y vX.Y.Z\"), and the production updater verified each signature itself before installing. For v2.2.135 to v2.2.140 the full tarball was also unpacked and checked to carry the release's version."
     },
     {
       "id": "install.in-app-updater",
@@ -1285,7 +1285,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-18",
-      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 , -> 2.2.130 on 2026-12-13, -> 2.2.131 -> 2.2.132 -> 2.2.133 -> 2.2.134 -> 2.2.135 -> 2.2.136 -> 2.2.137 on 2026-12-17 and -> 2.2.138 -> 2.2.139 on 2026-12-18 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded. 2.2.133 added PrivateTmp to the unit; because the old updater runs each update, it was applied by the 2.2.134 update, as designed."
+      "note": "Production updated 2.2.123 -> 2.2.126 -> 2.2.127 -> 2.2.128 -> 2.2.129 on 2026-12-12 , -> 2.2.130 on 2026-12-13, -> 2.2.131 -> 2.2.132 -> 2.2.133 -> 2.2.134 -> 2.2.135 -> 2.2.136 -> 2.2.137 on 2026-12-17 and -> 2.2.138 -> 2.2.139 -> 2.2.140 on 2026-12-18 with depl0y-update apply. Each update verified the signature and checksum, backed up the code and database, installed the hash-pinned lockfile, ran pip check (new in 2.2.124), passed /health and completed. One attempt failed at 'could not read the latest release from GitHub' (empty API response right after publishing). It changed nothing, and the retry succeeded. 2.2.133 added PrivateTmp to the unit; because the old updater runs each update, it was applied by the 2.2.134 update, as designed."
     },
     {
       "id": "install.updater-rollback",
@@ -1370,7 +1370,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-18",
-      "note": "Added in 2.2.128 (.github/workflows/codeql.yml, security-extended, on push/PR/weekly). The first full scan of main found 199 alerts. Real ones were fixed in #51, #53, #54 and #55; 11 intended or test-only alerts were dismissed with reasons. 0 open alerts on main at v2.2.128 (2026-12-12). On 2026-12-17 alert #207 opened on main: py/partial-ssrf (critical) in scripts/screenshots/demo/serve.py, the local proxy used to capture documentation screenshots (not run by the installed product). It was real: a percent-encoded .. or another /api/ prefix reached the demo backend. The same finding had been dismissed as #194 and came back when the line moved. Fixed in code in 2.2.140 (/api/v1 allow-list, test_demo_serve.py); CodeQL's analysis of the PR found 0 open alerts (2026-12-18)."
+      "note": "Added in 2.2.128 (.github/workflows/codeql.yml, security-extended, on push/PR/weekly). The first full scan of main found 199 alerts. Real ones were fixed in #51, #53, #54 and #55; 11 intended or test-only alerts were dismissed with reasons. 0 open alerts on main at v2.2.128 (2026-12-12). On 2026-12-17 alert #207 opened on main: py/partial-ssrf (critical) in scripts/screenshots/demo/serve.py, the local proxy used to capture documentation screenshots (not run by the installed product). It was real: a percent-encoded .. or another /api/ prefix reached the demo backend. The same finding had been dismissed as #194 and came back when the line moved. Fixed in code in 2.2.140 (/api/v1 allow-list, test_demo_serve.py); CodeQL's analysis of the PR found 0 open alerts, and after the merge CodeQL closed #207 as fixed on main, leaving 0 open alerts (2026-12-18)."
     },
     {
       "id": "readiness.frontend-tests",

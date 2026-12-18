@@ -853,9 +853,9 @@ class DeploymentService:
 
                     if "Permission denied" in error_msg or "Host key verification failed" in error_msg:
                         raise Exception(
-                            "SSH access not configured. Please run this ONE-TIME setup command:\n\n"
-                            "    sudo /tmp/enable_cloud_images.sh\n\n"
-                            "After that, cloud images will deploy automatically!"
+                            "SSH access to Proxmox is not configured. An administrator can set it up once in "
+                            "Settings → Cloud Image Setup (Enable Cloud Images Now); after that, cloud images "
+                            "deploy automatically."
                         )
                     else:
                         raise Exception(f"Failed to create cloud image template: {error_msg}")

@@ -5,6 +5,20 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.138] - 2026-12-18 🕒 Time sync reaches Proxmox nodes on their own OS
+
+### Fixed
+
+- **Time sync read and fixed Proxmox nodes at their BMC address.** NTP state and the **Fix** button for a Proxmox
+  node used the node's BMC address and BMC login, and only when "Also read hardware data over SSH" was ticked. A
+  BMC is not the node's OS, so NTP state stayed unknown and Fix could never work. Both now run on the node's own
+  OS as root with Depl0y's SSH key, at the address Proxmox reports for the node, through the API node when the
+  node cannot be reached directly, with host keys pinned as for host upgrades. Each fix step runs once and its
+  exit status is logged; a failed SSH connection stops the fix with a short reason.
+- **A failed NTP read no longer blocks drift alerts from resolving.** When the node's clock was read through the
+  Proxmox API but SSH failed, the row was marked as an error, and an alert only resolves on a row without one. The
+  reason now shows under the "unknown" NTP state instead, and the address column shows the node's address.
+
 ## [2.2.137] - 2026-12-17 🧹 BMC page: SSH pill and last-known readings
 
 ### Changed

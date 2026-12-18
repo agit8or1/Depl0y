@@ -104,7 +104,8 @@
             <td>
               <span v-if="t.ntp_enabled === true" class="ntp-chip ntp-chip--ok">enabled</span>
               <span v-else-if="t.ntp_enabled === false" class="ntp-chip ntp-chip--err">disabled</span>
-              <span v-else class="ntp-chip ntp-chip--unknown">unknown</span>
+              <span v-else class="ntp-chip ntp-chip--unknown" :title="t.ntp_note || undefined">unknown</span>
+              <div v-if="t.ntp_note" class="text-muted text-xs ntp-note">{{ t.ntp_note }}</div>
             </td>
             <td>
               <div v-if="t.ntp_servers && t.ntp_servers.length"
@@ -502,6 +503,8 @@ export default {
 }
 
 .mono { font-family: monospace; }
+.ntp-note { margin-top: 2px; max-width: 220px; white-space: normal; }
+
 .error-inline {
   color: var(--color-danger, #dc2626);
   font-size: 0.7rem;

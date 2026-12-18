@@ -5,6 +5,8 @@ import inspect
 from datetime import datetime, timezone
 
 import errno
+import os
+import subprocess
 
 import pytest
 import requests
@@ -17,7 +19,7 @@ from app.models.alert_models import AlertEvent
 from app.models.database import (
     Base, PBSServer, ProxmoxHost, ProxmoxNode, StandaloneBMC, SystemSettings, User, UserRole,
 )
-from app.services import idrac, scheduler, ssh_hw
+from app.services import hazfs, host_ssh, idrac, scheduler, ssh_hw
 from app.services import time_sync as ts
 from app.services.alert_engine import alert_engine
 from app.services.time_sync import TimeTarget
@@ -64,6 +66,15 @@ def linux_ssh(epoch, tdctl=TIMEDATECTL_SYNCED, sources=CHRONY_SOURCES, conf="", 
 
 
 
+def node_probe(epoch, tdctl=TIMEDATECTL_SYNCED, sources=CHRONY_SOURCES):
+    """What _node_collect_time's script prints on a Linux node."""
+    sections = {"epoch": str(int(epoch)),
+                "iso": datetime.fromtimestamp(int(epoch), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "tdctl": tdctl, "chrony_sources": sources, "chrony_tracking": "", "chrony_conf_servers": "",
+                "timesyncd_servers": ""}
+    return "".join(f"{ts._PROBE_MARK}{k}\n{v}\n" for k, v in sections.items())
+
+
 def _redfish_http_error(status, message_id, message):
     """A requests.HTTPError carrying a Redfish error body, as a BMC returns it."""
     resp = requests.Response()
@@ -88,6 +99,29 @@ def ssh(monkeypatch):
         return c
     monkeypatch.setattr(ssh_hw, "get_ssh_client", get)
     return state
+
+
+@pytest.fixture
+def node_ssh(monkeypatch):
+    """hazfs.run_on_node(ip, command, ...) -> the reply registered for that ip (str, callable or exception)."""
+    state = {"replies": {}, "calls": []}
+
+    def run(ip, command, stdin=None, timeout=120, jump=None, once=False):
+        state["calls"].append({"ip": ip, "command": command, "stdin": stdin, "jump": jump, "once": once})
+        r = state["replies"].get(ip)
+        if r is None:
+            raise RuntimeError("ssh: connect to host port 22: No route to host")
+        if isinstance(r, Exception):
+            raise r
+        return r(command, stdin) if callable(r) else r
+    monkeypatch.setattr(hazfs, "run_on_node", run)
+    return state
+
+
+@pytest.fixture(autouse=True)
+def fresh_route_caches(monkeypatch):
+    monkeypatch.setattr(ts, "_route_cache", {}, raising=False)
+    monkeypatch.setattr(host_ssh, "_cache", {})
 
 
 class FakeRedfish:
@@ -123,7 +157,11 @@ def redfish(monkeypatch):
 @pytest.fixture
 def pve(monkeypatch):
     fake = FakePVE(replies={("GET", "nodes/pve1/time"): {"time": int(NOW) + 2, "timezone": "Europe/London",
-                                                          "localtime": int(NOW) + 2}})
+                                                          "localtime": int(NOW) + 2},
+                            ("GET", "cluster/status"): [
+                                {"type": "cluster", "name": "lab"},
+                                {"type": "node", "name": "pve1", "ip": "192.0.2.51", "online": 1, "local": 1},
+                                {"type": "node", "name": "pve2", "ip": "192.0.2.52", "online": 1}]})
 
     class _Svc:
         def __init__(self, host):
@@ -208,24 +246,53 @@ def test_ssh_probe_of_an_idrac_cli_is_not_a_linux_shell(ssh):
 
 # ── per-target collectors ───────────────────────────────────────────────────
 
-def test_pve_node_uses_api_clock_and_ssh_ntp_state(db, ssh, pve):
-    ssh["clients"]["192.0.2.21"] = linux_ssh(NOW + 400, tdctl=TIMEDATECTL_OFF)
+def test_pve_node_reads_ntp_state_from_the_node_os_not_the_bmc(db, ssh, node_ssh, pve):
+    # Node 1 has a BMC with "SSH" ticked: that address must not be used for the OS probe.
+    node_ssh["replies"]["192.0.2.51"] = node_probe(NOW + 400, tdctl=TIMEDATECTL_OFF)
     t = ts._collect_pve_node(db, db.get(ProxmoxNode, 1), db.get(ProxmoxHost, 1))
     assert ("GET", "nodes/pve1/time", {}) in pve._calls
     assert t.drift_seconds == 2.0                         # API clock wins over the SSH one
     assert t.reported_time_utc == "2026-12-01T12:00:02+00:00" and t.timezone == "Europe/London"
-    assert t.ntp_enabled is False and t.error is None
-    assert ssh["connects"] == [("192.0.2.21", "root", "os-pw")]
+    assert t.ntp_enabled is False and t.ntp_servers == ["ntp1.example.net", "192.0.2.123"]
+    assert t.error is None and t.ntp_note is None and t.address == "192.0.2.51"
+    assert ssh["connects"] == []                          # no password SSH, and nothing to the BMC
+    [call] = node_ssh["calls"]
+    assert call["ip"] == "192.0.2.51" and call["jump"] == "192.0.2.51" and call["command"] == "sh -s"
+    assert "192.0.2.21" not in str(node_ssh["calls"])
 
 
-def test_pve_node_without_ssh_leaves_ntp_unknown_and_api_failure_falls_back(db, ssh, pve):
+def test_pve_node_without_a_bmc_still_gets_ntp_state(db, ssh, node_ssh, pve):
     pve._replies[("GET", "nodes/pve2/time")] = {"time": int(NOW) - 30}
+    node_ssh["replies"]["192.0.2.52"] = node_probe(NOW - 30)
     t = ts._collect_pve_node(db, db.get(ProxmoxNode, 2), db.get(ProxmoxHost, 1))
-    assert t.drift_seconds == -30.0 and t.ntp_enabled is None and ssh["connects"] == []
+    assert t.drift_seconds == -30.0 and t.ntp_enabled is True and t.address == "192.0.2.52"
+    assert node_ssh["calls"][0]["jump"] == "192.0.2.51"   # the node serving the API
+
+
+def test_pve_node_ssh_failure_keeps_error_empty_so_drift_alerts_can_resolve(db, node_ssh, pve):
+    pve._replies[("GET", "nodes/pve2/time")] = {"time": int(NOW) - 30}
+    node_ssh["replies"]["192.0.2.52"] = RuntimeError("root@192.0.2.52: Permission denied (publickey).")
+    t = ts._collect_pve_node(db, db.get(ProxmoxNode, 2), db.get(ProxmoxHost, 1))
+    assert t.drift_seconds == -30.0 and t.ntp_enabled is None and t.error is None
+    assert t.ntp_note == "Could not read NTP state over SSH: depl0y's SSH key was not accepted for root on the node"
+
+
+def test_pve_node_api_failure_falls_back_to_the_ssh_clock(db, node_ssh, pve):
+    t = ts._collect_pve_node(db, db.get(ProxmoxNode, 1), db.get(ProxmoxHost, 1))   # warms the route cache
     pve._replies[("GET", "nodes/pve1/time")] = RuntimeError("595 Errors during connection establishment")
-    ssh["clients"]["192.0.2.21"] = linux_ssh(NOW + 900)
+    pve._replies[("GET", "cluster/status")] = RuntimeError("595 Errors during connection establishment")
+    ts._route_cache[1] = (0, ts._route_cache[1][1])                                # expired, API now down
+    node_ssh["replies"]["192.0.2.51"] = node_probe(NOW + 900)
     t = ts._collect_pve_node(db, db.get(ProxmoxNode, 1), db.get(ProxmoxHost, 1))
-    assert t.drift_seconds == 900.0 and t.error is None
+    assert t.drift_seconds == 900.0 and t.error is None and t.address == "192.0.2.51"
+
+
+def test_pve_node_with_nothing_readable_reports_both_failures(db, node_ssh, pve):
+    pve._replies[("GET", "nodes/pve1/time")] = RuntimeError("595 Errors during connection establishment")
+    pve._replies[("GET", "cluster/status")] = RuntimeError("595 Errors during connection establishment")
+    t = ts._collect_pve_node(db, db.get(ProxmoxNode, 1), db.get(ProxmoxHost, 1))
+    assert t.error.startswith("Proxmox API time query failed") and "Could not read NTP state" in t.error
+    assert node_ssh["calls"] == []
 
 
 def test_pbs_strips_realm_and_reports_ssh_failure(db, ssh):
@@ -265,28 +332,40 @@ def test_bmc_without_credentials_or_unreachable(redfish):
     assert t.error.startswith("Manager endpoint read failed") and t.drift_seconds is None
 
 
-def test_collect_all_covers_every_target_kind(db, ssh, pve, redfish):
-    ssh["clients"]["192.0.2.21"] = linux_ssh(NOW)
+def test_collect_all_covers_every_target_kind(db, ssh, node_ssh, pve, redfish):
     ssh["clients"]["192.0.2.8"] = linux_ssh(NOW)
+    node_ssh["replies"]["192.0.2.51"] = node_ssh["replies"]["192.0.2.52"] = node_probe(NOW)
     pve._replies[("GET", "nodes/pve2/time")] = {"time": int(NOW)}
     kinds = sorted((t.kind, t.id) for t in ts.collect_all(db))
     assert kinds == [("bmc_node", 1), ("bmc_pbs", 1), ("bmc_standalone", 1), ("pbs", 1),
                      ("pve_node", 1), ("pve_node", 2)]
+    # /cluster/status is read per host, not per node (route cache + ssh_address's own cache)
+    assert sum(1 for c in pve._calls if c[1] == "cluster/status") <= 2
+    assert ssh["connects"] == [("192.0.2.8", "root", "pbs-pw")]    # the only password SSH is PBS
 
 
 # ── fix ─────────────────────────────────────────────────────────────────────
 
-def test_fix_pve_node_enables_ntp_and_writes_a_sanitised_override(db, ssh):
-    client = ssh["clients"]["192.0.2.21"] = FakeSSH()
+def _step(command):
+    """The fix step inside the "( step ) 2>&1; echo rc" wrapper."""
+    assert command.startswith("( ") and command.endswith(f' ) 2>&1; echo "{ts._RC_MARK}$?"')
+    return command[2:-len(f' ) 2>&1; echo "{ts._RC_MARK}$?"')]
+
+
+def test_fix_pve_node_runs_on_the_node_os_once_with_a_sanitised_override(db, ssh, node_ssh, pve):
+    node_ssh["replies"]["192.0.2.51"] = lambda command, stdin: f"done\n{ts._RC_MARK}0\n"
     res = ts.fix_target(db, "pve_node", 1, ntp_server="ntp.lan; rm -rf /")
     assert res["status"] == "ok" and res["target"] == "pve1" and res["error"] is None
-    assert ssh["connects"] == [("192.0.2.21", "root", "os-pw")]
-    assert client.commands[0] == "timedatectl set-ntp true"
-    assert client.commands[1].startswith("systemctl restart chrony")
-    assert "echo 'server ntp.lanrm-rf iburst' > /etc/chrony/conf.d/depl0y-ntp.conf" in client.commands[2]
-    assert not any(";" in c or "rm -rf" in c for c in client.commands)
-    assert client.commands[-1] == "chronyc -a makestep 2>/dev/null || true"
-    assert len(res["actions"]) == 4 and client.closed
+    assert ssh["connects"] == []                                     # not the BMC, no password
+    calls = node_ssh["calls"]
+    assert {c["ip"] for c in calls} == {"192.0.2.51"} and all(c["once"] for c in calls)
+    steps = [_step(c["command"]) for c in calls]
+    assert steps[0] == "timedatectl set-ntp true"
+    assert steps[1].startswith("systemctl restart chrony")
+    assert "echo 'server ntp.lanrm-rf iburst' > /etc/chrony/conf.d/depl0y-ntp.conf" in steps[2]
+    assert not any(";" in st or "rm -rf" in st for st in steps)
+    assert steps[-1] == "chronyc -a makestep 2>/dev/null || true"
+    assert res["actions"][0] == "timedatectl set-ntp true (rc=0): done" and len(res["actions"]) == 4
 
 
 def test_fix_with_the_default_server_writes_no_override(db, ssh):
@@ -307,7 +386,7 @@ def test_fix_idrac_and_ilo_patch_redfish(db, redfish):
 
 
 @pytest.mark.parametrize("kind, tid, message", [
-    ("pve_node", 2, "no SSH credentials"), ("pve_node", 99, "PVE node not found"),
+    ("pve_node", 99, "PVE node not found"),
     ("bmc_node", 2, "BMC node not found"), ("pbs", 42, "PBS server not found"),
     ("bmc_standalone", 9, "Standalone BMC not found"), ("router", 1, "Unknown target kind"),
 ])
@@ -317,8 +396,20 @@ def test_fix_refusals(db, ssh, redfish, kind, tid, message):
     assert ssh["connects"] == [] and redfish.instances == []
 
 
-def test_fix_reports_ssh_and_redfish_failures(db, ssh, redfish):
-    assert "No route to host" in ts.fix_target(db, "pve_node", 1)["error"]
+def test_fix_pve_node_refuses_unknown_or_offline_nodes(db, node_ssh, pve):
+    pve._replies[("GET", "cluster/status")] = [
+        {"type": "node", "name": "pve1", "ip": "192.0.2.51", "online": 0, "local": 1}]
+    res = ts.fix_target(db, "pve_node", 1)
+    assert res["status"] == "error" and "is offline" in res["error"]
+    ts._route_cache.clear()
+    assert "not part of this Proxmox host's cluster" in ts.fix_target(db, "pve_node", 2)["error"]
+    assert node_ssh["calls"] == []
+
+
+def test_fix_reports_ssh_and_redfish_failures(db, ssh, node_ssh, pve, redfish):
+    res = ts.fix_target(db, "pve_node", 1)
+    assert res["status"] == "error" and "No route to host" in res["error"]
+    assert len(node_ssh["calls"]) == 1                                # stops at the first step
     redfish.replies = {("192.0.2.14", "PATCH /redfish/v1/Managers/iDRAC.Embedded.1/Attributes"):
                        _redfish_http_error(400, "IDRAC.2.8.SYS011",
                                            "Pending configuration values are already committed.")}
@@ -474,3 +565,76 @@ def test_hourly_job_is_registered_and_never_raises(monkeypatch):
         raise RuntimeError("db locked")
     monkeypatch.setattr(ts, "check_drift_and_alert", boom)
     scheduler.run_time_sync_drift_check()      # logs, does not raise
+
+
+# ── PVE node OS SSH: failure reasons and real shell execution ───────────────
+
+@pytest.mark.parametrize("exc, phrase", [
+    (RuntimeError("root@192.0.2.52: Permission denied (publickey)."), "SSH key was not accepted for root"),
+    (RuntimeError("ssh: connect to host 192.0.2.52 port 22: Connection timed out"), "connection timed out"),
+    (RuntimeError("Host key verification failed."), "host key could not be verified"),
+    (RuntimeError("bash: /secret/path: some internal detail"), "SSH failed"),
+    (subprocess.TimeoutExpired(["ssh"], 60), "timed out"),
+])
+def test_ssh_failure_reasons_are_fixed_phrases(exc, phrase):
+    reason = ts._ssh_failure(exc)
+    assert phrase in reason
+    assert "192.0.2.52" not in reason and "/secret/path" not in reason
+
+
+def test_ssh_failure_reports_unapproved_host_keys():
+    from app.services.ssh_trust import HostKeyChangedError, HostKeyError
+    assert "changed" in ts._ssh_failure(HostKeyChangedError("x", "192.0.2.5", 22, "SHA256:x"))
+    assert "not approved" in ts._ssh_failure(HostKeyError("x", "192.0.2.5", 22, "SHA256:x"))
+
+
+STUBS = {
+    "timedatectl": 'echo "timedatectl $*" >> "$STUB_LOG"\n[ "$1" = status ] && printf "%s" "$TDCTL"\nexit 0\n',
+    "chronyc": 'echo "chronyc $*" >> "$STUB_LOG"\n[ "$1" = sources ] && printf "%s" "$SOURCES"\nexit 0\n',
+    "systemctl": 'echo "systemctl $*" >> "$STUB_LOG"\n[ "$2" = chrony ] && exit 0\nexit 5\n',
+}
+
+
+@pytest.fixture
+def real_shell(tmp_path, node_ssh):
+    """run_on_node that really runs the command (or `sh -s` script) with stub tools first on PATH."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in STUBS.items():
+        (bin_dir / name).write_text("#!/bin/sh\n" + body)
+        (bin_dir / name).chmod(0o755)
+    log = tmp_path / "stub.log"
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log),
+           "TDCTL": TIMEDATECTL_OFF, "SOURCES": CHRONY_SOURCES}
+
+    def run(command, stdin):
+        p = subprocess.run(["sh", "-c", command], input=stdin, capture_output=True, text=True, env=env,
+                           timeout=30, check=True)
+        return p.stdout
+    node_ssh["replies"]["192.0.2.51"] = run
+    return log
+
+
+def test_node_probe_script_runs_in_a_real_shell(db, real_shell, pve):
+    t = ts._collect_pve_node(db, db.get(ProxmoxNode, 1), db.get(ProxmoxHost, 1))
+    assert t.error is None and t.ntp_note is None
+    assert t.ntp_enabled is False and t.ntp_servers == ["ntp1.example.net", "192.0.2.123"]
+    assert "timedatectl status" in real_shell.read_text() and "chronyc sources" in real_shell.read_text()
+
+
+def test_node_fix_steps_run_in_a_real_shell_and_log_each_exit_status(db, real_shell, pve):
+    res = ts.fix_target(db, "pve_node", 1)
+    assert res["status"] == "ok", res
+    assert res["actions"] == ["timedatectl set-ntp true (rc=0): ok", "restart ntp daemon (rc=0): ok",
+                              "chronyc makestep (rc=0): ok"]
+    assert real_shell.read_text().splitlines() == [
+        "timedatectl set-ntp true", "systemctl restart chrony", "chronyc -a makestep"]
+
+
+def test_node_fix_step_that_fails_is_logged_and_the_fix_continues(db, real_shell, pve):
+    STUB = real_shell.parent / "bin" / "timedatectl"
+    STUB.write_text('#!/bin/sh\necho "Failed to set ntp: NTP not supported" >&2\nexit 1\n')
+    res = ts.fix_target(db, "pve_node", 1)
+    assert res["status"] == "ok"
+    assert res["actions"][0] == "timedatectl set-ntp true (rc=1): Failed to set ntp: NTP not supported"
+    assert len(res["actions"]) == 3

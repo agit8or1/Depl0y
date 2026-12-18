@@ -1,5 +1,8 @@
 """Time sync audit + remediation for PVE nodes, PBS servers, and iDRAC/BMCs.
 
+PVE nodes are reached on their own OS, as root with depl0y's SSH key at the address
+Proxmox reports in /cluster/status (as host upgrades do), never at the BMC address.
+
 Probes each target for:
   - reported wall clock (for drift calculation vs. the deploy host)
   - NTP state (enabled / servers)
@@ -12,10 +15,12 @@ from __future__ import annotations
 from app.core.errors import InvalidInput, error_brief
 import logging
 import re
+import subprocess
+import threading
 import time
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -51,6 +56,9 @@ class TimeTarget:
     ntp_servers: Optional[List[str]] = None
     timezone: Optional[str] = None
     error: Optional[str] = None
+    # Why NTP state is unknown when the clock itself was read (shown on the NTP chip;
+    # kept out of `error` so a drift alert can still resolve)
+    ntp_note: Optional[str] = None
     # Extras for UI
     sub_kind: Optional[str] = None  # e.g. "pve_host"
 
@@ -180,87 +188,39 @@ def _parse_chronyc_tracking(raw: str) -> Optional[str]:
     return None
 
 
+_TIME_PROBE_CMDS: Dict[str, str] = {
+    "epoch": "date +%s",
+    "iso": "date -u +%Y-%m-%dT%H:%M:%SZ",
+    "tdctl": "timedatectl status 2>/dev/null || true",
+    "chrony_sources": "chronyc sources 2>/dev/null || true",
+    "chrony_tracking": "chronyc tracking 2>/dev/null || true",
+    "chrony_conf_servers": (
+        "cat /etc/chrony/chrony.conf /etc/chrony.conf /etc/chrony/conf.d/*.conf 2>/dev/null "
+        "| grep -E '^\\s*(server|pool)\\s+' | awk '{print $2}' | sort -u"
+    ),
+    "timesyncd_servers": (
+        "cat /etc/systemd/timesyncd.conf 2>/dev/null | grep -E '^\\s*NTP=' "
+        "| sed 's/NTP=//'"
+    ),
+}
+_PROBE_MARK = "@@depl0y-time-probe:"
+
+
 def _ssh_collect_host_time(hostname: str, username: str, password: str, port: int = 22) -> Dict[str, Any]:
     """Run the time/NTP probe commands over SSH. Raises on connection failure."""
     from app.services.ssh_hw import get_ssh_client
 
     client = get_ssh_client(hostname, username, password, port)
     try:
-        cmds = {
-            "epoch": "date +%s",
-            "iso": "date -u +%Y-%m-%dT%H:%M:%SZ",
-            "tdctl": "timedatectl status 2>/dev/null || true",
-            "chrony_sources": "chronyc sources 2>/dev/null || true",
-            "chrony_tracking": "chronyc tracking 2>/dev/null || true",
-            "chrony_conf_servers": (
-                "cat /etc/chrony/chrony.conf /etc/chrony.conf /etc/chrony/conf.d/*.conf 2>/dev/null "
-                "| grep -E '^\\s*(server|pool)\\s+' | awk '{print $2}' | sort -u"
-            ),
-            "timesyncd_servers": (
-                "cat /etc/systemd/timesyncd.conf 2>/dev/null | grep -E '^\\s*NTP=' "
-                "| sed 's/NTP=//'"
-            ),
-        }
         results: Dict[str, str] = {}
-        for k, cmd in cmds.items():
+        for k, cmd in _TIME_PROBE_CMDS.items():
             try:
                 _, stdout, _ = client.exec_command(cmd, timeout=15)
                 results[k] = stdout.read().decode("utf-8", errors="replace").strip()
             except Exception as e:
                 logger.debug("ssh time probe %s failed on %s: %s", k, hostname, e)
                 results[k] = ""
-
-        tdctl = _parse_timedatectl(results.get("tdctl", ""))
-
-        # Figure out NTP enabled — prefer explicit status, fall back to timesyncd/chrony active
-        ntp_enabled = tdctl["ntp_enabled"]
-        if ntp_enabled is None and tdctl["ntp_active"] is not None:
-            ntp_enabled = tdctl["ntp_active"]
-        # "NTP service: active" means NTP is on even while the clock is not yet
-        # synchronized; calling that "disabled" raised alerts the fix could never clear.
-        if tdctl["ntp_active"] is True:
-            ntp_enabled = True
-
-        # Gather server list
-        chrony_servers = _parse_chrony_sources(results.get("chrony_sources", ""))
-        # Fall back to configured server lines if chronyc didn't produce anything
-        if not chrony_servers:
-            conf = results.get("chrony_conf_servers", "").strip().splitlines()
-            chrony_servers = [s.strip() for s in conf if _looks_like_hostname(s.strip())]
-        if not chrony_servers:
-            ts = results.get("timesyncd_servers", "").strip()
-            if ts:
-                chrony_servers = [s for s in ts.split() if _looks_like_hostname(s)]
-
-        # Reported wall clock
-        reported_iso = results.get("iso", "").strip()
-        if reported_iso:
-            # normalise to +00:00 offset
-            reported_iso = reported_iso.replace("Z", "+00:00")
-        try:
-            reported_epoch = int(results.get("epoch", "0") or "0")
-        except ValueError:
-            reported_epoch = 0
-
-        # If we got no Linux-style output at all (likely iDRAC SSH CLI), bail
-        is_unix_shell = reported_epoch > 1000000000  # any date >= 2001 means bash+date
-        if not is_unix_shell:
-            return {
-                "reported_iso": None,
-                "reported_epoch": None,
-                "ntp_enabled": None,
-                "ntp_servers": None,
-                "timezone": None,
-                "not_unix_shell": True,
-            }
-
-        return {
-            "reported_iso": reported_iso or None,
-            "reported_epoch": reported_epoch or None,
-            "ntp_enabled": ntp_enabled,
-            "ntp_servers": chrony_servers or None,
-            "timezone": tdctl.get("timezone"),
-        }
+        return _interpret_time_probe(results)
     finally:
         try:
             client.close()
@@ -268,21 +228,180 @@ def _ssh_collect_host_time(hostname: str, username: str, password: str, port: in
             pass
 
 
+def _node_collect_time(ip: str, jump: Optional[str]) -> Dict[str, Any]:
+    """The same probe on a PVE node's OS, in one SSH session as root with depl0y's key.
+
+    The commands are fixed strings; each section is introduced by a marker line.
+    Raises on connection failure.
+    """
+    from app.services.hazfs import run_on_node
+
+    script = "".join(f"echo '{_PROBE_MARK}{k}'\n{cmd}\n" for k, cmd in _TIME_PROBE_CMDS.items()) + "exit 0\n"
+    out = run_on_node(ip, "sh -s", stdin=script, timeout=60, jump=jump)
+    results: Dict[str, List[str]] = {}
+    current: Optional[str] = None
+    for line in out.splitlines():
+        if line.startswith(_PROBE_MARK):
+            current = line[len(_PROBE_MARK):].strip()
+            results[current] = []
+        elif current is not None:
+            results[current].append(line)
+    return _interpret_time_probe({k: "\n".join(v).strip() for k, v in results.items()})
+
+
+def _interpret_time_probe(results: Dict[str, str]) -> Dict[str, Any]:
+    """Turn the raw output of _TIME_PROBE_CMDS into clock / NTP facts."""
+    tdctl = _parse_timedatectl(results.get("tdctl", ""))
+
+    # Figure out NTP enabled — prefer explicit status, fall back to timesyncd/chrony active
+    ntp_enabled = tdctl["ntp_enabled"]
+    if ntp_enabled is None and tdctl["ntp_active"] is not None:
+        ntp_enabled = tdctl["ntp_active"]
+    # "NTP service: active" means NTP is on even while the clock is not yet
+    # synchronized; calling that "disabled" raised alerts the fix could never clear.
+    if tdctl["ntp_active"] is True:
+        ntp_enabled = True
+
+    # Gather server list
+    chrony_servers = _parse_chrony_sources(results.get("chrony_sources", ""))
+    # Fall back to configured server lines if chronyc didn't produce anything
+    if not chrony_servers:
+        conf = results.get("chrony_conf_servers", "").strip().splitlines()
+        chrony_servers = [s.strip() for s in conf if _looks_like_hostname(s.strip())]
+    if not chrony_servers:
+        ts = results.get("timesyncd_servers", "").strip()
+        if ts:
+            chrony_servers = [s for s in ts.split() if _looks_like_hostname(s)]
+
+    # Reported wall clock
+    reported_iso = results.get("iso", "").strip()
+    if reported_iso:
+        # normalise to +00:00 offset
+        reported_iso = reported_iso.replace("Z", "+00:00")
+    try:
+        reported_epoch = int(results.get("epoch", "0") or "0")
+    except ValueError:
+        reported_epoch = 0
+
+    # If we got no Linux-style output at all (likely iDRAC SSH CLI), bail
+    is_unix_shell = reported_epoch > 1000000000  # any date >= 2001 means bash+date
+    if not is_unix_shell:
+        return {
+            "reported_iso": None,
+            "reported_epoch": None,
+            "ntp_enabled": None,
+            "ntp_servers": None,
+            "timezone": None,
+            "not_unix_shell": True,
+        }
+
+    return {
+        "reported_iso": reported_iso or None,
+        "reported_epoch": reported_epoch or None,
+        "ntp_enabled": ntp_enabled,
+        "ntp_servers": chrony_servers or None,
+        "timezone": tdctl.get("timezone"),
+    }
+
+
 def _epoch_to_iso(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).replace(microsecond=0).isoformat()
+
+
+# ── PVE node OS route ───────────────────────────────────────────────────────
+
+_ROUTE_TTL = 120            # seconds a host's /cluster/status is reused
+_route_lock = threading.Lock()
+_route_cache: Dict[int, Tuple[float, List[Dict[str, Any]]]] = {}   # host id -> (expires, node entries)
+
+
+# Fixed phrases for OpenSSH failures, matched on its stderr (never shown itself).
+_SSH_FAILURES = (
+    ("Permission denied", "depl0y's SSH key was not accepted for root on the node"),
+    ("REMOTE HOST IDENTIFICATION HAS CHANGED", "the node's SSH host key changed; review it under SSH host keys"),
+    ("Host key verification failed", "the node's SSH host key could not be verified"),
+    ("Connection timed out", "connection timed out"),
+    ("No route to host", "No route to host"),
+    ("Connection refused", "Connection refused"),
+    ("Could not resolve hostname", "could not resolve the node's address"),
+)
+
+
+def _ssh_failure(exc: BaseException) -> str:
+    """A short, safe reason for a failed SSH call to a node's OS."""
+    from fastapi import HTTPException
+    from app.services.ssh_trust import HostKeyChangedError, HostKeyError
+
+    if isinstance(exc, HTTPException) and isinstance(exc.detail, str):
+        return exc.detail                       # our own InvalidInput (route lookup)
+    if isinstance(exc, HostKeyChangedError):
+        return "the node's SSH host key changed; review it under SSH host keys"
+    if isinstance(exc, HostKeyError):
+        return "the node's SSH host key is not approved; review it under SSH host keys"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "timed out"
+    if isinstance(exc, RuntimeError):           # run_on_node: OpenSSH's stderr
+        text = str(exc)
+        for needle, phrase in _SSH_FAILURES:
+            if needle in text:
+                return phrase
+        return "SSH failed"
+    from app.core.errors import upstream_reason
+    return upstream_reason(exc) or "SSH failed"
+
+
+def _cluster_nodes(host: ProxmoxHost) -> List[Dict[str, Any]]:
+    """The node entries of `host`'s /cluster/status, cached briefly (one call per host per
+    collection, not one per node). If the API cannot be read, the last answer is used."""
+    with _route_lock:
+        hit = _route_cache.get(host.id)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        from app.services.proxmox import ProxmoxService
+        entries = ProxmoxService(host).proxmox.cluster.status.get() or []
+    except Exception:
+        if hit:
+            return hit[1]
+        raise
+    nodes = [x for x in entries if x.get("type") == "node"]
+    with _route_lock:
+        _route_cache[host.id] = (time.time() + _ROUTE_TTL, nodes)
+    return nodes
+
+
+def _node_os_route(host: ProxmoxHost, node_name: str) -> Tuple[str, str]:
+    """(address, jump) for SSH to the OS of PVE node `node_name`, as host upgrades use.
+
+    The address is the node's own IP from /cluster/status (never its BMC); `jump` is the
+    node serving the API, used when the node cannot be reached directly. Raises
+    InvalidInput when the node is unknown, offline or has no address.
+    """
+    from app.services.host_ssh import ssh_address
+
+    nodes = _cluster_nodes(host)
+    entry = next((x for x in nodes if x.get("name") == node_name), None)
+    if entry is None:
+        raise InvalidInput(f"Node {node_name} is not part of this Proxmox host's cluster")
+    if "online" in entry and not entry.get("online"):
+        raise InvalidInput(f"Node {node_name} is offline")
+    jump = ssh_address(host)
+    ip = entry.get("ip") or (jump if entry.get("local") or len(nodes) == 1 else None)
+    if not ip:
+        raise InvalidInput(f"Cannot find the address of node {node_name}")
+    return ip, jump
 
 
 # ── collectors per target kind ──────────────────────────────────────────────
 
 def _collect_pve_node(db: Session, node: ProxmoxNode, host: ProxmoxHost) -> TimeTarget:
     label = node.node_name or f"node-{node.id}"
-    address = node.idrac_hostname or host.hostname or ""
     deploy_epoch = _now_epoch()
     tgt = TimeTarget(
         kind="pve_node",
         id=node.id,
         label=label,
-        address=address,
+        address=host.hostname or "",
         deploy_time_utc=_epoch_to_iso(deploy_epoch),
     )
 
@@ -300,30 +419,30 @@ def _collect_pve_node(db: Session, node: ProxmoxNode, host: ProxmoxHost) -> Time
     except Exception as e:
         tgt.error = f"Proxmox API time query failed: {error_brief(e)}"
 
-    # Step 2: if SSH creds exist (idrac_use_ssh + idrac_*), gather NTP state. Otherwise leave unknown.
-    if getattr(node, "idrac_use_ssh", False) and node.idrac_hostname and node.idrac_username and node.idrac_password:
-        pw = _safe_decrypt(node.idrac_password)
-        try:
-            ssh = _ssh_collect_host_time(node.idrac_hostname, node.idrac_username, pw)
-            if ssh.get("not_unix_shell"):
-                # SSH succeeded but target is not a Linux shell (probably iDRAC CLI).
-                # Leave NTP state unknown and note that remediation requires OS SSH.
-                pass
-            else:
-                tgt.ntp_enabled = ssh.get("ntp_enabled")
-                tgt.ntp_servers = ssh.get("ntp_servers")
-                if not tgt.timezone:
-                    tgt.timezone = ssh.get("timezone")
-                # Prefer SSH wall clock if the PVE API query failed
-                if tgt.reported_time_utc is None and ssh.get("reported_epoch"):
-                    tgt.reported_time_utc = _epoch_to_iso(ssh["reported_epoch"])
-                    tgt.drift_seconds = float(ssh["reported_epoch"] - deploy_epoch)
-                tgt.error = None
-        except Exception as e:
-            # Keep any earlier error so the UI can show something
-            extra = f"SSH probe failed: {error_brief(e)}"
-            tgt.error = f"{tgt.error}; {extra}" if tgt.error else extra
-    # if ssh not available, ntp_enabled stays None
+    # Step 2: NTP state from the node's own OS over SSH (depl0y's key). If that fails
+    # while the API read the clock, NTP stays unknown with the reason in ntp_note.
+    try:
+        ip, jump = _node_os_route(host, node.node_name)
+        tgt.address = ip
+        ssh = _node_collect_time(ip, jump)
+        if ssh.get("not_unix_shell"):
+            raise RuntimeError("the node did not answer like a Linux shell")
+        tgt.ntp_enabled = ssh.get("ntp_enabled")
+        tgt.ntp_servers = ssh.get("ntp_servers")
+        if not tgt.timezone:
+            tgt.timezone = ssh.get("timezone")
+        # Prefer SSH wall clock if the PVE API query failed
+        if tgt.reported_time_utc is None and ssh.get("reported_epoch"):
+            tgt.reported_time_utc = _epoch_to_iso(ssh["reported_epoch"])
+            tgt.drift_seconds = float(ssh["reported_epoch"] - deploy_epoch)
+        tgt.error = None
+    except Exception as e:
+        note = f"Could not read NTP state over SSH: {_ssh_failure(e)}"
+        logger.debug("time sync: %s: %s (%s)", label, note, e)
+        if tgt.reported_time_utc is None:
+            tgt.error = f"{tgt.error}; {note}" if tgt.error else note
+        else:
+            tgt.ntp_note = note
     return tgt
 
 
@@ -572,58 +691,81 @@ def collect_all(db: Session) -> List[TimeTarget]:
 
 # ── remediation ─────────────────────────────────────────────────────────────
 
+def _ntp_fix_steps(run: Callable[[str, str], None], ntp_server: Optional[str]) -> None:
+    """Enable systemd NTP, restart chrony/timesyncd, optionally write a server override,
+    and step the clock. `run(cmd, label)` executes one command and logs it."""
+    run("timedatectl set-ntp true", "timedatectl set-ntp true")
+    # Restart the daemon that actually runs — try chrony first, then systemd-timesyncd
+    run(
+        "systemctl restart chrony 2>/dev/null "
+        "|| systemctl restart chronyd 2>/dev/null "
+        "|| systemctl restart systemd-timesyncd 2>/dev/null",
+        "restart ntp daemon",
+    )
+
+    if ntp_server and ntp_server.strip() and ntp_server.strip() != DEFAULT_NTP_SERVER:
+        safe_server = re.sub(r"[^A-Za-z0-9.\-:_]", "", ntp_server.strip())
+        if safe_server:
+            drop_in = (
+                f"mkdir -p /etc/chrony/conf.d && "
+                f"echo 'server {safe_server} iburst' > /etc/chrony/conf.d/depl0y-ntp.conf && "
+                f"systemctl restart chrony 2>/dev/null "
+                f"|| systemctl restart chronyd 2>/dev/null "
+                f"|| (mkdir -p /etc/systemd/timesyncd.conf.d && "
+                f"echo -e '[Time]\\nNTP={safe_server}' > /etc/systemd/timesyncd.conf.d/depl0y-ntp.conf && "
+                f"systemctl restart systemd-timesyncd)"
+            )
+            run(drop_in, f"write override for {safe_server}")
+
+    # Step the clock immediately if chrony is active
+    run("chronyc -a makestep 2>/dev/null || true", "chronyc makestep")
+
+
 def _ssh_enable_ntp(hostname: str, username: str, password: str,
                     ntp_server: Optional[str]) -> List[str]:
-    """Enable systemd NTP + restart chrony/timesyncd. Optionally append a server override.
-    Returns list of action log strings.
-    """
+    """Run the NTP fix over a password SSH session (PBS). Returns action log strings."""
     from app.services.ssh_hw import get_ssh_client
 
     actions: List[str] = []
     client = get_ssh_client(hostname, username, password)
     try:
-        def _run(cmd: str, label: str) -> str:
+        def _run(cmd: str, label: str) -> None:
             try:
                 _, stdout, stderr = client.exec_command(cmd, timeout=30)
                 out = stdout.read().decode("utf-8", errors="replace").strip()
                 err = stderr.read().decode("utf-8", errors="replace").strip()
                 rc = stdout.channel.recv_exit_status()
                 actions.append(f"{label} (rc={rc}): {out or err or 'ok'}"[:400])
-                return out
             except Exception as e:
                 actions.append(f"{label} errored: {error_brief(e)}")
-                return ""
 
-        _run("timedatectl set-ntp true", "timedatectl set-ntp true")
-        # Restart the daemon that actually runs — try chrony first, then systemd-timesyncd
-        _run(
-            "systemctl restart chrony 2>/dev/null "
-            "|| systemctl restart chronyd 2>/dev/null "
-            "|| systemctl restart systemd-timesyncd 2>/dev/null",
-            "restart ntp daemon",
-        )
-
-        if ntp_server and ntp_server.strip() and ntp_server.strip() != DEFAULT_NTP_SERVER:
-            safe_server = re.sub(r"[^A-Za-z0-9.\-:_]", "", ntp_server.strip())
-            if safe_server:
-                drop_in = (
-                    f"mkdir -p /etc/chrony/conf.d && "
-                    f"echo 'server {safe_server} iburst' > /etc/chrony/conf.d/depl0y-ntp.conf && "
-                    f"systemctl restart chrony 2>/dev/null "
-                    f"|| systemctl restart chronyd 2>/dev/null "
-                    f"|| (mkdir -p /etc/systemd/timesyncd.conf.d && "
-                    f"echo -e '[Time]\\nNTP={safe_server}' > /etc/systemd/timesyncd.conf.d/depl0y-ntp.conf && "
-                    f"systemctl restart systemd-timesyncd)"
-                )
-                _run(drop_in, f"write override for {safe_server}")
-
-        # Step the clock immediately if chrony is active
-        _run("chronyc -a makestep 2>/dev/null || true", "chronyc makestep")
+        _ntp_fix_steps(_run, ntp_server)
     finally:
         try:
             client.close()
         except Exception:
             pass
+    return actions
+
+
+_RC_MARK = "__depl0y_rc="
+
+
+def _node_enable_ntp(ip: str, jump: Optional[str], ntp_server: Optional[str]) -> List[str]:
+    """Run the NTP fix on a PVE node's OS as root with depl0y's key. Each step is one SSH
+    command that is never retried (once=True); its exit status is echoed after its output,
+    so the step's own result is logged and an exception means SSH itself failed, which
+    stops the fix."""
+    from app.services.hazfs import run_on_node
+
+    actions: List[str] = []
+
+    def _run(cmd: str, label: str) -> None:
+        out = run_on_node(ip, f"( {cmd} ) 2>&1; echo \"{_RC_MARK}$?\"", timeout=60, jump=jump, once=True)
+        body, _, rc = out.rstrip().rpartition(_RC_MARK)
+        actions.append(f"{label} (rc={rc.strip() or '?'}): {body.strip() or 'ok'}"[:400])
+
+    _ntp_fix_steps(_run, ntp_server)
     return actions
 
 
@@ -687,14 +829,15 @@ def fix_target(db: Session, kind: str, target_id: int,
             node = db.query(ProxmoxNode).filter(ProxmoxNode.id == target_id).first()
             if not node:
                 raise InvalidInput("PVE node not found")
-            if not (getattr(node, "idrac_use_ssh", False) and node.idrac_hostname
-                    and node.idrac_username and node.idrac_password):
-                raise InvalidInput(
-                    "This node has no SSH credentials (set idrac_use_ssh + SSH creds "
-                    "on the node to enable remediation)"
-                )
-            pw = _safe_decrypt(node.idrac_password)
-            actions = _ssh_enable_ntp(node.idrac_hostname, node.idrac_username, pw, ntp_server)
+            host = db.query(ProxmoxHost).filter(ProxmoxHost.id == node.host_id).first()
+            if not host:
+                raise InvalidInput("The node's Proxmox host is not configured")
+            ip, jump = _node_os_route(host, node.node_name)
+            try:
+                actions = _node_enable_ntp(ip, jump, ntp_server)
+            except Exception as e:
+                logger.warning("time sync fix: SSH to node %s failed: %s", node.node_name, e)
+                raise InvalidInput(f"SSH to {node.node_name} failed: {_ssh_failure(e)}") from e
             result.update(status="ok", actions=actions, target=node.node_name)
 
         elif kind == "pbs":

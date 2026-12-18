@@ -5,6 +5,17 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.140] - 2026-12-18 🔒 Screenshot demo proxy forwards only /api/v1
+
+### Security
+
+- **The screenshot demo proxy could forward requests outside `/api/v1`.** `scripts/screenshots/demo/serve.py`, the
+  local proxy used to capture documentation screenshots, checked only that a request started with `/api/` and had
+  no literal `/../`. A percent-encoded `..` (`/api/v1/%2e%2e/...`) or another `/api/` prefix still reached the demo
+  backend. It now forwards only `/api/v1` targets made of URL path and query characters, and refuses `.` and `..`
+  segments, literal or encoded. The proxy only ever talks to its fixed local backend and is not part of the
+  installed product. Found by CodeQL (`py/partial-ssrf`); a regression test runs the proxy against a stub backend.
+
 ## [2.2.139] - 2026-12-18 📦 Dependency updates and Node 24
 
 ### Changed

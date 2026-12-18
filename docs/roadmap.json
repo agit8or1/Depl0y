@@ -1370,7 +1370,7 @@
       ],
       "readiness": "ready",
       "verified": "2026-12-18",
-      "note": "Added in 2.2.128 (.github/workflows/codeql.yml, security-extended, on push/PR/weekly). The first full scan of main found 199 alerts. Real ones were fixed in #51, #53, #54 and #55; 11 intended or test-only alerts were dismissed with reasons. 0 open alerts on main at v2.2.128 (2026-12-12). Since 2026-12-17, 1 alert is open on main (checked 2026-12-18 at v2.2.139): #207, py/partial-ssrf (critical) in scripts/screenshots/demo/serve.py, the local proxy used to capture documentation screenshots. It is not run by the installed product; it forwards only paths starting with /api/ to a fixed 127.0.0.1 backend. Not yet triaged."
+      "note": "Added in 2.2.128 (.github/workflows/codeql.yml, security-extended, on push/PR/weekly). The first full scan of main found 199 alerts. Real ones were fixed in #51, #53, #54 and #55; 11 intended or test-only alerts were dismissed with reasons. 0 open alerts on main at v2.2.128 (2026-12-12). On 2026-12-17 alert #207 opened on main: py/partial-ssrf (critical) in scripts/screenshots/demo/serve.py, the local proxy used to capture documentation screenshots (not run by the installed product). It was real: a percent-encoded .. or another /api/ prefix reached the demo backend. The same finding had been dismissed as #194 and came back when the line moved. Fixed in code in 2.2.140 (/api/v1 allow-list, test_demo_serve.py); CodeQL's analysis of the PR found 0 open alerts (2026-12-18)."
     },
     {
       "id": "readiness.frontend-tests",

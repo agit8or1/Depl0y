@@ -107,12 +107,12 @@ Enforced on every PR by `metrics.py --check`. Baseline taken 2026-12-17:
 | Metric | Baseline | What it counts |
 |---|---:|---|
 | `ruff_bugbear` | 512 | likely bugs and design problems (flake8-bugbear; B008, FastAPI's `Depends()` idiom, excluded) |
-| `ruff_security` | 243 | flake8-bandit patterns (mostly `try/except: pass` and subprocess calls) |
+| `ruff_security` | 241 | flake8-bandit patterns (mostly `try/except: pass` and subprocess calls) |
 | `ruff_async_blocking` | 16 | blocking calls inside `async` functions |
 | `ruff_performance` | 46 | performance anti-patterns |
 | `ruff_complexity_c901` | 121 | functions with cyclomatic complexity above 10 |
 | `ruff_long_functions` | 59 | functions with too many statements |
-| `bandit_low` | 272 | low-severity Bandit findings |
+| `bandit_low` | 270 | low-severity Bandit findings |
 | `bandit_medium_high` | 0 | medium and high Bandit findings (also enforced directly) |
 | `complex_functions` | 80 | functions with radon cyclomatic complexity above 20 |
 | `max_cyclomatic_complexity` | 99 | the most complex single function |

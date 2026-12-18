@@ -41,10 +41,10 @@ def test_renamed_vm_keeps_its_newest_successful_record():
 
 
 def test_one_record_per_vm_the_newest_that_did_not_fail():
-    # mt0.agit8or.net: nine attempts under one name, the last one worked
-    records = [rec(i, 115, "mt0.agit8or.net", ERROR, days_ago=200 - i) for i in range(79, 87)]
-    records += [rec(88, 115, "mt0.agit8or.net", RUNNING, days_ago=100), rec(78, 115, "mt0.agit8or.net", days_ago=201)]
-    assert stale_record_ids(records, {115: "MT0.agit8or.net"}, NOW) == set(range(78, 87))
+    # mt0.example.net: nine attempts under one name, the last one worked
+    records = [rec(i, 115, "mt0.example.net", ERROR, days_ago=200 - i) for i in range(79, 87)]
+    records += [rec(88, 115, "mt0.example.net", RUNNING, days_ago=100), rec(78, 115, "mt0.example.net", days_ago=201)]
+    assert stale_record_ids(records, {115: "MT0.example.net"}, NOW) == set(range(78, 87))
 
 
 def test_a_vm_created_after_the_record_proves_the_vmid_was_reused():

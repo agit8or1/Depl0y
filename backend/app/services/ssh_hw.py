@@ -164,6 +164,13 @@ def _parse_mdstat(raw: str) -> list:
     return arrays
 
 
+_KERNEL_RE = re.compile(r"^\d+\.\d+")
+
+
+class NotAnOSShell(RuntimeError):
+    """The SSH login worked, but the address is not a Linux system (e.g. a BMC CLI)."""
+
+
 def get_hardware_info(hostname: str, username: str, password: str, port: int = 22) -> Dict[str, Any]:
     client = get_ssh_client(hostname, username, password, port)
     try:
@@ -183,6 +190,11 @@ def get_hardware_info(hostname: str, username: str, password: str, port: int = 2
             _, stdout, _ = client.exec_command(cmd, timeout=15)
             channels[k] = stdout
         results = {k: ch.read().decode("utf-8", errors="replace").strip() for k, ch in channels.items()}
+        # A BMC's own SSH (iDRAC/iLO CLI) accepts the login but runs none of these
+        # commands. Without this check its empty answers were taken as a healthy,
+        # powered-on server whenever Redfish failed.
+        if not _KERNEL_RE.match(results["kernel"]):
+            raise NotAnOSShell(f"{hostname} did not answer like a Linux shell (a BMC's own SSH?)")
 
         # Run telemetry commands sequentially after core batch to avoid exceeding MaxSessions
         results["temps"]      = _run(client, "sensors -j 2>/dev/null || true")

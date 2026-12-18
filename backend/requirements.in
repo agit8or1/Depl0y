@@ -10,7 +10,7 @@
 # critical advisories, dropped Python 3.10.
 
 # FastAPI and web framework
-fastapi==0.168.0
+fastapi==0.168.1
 uvicorn[standard]==0.57.0
 python-multipart==0.0.34
 starlette==1.10.0
@@ -54,7 +54,7 @@ pydantic-settings==2.16.4
 python-dotenv==1.2.4
 
 # YAML processing for cloud-init
-pyyaml==6.0.4
+pyyaml==6.0.5
 defusedxml==0.7.1
 
 # Logging

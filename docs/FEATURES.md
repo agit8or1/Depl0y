@@ -355,7 +355,8 @@ Full walkthrough: [Deploy LLM guide](LLM_DEPLOY_GUIDE.md).
 - **Bulk operations** — act on many guests at once.
 - **Tasks** — running and historical Proxmox task views.
 - **API explorer** — browse and exercise the Depl0y REST API from inside the panel.
-- **Time sync audit** — compare and remediate clock drift across nodes.
+- **Time sync audit** — compare and remediate clock drift across nodes. Proxmox nodes are read and fixed on their
+  own OS, as root with Depl0y's SSH key at the address Proxmox reports for the node; BMCs through Redfish.
 - **Topology view** — a graph of registered sites, nodes and guests.
 
 ---

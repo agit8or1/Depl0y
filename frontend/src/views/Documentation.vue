@@ -175,12 +175,8 @@
             <p>Go to <router-link to="/settings" @click="showQuickStart = false">Settings</router-link> and look for the "Cloud Image Setup" section. A green status means already configured; yellow means setup is needed.</p>
           </div>
           <div class="step">
-            <strong>Step 2: Run Setup Script</strong>
-            <p>SSH to your Depl0y server and run:</p>
-            <div class="code-block-wrap">
-              <pre class="code-block">sudo /tmp/enable_cloud_images.sh</pre>
-              <button class="copy-btn" @click="copyCode('sudo /tmp/enable_cloud_images.sh')">Copy</button>
-            </div>
+            <strong>Step 2: Enable Cloud Images</strong>
+            <p>If setup is needed, an administrator clicks <strong>Enable Cloud Images Now</strong> in that section and enters the Proxmox root password once. Depl0y installs its SSH key on the Proxmox server and does not store the password.</p>
           </div>
           <div class="step">
             <strong>Step 3: Deploy</strong>
@@ -285,7 +281,7 @@ const SECTIONS = [
 
       <h3>Method 2: Cloud Image Deploy (Fast)</h3>
       <p>Cloud images clone a pre-configured template, inject cloud-init, and boot in about 30 seconds.</p>
-      ${step(1, 'Run one-time setup', `<p>SSH to your Depl0y host and run:</p>${codeBlock('sudo /tmp/enable_cloud_images.sh')}`)}
+      ${step(1, 'Run one-time setup', '<p>An administrator opens <strong>Settings → Cloud Image Setup</strong>, clicks <strong>Enable Cloud Images Now</strong> and enters the Proxmox root password once.</p>')}
       ${step(2, 'Go to Deploy', '<p>Navigate to <strong>Deploy VM</strong> and select <strong>Cloud Image</strong>.</p>')}
       ${step(3, 'Configure', '<p>Choose an image (Ubuntu 26.04/24.04/22.04, Debian 13/12, Rocky Linux and AlmaLinux 10/9/8, CentOS Stream 10/9, Fedora, openSUSE Leap 16, Arch, Alpine or Flatcar), set CPU/RAM/disk and enter credentials. On the Cloud-Init step you can set a <strong>DNS search domain</strong> (it also becomes the VM\'s FQDN suffix) and untick <strong>Upgrade packages on first boot</strong> to skip the full upgrade. Rocky Linux 10 and CentOS Stream 10 need CPU type <code>host</code> or <code>x86-64-v3</code> or newer.</p>')}
       ${step(4, 'Deploy', '<p>Click Create. The VM is cloned and started within ~30 seconds on subsequent runs.</p>')}
@@ -809,7 +805,7 @@ const SECTIONS = [
 
       <h3>Cloud Image Deploy Fails</h3>
       <ul>
-        <li>Run the setup script again: <code>sudo /tmp/enable_cloud_images.sh</code>. It is idempotent.</li>
+        <li>Check <strong>Settings → Cloud Image Setup</strong>: <strong>Re-check Status</strong> tests SSH access, and <strong>Enable Cloud Images Now</strong> can be run again safely.</li>
         <li>Check that the template VM exists on the target Proxmox node in the Templates section.</li>
         <li>Verify the storage pool has enough free space for the new VM.</li>
         <li><strong>"needs an x86-64-v3 CPU"</strong> — Rocky Linux 10 and CentOS Stream 10 do not boot on older CPU models. Set the VM's CPU type to <code>host</code> or <code>x86-64-v3-AES</code>, or use AlmaLinux 10 (its x86-64-v2 build) or a 9.x image.</li>
@@ -893,12 +889,6 @@ export default {
       scrollToSection(hit.sectionId)
     }
 
-    const copyCode = (text) => {
-      navigator.clipboard.writeText(text).then(() => {
-        toast.success('Copied to clipboard')
-      })
-    }
-
     // Copy buttons inside the v-html sections. A delegated listener, because the
     // Content-Security-Policy does not allow inline onclick handlers.
     const onSectionClick = (event) => {
@@ -973,7 +963,6 @@ export default {
       scrollToSection,
       onSearch,
       navigateToResult,
-      copyCode,
       onSectionClick,
       downloadPDF,
     }
@@ -1592,34 +1581,6 @@ export default {
   margin-bottom: 0.4rem;
   color: var(--primary-color);
 }
-
-.code-block-wrap { position: relative; margin: 0.5rem 0; }
-
-.code-block {
-  background: #1e293b;
-  color: #e2e8f0;
-  padding: 0.75rem 3rem 0.75rem 1rem;
-  border-radius: 0.375rem;
-  font-family: monospace;
-  font-size: 0.9rem;
-  overflow-x: auto;
-  margin: 0;
-}
-
-.copy-btn {
-  position: absolute;
-  top: 0.4rem;
-  right: 0.4rem;
-  background: rgba(255,255,255,0.1);
-  border: 1px solid rgba(255,255,255,0.2);
-  color: #94a3b8;
-  font-size: 0.75rem;
-  padding: 0.2rem 0.5rem;
-  border-radius: 0.25rem;
-  cursor: pointer;
-}
-
-.copy-btn:hover { background: rgba(255,255,255,0.2); color: #f8fafc; }
 
 .info-box {
   background: #dbeafe;

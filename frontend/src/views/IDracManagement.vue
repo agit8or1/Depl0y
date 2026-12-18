@@ -49,7 +49,7 @@
           </div>
           <div class="stat-card stat-card--ssh" :class="{ 'stat-card--active': tileFilter === 'ssh' }" v-if="dash.sshMode > 0" @click="setTileFilter('ssh')" role="button" tabindex="0" @keyup.enter="setTileFilter('ssh')">
             <div class="stat-card__value">{{ dash.sshMode }}</div>
-            <div class="stat-card__label">SSH Mode</div>
+            <div class="stat-card__label">SSH Enabled</div>
           </div>
           <div class="stat-card stat-card--muted" :class="{ 'stat-card--active': tileFilter === 'unconfigured' }" v-if="dash.unconfigured > 0" @click="setTileFilter('unconfigured')" role="button" tabindex="0" @keyup.enter="setTileFilter('unconfigured')">
             <div class="stat-card__value">{{ dash.unconfigured }}</div>
@@ -121,11 +121,13 @@
                   <span :class="['type-pill', `type-pill--${srv._stype}`]">{{ typeLabel(srv._stype) }}</span>
                 </td>
                 <td class="text-xs">
-                  <span v-if="srv._status?.power_state" :class="['power-badge', srv._status.power_state === 'On' ? 'power-on' : 'power-off']">{{ srv._status.power_state }}</span>
+                  <span v-if="srv._status?.power_state"
+                        :class="['power-badge', srv._status.power_state === 'On' ? 'power-on' : 'power-off', { 'badge-stale': isUnreachable(srv) }]"
+                        :title="isUnreachable(srv) ? lastKnownTitle(srv) : undefined">{{ srv._status.power_state }}</span>
                   <span v-else class="text-muted">—</span>
                 </td>
                 <td class="text-xs">
-                  <span v-if="srv._status?.error && !srv._useSSH" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
+                  <span v-if="isUnreachable(srv)" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
                   <span v-else-if="srv._status?.health" :class="['health-badge', `health-${(srv._status.health||'unknown').toLowerCase()}`]">{{ srv._status.health }}</span>
                   <span v-else class="text-muted">—</span>
                 </td>
@@ -186,19 +188,21 @@
               <span :class="['type-pill', `type-pill--${srv._stype}`]">{{ typeLabel(srv._stype) }}</span>
               <span v-if="srv.idrac_type" :class="['type-pill', `type-pill--bmctype`]" :title="srv.idrac_hostname">{{ bmcTypeLabel(srv.idrac_type) }}</span>
               <span v-if="srv.idrac_hostname" class="text-xs text-muted font-mono">{{ srv.idrac_hostname }}</span>
-              <span v-if="srv._status" :class="['health-badge', `health-${(srv._status.health || 'unknown').toLowerCase()}`]">
+              <span v-if="srv._status && !isUnreachable(srv)" :class="['health-badge', `health-${(srv._status.health || 'unknown').toLowerCase()}`]">
                 {{ srv._status.health || 'Unknown' }}
               </span>
-              <span v-if="srv._status?.power_state" :class="['power-badge', srv._status.power_state === 'On' ? 'power-on' : 'power-off']">
+              <span v-if="srv._status?.power_state"
+                    :class="['power-badge', srv._status.power_state === 'On' ? 'power-on' : 'power-off', { 'badge-stale': isUnreachable(srv) }]"
+                    :title="isUnreachable(srv) ? lastKnownTitle(srv) : undefined">
                 {{ srv._status.power_state }}
               </span>
-              <span v-if="srv._status?.error && !srv._useSSH" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
-              <span v-if="!srv._status && srv.idrac_hostname && !srv._useSSH" class="text-muted text-xs">Pending first poll…</span>
-              <span v-if="alertLevel(srv) === 'crit'" class="alert-badge alert-badge--crit" :title="alertReason(srv)">⚠ Critical</span>
+              <span v-if="isUnreachable(srv)" class="error-inline" :title="unreachableTitle(srv)">⚠ Unreachable</span>
+              <span v-if="!srv._status && srv.idrac_hostname" class="text-muted text-xs">Pending first poll…</span>
+              <span v-if="alertLevel(srv) === 'crit' && !isUnreachable(srv)" class="alert-badge alert-badge--crit" :title="alertReason(srv)">⚠ Critical</span>
               <span v-else-if="alertLevel(srv) === 'warn'" class="alert-badge alert-badge--warn" :title="alertReason(srv)">⚠ Warning</span>
             </div>
             <div class="status-right flex gap-1">
-              <span v-if="srv._useSSH" class="type-pill type-pill--pbs" title="Data source: SSH">SSH</span>
+              <span v-if="sshPolled(srv)" class="type-pill type-pill--pbs" title="Also reads hardware data over SSH (Edit BMC)">SSH</span>
               <span v-if="srv._status?.last_polled" class="text-xs text-muted">{{ formatRelative(srv._status.last_polled) }}</span>
               <template v-if="srv._stype === 'standalone'">
                 <button @click="openEditStandalone(srv)" class="btn btn-outline btn-sm">Edit</button>
@@ -279,9 +283,9 @@
             <div v-if="srv._info && srv._activeTab === 'overview'">
 
               <!-- ── Health issues summary ─────────────────────────────── -->
-              <div v-if="(srv._info?.health && srv._info.health !== 'OK' && srv._info.health !== 'Unknown') || (srv._status?.error && !srv._useSSH)" class="health-issues-panel">
+              <div v-if="(srv._info?.health && srv._info.health !== 'OK' && srv._info.health !== 'Unknown') || isUnreachable(srv)" class="health-issues-panel">
                 <div class="health-issues-title">
-                  <span v-if="srv._info?.health === 'Critical' || (srv._status?.error && !srv._useSSH)" class="hi-badge hi-badge--crit">⚠ Critical</span>
+                  <span v-if="srv._info?.health === 'Critical' || isUnreachable(srv)" class="hi-badge hi-badge--crit">⚠ Critical</span>
                   <span v-else class="hi-badge hi-badge--warn">⚠ Warning</span>
                   Detected issues
                 </div>
@@ -797,7 +801,13 @@
             <label class="form-label">Password</label>
             <input v-model="bmcForm.idrac_password" type="password" class="form-control" placeholder="Leave blank to keep existing" />
           </div>
-          <p class="text-muted text-xs" style="margin:0">Both Redfish (HTTPS) and SSH are attempted on this address using these credentials.</p>
+          <div class="form-group">
+            <label class="form-label d-flex" style="align-items:center;gap:0.5rem;cursor:pointer">
+              <input type="checkbox" v-model="bmcForm.idrac_use_ssh" />
+              Also read hardware data over SSH
+            </label>
+            <p class="text-muted text-xs" style="margin:0.25rem 0 0">Redfish (HTTPS) is always used. Tick this only if this address is the server's own operating system: a BMC address does not serve an OS shell, and every attempt waits for a timeout.</p>
+          </div>
         </div>
         <div class="modal-footer" style="justify-content:space-between">
           <button @click="clearBMC()" class="btn btn-danger" :disabled="bmcSaving" title="Remove all BMC credentials from this server">Clear BMC Config</button>
@@ -1023,6 +1033,16 @@ export default {
       _clearingSel: false,
     })
 
+    // The last poll got nothing from the BMC (Redfish, nor SSH where enabled); the
+    // poller keeps the previous readings and sets `error`. This used to be hidden
+    // for "SSH mode" servers, which every server is on this page (`_useSSH: true`),
+    // so no server was ever shown as unreachable.
+    const isUnreachable = (srv) => !!srv._status?.error
+
+    // The stored "Also read hardware data over SSH" setting (Edit BMC). Not `_useSSH`,
+    // which is a display mode every server on this page has.
+    const sshPolled = (srv) => !!srv.idrac_use_ssh
+
     const allServers = computed(() => [
       ...allNodes.value,
       ...allPBS.value,
@@ -1043,8 +1063,8 @@ export default {
         healthy: servers.filter(s => s._status?.health === 'OK' && !s._status?.error).length,
         warning: servers.filter(s => s._status?.health === 'Warning').length,
         critical: servers.filter(s => s._status?.health === 'Critical').length,
-        unreachable: servers.filter(s => s._status?.error && !s._useSSH).length,
-        sshMode: servers.filter(s => s._useSSH).length,
+        unreachable: servers.filter(isUnreachable).length,
+        sshMode: servers.filter(sshPolled).length,
         unconfigured: servers.filter(s => !s.idrac_hostname && s._stype !== 'standalone' && !s._useSSH).length,
         totalWatts,
       }
@@ -1069,8 +1089,8 @@ export default {
       healthy: (s) => s._status?.health === 'OK' && !s._status?.error,
       warning: (s) => s._status?.health === 'Warning',
       critical: (s) => s._status?.health === 'Critical',
-      unreachable: (s) => !!s._status?.error && !s._useSSH,
-      ssh: (s) => !!s._useSSH,
+      unreachable: isUnreachable,
+      ssh: sshPolled,
       unconfigured: (s) => !s.idrac_hostname && s._stype !== 'standalone' && !s._useSSH,
     }
     const filteredServers = computed(() => {
@@ -1079,26 +1099,26 @@ export default {
     })
     const tileFilterLabel = computed(() => ({
       on: 'Online', healthy: 'Healthy', warning: 'Warning', critical: 'Critical',
-      unreachable: 'Unreachable', ssh: 'SSH Mode', unconfigured: 'Unconfigured',
+      unreachable: 'Unreachable', ssh: 'SSH Enabled', unconfigured: 'Unconfigured',
     }[tileFilter.value] || ''))
 
     const alertedServers = computed(() =>
       allServers.value.filter(s => {
         if (s._status?.health === 'Critical') return true
-        if (s._status?.error && !s._useSSH) return true
+        if (isUnreachable(s)) return true
         if (s._status?.health === 'Warning') return true
         return false
       })
     )
 
     const alertLevel = (srv) => {
-      if (srv._status?.health === 'Critical' || (srv._status?.error && !srv._useSSH)) return 'crit'
+      if (srv._status?.health === 'Critical' || isUnreachable(srv)) return 'crit'
       if (srv._status?.health === 'Warning') return 'warn'
       return ''
     }
 
     const alertReason = (srv) => {
-      if (srv._status?.error && !srv._useSSH) return 'Unreachable'
+      if (isUnreachable(srv)) return 'Unreachable'
       if (srv._status?.health === 'Critical') return 'Critical'
       if (srv._status?.health === 'Warning') return 'Warning'
       return ''
@@ -1107,14 +1127,15 @@ export default {
     /** Build a list of specific issues for the health issues panel in Overview. */
     const healthIssues = (srv) => {
       const issues = []
-      const health = srv._info?.health || srv._status?.health
-      if (!health || health === 'OK' || health === 'Unknown') return issues
-
-      // BMC unreachable
-      if (srv._status?.error && !srv._useSSH) {
+      // BMC unreachable. First: a failed poll keeps the last good health (often
+      // "OK") and only adds `error`, so this must not wait for a bad health value.
+      if (isUnreachable(srv)) {
         issues.push({ level: 'critical', label: 'BMC Unreachable', detail: srv._status.error })
         return issues
       }
+
+      const health = srv._info?.health || srv._status?.health
+      if (!health || health === 'OK' || health === 'Unknown') return issues
 
       // Temperature sensors over or near threshold
       const temps = srv._thermal?.temperatures || []
@@ -1297,6 +1318,11 @@ export default {
       } finally {
         loading.value = false
       }
+    }
+
+    const lastKnownTitle = (srv) => {
+      const ok = srv._status?.last_success
+      return 'Last known reading; the BMC is not answering' + (ok ? ` (from ${new Date(ok + 'Z').toLocaleString()})` : '')
     }
 
     const unreachableTitle = (srv) => {
@@ -1962,7 +1988,9 @@ export default {
         idrac_port: srv.idrac_port || 443,
         idrac_username: srv.idrac_username || '',
         idrac_password: '',
-        idrac_use_ssh: true,  // legacy field; always true (Redfish + SSH both attempted)
+        // Show the stored setting. Saving used to send `true` unconditionally, which
+        // switched SSH polling back on for BMC-only addresses on every edit.
+        idrac_use_ssh: !!srv.idrac_use_ssh,
       }
       showBMCModal.value = true
     }
@@ -1991,20 +2019,6 @@ export default {
         } else {
           const res = await api.proxmox.updateHost(_bmcTarget.id, payload)
           Object.assign(_bmcTarget, res.data)
-        }
-        // Apply SSH toggle immediately without requiring a page reload
-        const newSSH = bmcForm.value.idrac_use_ssh || false
-        if (_bmcTarget._useSSH !== newSSH) {
-          _bmcTarget._useSSH = newSSH
-          _bmcTarget._info = null
-          _bmcTarget._hardware = null
-          _bmcTarget._network = null
-          _bmcTarget._firmware = null
-          _bmcTarget._sensors = null
-          _bmcTarget._sshHardware = null
-          _bmcTarget._logs = null
-          _bmcTarget._thermal = null
-          _bmcTarget._powerUsage = null
         }
         toast.success('Saved')
         showBMCModal.value = false
@@ -2256,6 +2270,7 @@ export default {
       showUpdateModal, updateOutput, updateRunning, updateSuccess, runUpdate,
       netEditForm, netSaving, startNetEdit, cancelNetEdit, saveNetwork,
       showBMCModal, bmcForm, bmcSaving, openConfigBMC, saveBMC, clearBMC, clearBMCDirect,
+      isUnreachable, sshPolled, lastKnownTitle,
       showStandaloneModal, standaloneForm, standaloneSaving, openAddStandalone, openEditStandalone, saveStandalone, deleteStandalone, deletePBS,
       showPBSModal, pbsForm, pbsSaving, openAddPBS, savePBS,
       pollNow,
@@ -2268,6 +2283,9 @@ export default {
 </script>
 
 <style scoped>
+/* A reading kept from before the BMC stopped answering */
+.badge-stale { opacity: 0.5; }
+
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; }
 .page-header h2 { margin: 0 0 0.25rem; }
 

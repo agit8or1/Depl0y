@@ -5,6 +5,20 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.139] - 2026-12-18 📦 Dependency updates and Node 24
+
+### Changed
+
+- **The frontend builds on Node 24 LTS.** The frontend Docker image, the OSS scanner image and CI move from Node 22
+  to Node 24, which is supported until April 2028. Node 25 was skipped: it is not a long-term-support release and
+  its support ended in June 2026. Installs from `install.sh` keep using the distribution's `nodejs` package.
+- **Backend dependencies:** FastAPI 0.168.1, uvicorn 0.57.0, PyYAML 6.0.5 and the OpenAI client 3.74.0 (used by AI
+  reports). The hash-pinned lockfile still installs on Python 3.11.
+- **Frontend dependencies:** marked 18.4.2 (Markdown rendering), plus the build and test tools vite 8.4.4 and
+  jsdom 31.3.0.
+- **Docker and CI:** the frontend image's web server moves to nginx 1.31, and CodeQL code scanning to 4.39.7. Both
+  CodeQL steps are now updated together, because they fail when their versions differ.
+
 ## [2.2.138] - 2026-12-18 🕒 Time sync reaches Proxmox nodes on their own OS
 
 ### Fixed

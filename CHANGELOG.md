@@ -5,6 +5,101 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.138] - 2026-12-18 🕒 Time sync reaches Proxmox nodes on their own OS
+
+### Fixed
+
+- **Time sync read and fixed Proxmox nodes at their BMC address.** NTP state and the **Fix** button for a Proxmox
+  node used the node's BMC address and BMC login, and only when "Also read hardware data over SSH" was ticked. A
+  BMC is not the node's OS, so NTP state stayed unknown and Fix could never work. Both now run on the node's own
+  OS as root with Depl0y's SSH key, at the address Proxmox reports for the node, through the API node when the
+  node cannot be reached directly, with host keys pinned as for host upgrades. Each fix step runs once and its
+  exit status is logged; a failed SSH connection stops the fix with a short reason.
+- **A failed NTP read no longer blocks drift alerts from resolving.** When the node's clock was read through the
+  Proxmox API but SSH failed, the row was marked as an error, and an alert only resolves on a row without one. The
+  reason now shows under the "unknown" NTP state instead, and the address column shows the node's address.
+
+## [2.2.137] - 2026-12-17 🧹 BMC page: SSH pill and last-known readings
+
+### Changed
+
+- **The "SSH" pill and tile follow the stored setting.** They showed on every server, because the page puts every
+  server in "SSH mode". They now mark only servers with **Also read hardware data over SSH** ticked (Edit BMC), and
+  the tile is labelled "SSH Enabled".
+- **An unreachable server no longer shows its last "OK" as current.** Its card drops the kept health pill (as the
+  table row already did), its power state is dimmed with a "Last known reading" tooltip in the card and the table,
+  and the "Critical" badge no longer repeats what "Unreachable" says.
+
+## [2.2.136] - 2026-12-17 🚨 BMC page shows unreachable servers again
+
+### Fixed
+
+- **Hardware page never showed a server as unreachable.** When a BMC poll fails, the poller keeps the last readings
+  (health often still "OK") and records the error. Every place that should show it (the card and table badges,
+  the Unreachable tile and its filter, the alert bar, and the health-issues panel) also required the server not
+  to be in "SSH mode", and the page puts every server in that mode. They all now show a failed poll. The
+  health-issues panel also checked for "BMC Unreachable" only after returning early on "OK" health, so it could
+  never list it. "Pending first poll…" appears again for a server with no poll result yet.
+
+## [2.2.135] - 2026-12-17 🖥️ BMC polling: SSH only where there is an OS
+
+### Fixed
+
+- **Editing a BMC switched SSH polling back on.** The Edit BMC form (Hardware → Edit BMC) always sent
+  `idrac_use_ssh: true`, with no control to see or change it. Each edit therefore re-enabled SSH polling of the BMC's
+  address, which serves no OS shell. The poller then tried SSH every two minutes; on older iDRACs every attempt
+  waited for a timeout and logged a warning. The form now has an **Also read hardware data over SSH** checkbox that
+  shows the stored setting and saves what it shows.
+- **A BMC's own SSH no longer counts as hardware data.** If the BMC's SSH accepted the login (newer iDRACs do), its
+  empty answers were taken as success, and the poller recorded the server as powered on and healthy whenever
+  Redfish failed. SSH hardware data now requires a Linux shell; otherwise the attempt fails and is logged.
+
+### After updating
+
+- Servers whose BMC address is not the server's own OS should have **Also read hardware data over SSH** unticked
+  (Hardware → Edit BMC). Redfish keeps working either way.
+
+## [2.2.134] - 2026-12-17 🧭 Roadmap check accepts squash merges
+
+### Fixed
+
+- **Development status check on `main` failed after squash merges.** GitHub's squash message lists every commit's
+  `Roadmap:` trailer, so `Roadmap: none` can stand next to real item ids; the check reported "none" as an unknown
+  item (PR #77's merge commit). `none` is now ignored when other ids are present; unknown ids still fail.
+
+### Notes
+
+- Production installs updated to 2.2.133 by the 2.2.132 updater get the backend's private `/tmp` (`PrivateTmp=true`)
+  with this update: the unit migration ships in the updater, which takes effect from the update after it is
+  installed.
+
+## [2.2.133] - 2026-12-17 🔒 Hardening follow-ups
+
+Follow-ups from the 2.2.132 audit. Every fix has a regression test that fails on 2.2.132.
+
+### Security
+
+- **Cloud-image setup no longer points admins at a root script in `/tmp`.** Settings, the documentation page and a
+  deployment error told administrators to run `sudo /tmp/enable_cloud_images.sh`. Depl0y has never created that
+  file, so anyone with a local account could have placed a script there for an administrator to run as root. Every
+  instruction now points to the in-app setup (Settings → Cloud Image Setup → Enable Cloud Images Now).
+- **The Proxmox root password stays off the command line.** Cloud-image and cluster SSH setup passed it to
+  `sshpass -p`, where any local user could read it in the process list while the command ran. It now goes to
+  `sshpass -e` in the environment.
+- **The backend has a private `/tmp`** (`PrivateTmp=true`): new installs get it from `install.sh`, and the updater
+  adds it to existing installs' service unit. A failed update restores the previous unit with everything else.
+- **`uninstall.sh` no longer runs `rm -rf /tmp/depl0y*` as root.** It removes only the file names older versions
+  used, only when root or the `depl0y` user owns them, and never through a symlink.
+
+### Fixed
+
+- **Settings → Enable inter-node SSH always failed with HTTP 500.** Its first check passed both `capture_output` and
+  `stderr` to `subprocess.run`, which Python rejects before running anything.
+
+### Changed
+
+- Code-quality debt baselines lowered (`ruff_security` 243 → 241, `bandit_low` 272 → 270).
+
 ## [2.2.132] - 2026-12-17 🛡️ Security and code-quality program
 
 Automated security and quality checks on every pull request, a weekly audit, baselines that new code must not
@@ -1813,7 +1908,7 @@ Net: **46 items → 25 visible + 7 behind More**. Section structure and persiste
 
 ### Clarified (not code)
 - **PBS sync jobs from pbs1 → pbs2 don't exist at the PBS level.** Verified both servers directly with ticket-auth:
-  - pbs1 (192.168.22.8): `/config/sync=[]`, `/admin/sync=[]`
+  - pbs1 (192.0.2.8): `/config/sync=[]`, `/admin/sync=[]`
   - pbs2 (10.0.0.4): `/config/sync=[]`, `/admin/sync=[]`, **`/config/remote=[]`**
   Neither PBS has any sync job *or* a configured remote. Whatever the UI showed — PBS itself is empty. The Create-Sync-Job flow (v2.2.30) must have either failed to save or was not actually submitted. Try it again: PBS Management → Add Server (re-add pbs2 if not already registered), then use the **+ Create Sync Job** button on pbs1's card. First pick the remote (it'll scan pbs2's datastores), then the local datastore, schedule, Save.
   Network view of Topology: hard-refresh the page and look at the **View** toggle in the top-left toolbar — three buttons: **Infrastructure · Network · Combined**.
@@ -1920,7 +2015,7 @@ Net: **46 items → 25 visible + 7 behind More**. Section structure and persiste
 - **Graceful empty state** when the agent isn't responding — lists the 3 steps to enable it (turn on QEMU Guest Agent in Options → install `qemu-guest-agent` in the guest → reboot).
 
 ### Verified
-- VM 120 (Ubuntu 24.04) on pve2: hostname=ubuntu, kernel 6.8.0-106-generic, eth0 at 192.168.22.69, 3 filesystems, qemu-guest-agent 8.2.2.
+- VM 120 (Ubuntu 24.04) on pve2: hostname=ubuntu, kernel 6.8.0-106-generic, eth0 at 192.0.2.69, 3 filesystems, qemu-guest-agent 8.2.2.
 
 ## [2.2.35] - 2026-04-21 🌗 PCIPassthrough dark-mode contrast
 
@@ -2148,7 +2243,7 @@ Result: the CPU / Memory card alone dropped from ~12 buttons + 6 "Current:" span
 ## [2.2.10] - 2026-04-18 🖧 iDRAC Management: Remove Proxmox Datacenter Entries
 
 ### Fixed
-- **Proxmox datacenter (ProxmoxHost) entries removed from iDRAC/iLO Management** — `pve.agit8or.net` and similar cluster connection endpoints were appearing in the hardware management list. ProxmoxHosts are cluster API endpoints, not physical servers. Individual physical servers are represented by ProxmoxNodes, which already have their own per-node iDRAC entries. The iDRAC/iLO page now shows: ProxmoxNodes (physical servers), PBS servers, and standalone BMCs only
+- **Proxmox datacenter (ProxmoxHost) entries removed from iDRAC/iLO Management** — `pve.example.net` and similar cluster connection endpoints were appearing in the hardware management list. ProxmoxHosts are cluster API endpoints, not physical servers. Individual physical servers are represented by ProxmoxNodes, which already have their own per-node iDRAC entries. The iDRAC/iLO page now shows: ProxmoxNodes (physical servers), PBS servers, and standalone BMCs only
 
 ---
 

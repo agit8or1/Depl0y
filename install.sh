@@ -527,6 +527,8 @@ EnvironmentFile=${ENV_FILE}
 ExecStart=/opt/depl0y/backend/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=10
+# Own /tmp: other local users cannot see, pre-create or swap the backend's temp files.
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

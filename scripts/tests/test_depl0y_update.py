@@ -202,5 +202,55 @@ class NginxTests(Base):
         self.assertIn("not enabled", r.stdout)
 
 
+
+UNIT = """[Unit]
+Description=Depl0y Backend API
+
+[Service]
+Type=simple
+User=depl0y
+ExecStart=/opt/depl0y/backend/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+class UnitHardeningTests(Base):
+    """migrate_unit adds PrivateTmp=true to existing installs' service units (new
+    installs get it from install.sh); a failed update restores the previous unit."""
+
+    def unit(self, text):
+        path = self.dir / "depl0y-backend.service"
+        path.write_text(text)
+        return path
+
+    def test_adds_private_tmp_to_the_service_section(self):
+        path = self.unit(UNIT)
+        r = self.bash(f'unit_hardening_missing "{path}" && echo MISSING; unit_add_hardening "{path}"; '
+                      f'unit_hardening_missing "{path}" || echo DONE')
+        self.assertEqual(r.stdout.split(), ["MISSING", "DONE"])
+        lines = path.read_text().splitlines()
+        self.assertEqual(lines[lines.index("[Service]") + 1], "PrivateTmp=true")
+        self.assertEqual(path.read_text().count("PrivateTmp"), 1)
+        self.assertLess(lines.index("PrivateTmp=true"), lines.index("[Install]"))
+
+    def test_idempotent_and_respects_an_explicit_setting(self):
+        for setting in ("PrivateTmp=true", "PrivateTmp=false"):
+            text = UNIT.replace("Type=simple", f"Type=simple\n{setting}")
+            path = self.unit(text)
+            r = self.bash(f'unit_hardening_missing "{path}" && echo MISSING; unit_add_hardening "{path}"')
+            self.assertEqual(r.stdout.strip(), "")
+            self.assertEqual(path.read_text(), text)
+
+    def test_install_sh_units_already_have_it(self):
+        install = (SCRIPT.parent.parent / "install.sh").read_text()
+        unit = re.search(r"cat > /etc/systemd/system/depl0y-backend.service << SVCEOF\n(.*?)\nSVCEOF", install, re.S)
+        self.assertIsNotNone(unit)
+        path = self.unit(unit.group(1))
+        r = self.bash(f'unit_hardening_missing "{path}" && echo MISSING || echo PRESENT')
+        self.assertEqual(r.stdout.strip(), "PRESENT")
+
+
 if __name__ == "__main__":
     unittest.main()

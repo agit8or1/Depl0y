@@ -268,6 +268,13 @@ class Reconciliation(unittest.TestCase):
         self.assertIsNone(self.check("Fix\n\nRoadmap: bmc.ilo, proxmox.endpoint-registration", ["backend/app/x.py"]))
         self.assertIn("unknown item", self.check("Fix\n\nRoadmap: bmc.nope", ["backend/app/x.py"]))
 
+    def test_squash_merge_combines_none_with_item_ids(self):
+        # GitHub's squash message lists every commit's trailer (e.g. PR #77).
+        msg = "Hardening (#77)\n\n* a\n\nRoadmap: bmc.ilo\n\n* b\n\nRoadmap: none\n"
+        self.assertIsNone(self.check(msg, ["backend/app/x.py"]))
+        self.assertIn("unknown item(s): bmc.nope",
+                      self.check(msg.replace("bmc.ilo", "bmc.nope"), ["backend/app/x.py"]))
+
     def test_bots_are_exempt(self):
         self.assertIsNone(self.check("regen", ["backend/app/x.py"], author="github-actions[bot]"))
         self.assertIsNone(self.check("bump", ["frontend/src/x.js"], author="dependabot[bot]"))

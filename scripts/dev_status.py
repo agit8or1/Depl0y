@@ -631,9 +631,9 @@ def check_commit(message: str, author: str, files: list[str], known_ids: set[str
             "'Roadmap: none' trailer, or update the feature's fields"
         )
     ids = [x.strip() for x in ",".join(m).split(",") if x.strip()]
-    if [i.lower() for i in ids] == ["none"]:
-        return None
-    unknown = [i for i in ids if i not in known_ids]
+    # A squash merge concatenates its commits' trailers, so "none" can stand next to
+    # real item ids: it only means one of those commits touched no feature.
+    unknown = [i for i in ids if i.lower() != "none" and i not in known_ids]
     if unknown:
         return f"Roadmap trailer names unknown item(s): {', '.join(unknown)}"
     return None

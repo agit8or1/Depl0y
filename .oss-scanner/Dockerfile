@@ -3,9 +3,9 @@
 # security audit afterwards runs offline, so every dependency is installed here.
 FROM python:3.13-bookworm
 
-# Node 22 for the Vue/Vite frontend (vite 8 needs Node >= 20.19).
-COPY --from=node:22-bookworm /usr/local/bin/node /usr/local/bin/node
-COPY --from=node:22-bookworm /usr/local/lib/node_modules /usr/local/lib/node_modules
+# Node 24 (LTS) for the Vue/Vite frontend (vite 8 needs Node >= 20.19).
+COPY --from=node:24-bookworm /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24-bookworm /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 

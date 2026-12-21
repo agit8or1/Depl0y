@@ -10,10 +10,10 @@
 # critical advisories, dropped Python 3.10.
 
 # FastAPI and web framework
-fastapi==0.168.1
-uvicorn[standard]==0.57.0
-python-multipart==0.0.34
-starlette==1.10.0
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+starlette==1.11.0
 
 # Database
 sqlalchemy==2.1.10
@@ -31,7 +31,7 @@ PyJWT==2.15.1
 pyasn1>=0.6.5
 passlib[bcrypt]==1.9.6
 pyotp==2.12.5
-qrcode==8.2
+qrcode==8.3.1
 # >=13.0.0: every earlier release carries critical advisories (e.g. GHSA-8g5g-8vmr-9782,
 # GHSA-w889-685w-c8fh). 13.0.0 requires Python >= 3.11.
 pillow>=13.0.0

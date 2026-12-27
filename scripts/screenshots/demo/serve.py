@@ -1,15 +1,40 @@
-"""Serve the built Depl0y SPA and proxy /api/v1 to the demo backend."""
+"""Serve the built Depl0y SPA and proxy /api/v1 to the demo backend.
+
+    serve.py <frontend/dist> <backend base URL, e.g. http://127.0.0.1:8010> <port>
+"""
 import os
+import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from socketserver import ThreadingMixIn
 
-DIST = os.path.realpath(sys.argv[1])
-BACKEND = sys.argv[2]
-PORT = int(sys.argv[3])
+DIST = ""
+BACKEND = ""
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length"}
+
+# The only request targets forwarded to the backend: /api/v1, then path segments and an
+# optional query made of RFC 3986 characters (pchar, plus "/" and "?" in the query). No
+# scheme, authority, fragment, backslash, whitespace or control character can match, so
+# the target can only ever be a path on BACKEND.
+_SEGMENT = r"[A-Za-z0-9._~!$&'()*+,;=:@%-]+"
+API_TARGET = re.compile(rf"/api/v1(?:/{_SEGMENT})*/?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?")
+
+
+def upstream_url(backend, target):
+    """The backend URL for a request target, or None if it must not be proxied.
+
+    Besides the allow-list, any "." or ".." segment, literal or percent-encoded, is
+    refused, so the path cannot climb out of /api/v1.
+    """
+    if not isinstance(target, str) or not API_TARGET.fullmatch(target):
+        return None
+    path = target.partition("?")[0]
+    if any(urllib.parse.unquote(seg) in (".", "..") for seg in path.split("/")):
+        return None
+    return backend + target
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -21,13 +46,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _proxy(self, method):
         # Only the API is proxied, for every method; the path stays relative to BACKEND.
-        if not self.path.startswith("/api/") or "/../" in self.path or "\\" in self.path:
+        url = upstream_url(BACKEND, self.path)
+        if url is None:
             self.send_error(404)
             return
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
-        req = urllib.request.Request(BACKEND + self.path, data=body,
+        req = urllib.request.Request(url, data=body,
                                      headers=headers, method=method)
         try:
             # Reviewed (B310): proxies /api/ to the local BACKEND only
@@ -73,4 +99,12 @@ class Server(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
-Server(("127.0.0.1", PORT), Handler).serve_forever()
+def main(argv):
+    global DIST, BACKEND
+    DIST = os.path.realpath(argv[1])
+    BACKEND = argv[2].rstrip("/")
+    Server(("127.0.0.1", int(argv[3])), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main(sys.argv)

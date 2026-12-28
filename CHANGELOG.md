@@ -5,6 +5,12 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.141] - 2026-12-28
+
+### Dependencies
+
+- Refresh the backend dependency group while retaining the universal Python lock for supported platforms. Keep pip and setuptools pinned with hashes so that installs upgrade older copies in existing environments. Add a regression test for both tool pins.
+
 ## [2.2.140] - 2026-12-18 🔒 Screenshot demo proxy forwards only /api/v1
 
 ### Security

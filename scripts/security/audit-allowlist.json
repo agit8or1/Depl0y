@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "id": "CVE-2026-137940",
+    "aliases": [
+      "GHSA-rr9w-vmjp-9cg9"
+    ],
+    "package": "pillow",
+    "reason": "No fixed Pillow release exists yet (affects <= 13.0.0, the latest). Medium: a crash in ImageMath integer division or modulo. Neither Depl0y nor its installed dependencies call ImageMath; tests/test_dependency_security.py fails if backend/app starts to. Upgrade when a fixed release ships.",
+    "owner": "Depl0y maintainer",
+    "review_by": "2027-01-28"
+  }
+]

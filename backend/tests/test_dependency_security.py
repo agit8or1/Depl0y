@@ -7,6 +7,7 @@ TLS pinning, Paramiko keys) and pyasn1 (BER/DER decoding).
 import base64
 import datetime
 import io
+import pathlib
 import socket
 import ssl
 import threading
@@ -68,6 +69,16 @@ def test_pillow_decompression_bomb_guard_is_active():
     data[29:33] = zlib.crc32(bytes(data[12:29])).to_bytes(4, "big")
     with pytest.raises(Image.DecompressionBombError):
         Image.open(io.BytesIO(bytes(data)))
+
+
+def test_app_does_not_use_pillow_imagemath():
+    # CVE-2026-137940 (no fixed release yet) is accepted in
+    # scripts/security/audit-allowlist.json only because ImageMath is never used.
+    app = pathlib.Path(__file__).resolve().parents[1] / "app"
+    sources = list(app.rglob("*.py"))
+    assert sources, "no application sources found"
+    users = [str(f.relative_to(app)) for f in sources if "ImageMath" in f.read_text(encoding="utf-8")]
+    assert users == []
 
 
 def test_qr_code_png_for_2fa_enrolment():

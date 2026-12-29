@@ -1,7 +1,7 @@
 # Code-quality and security tools for CI (.github/workflows/quality.yml and
 # weekly-audit.yml). Not shipped with Depl0y. Locked with hashes into
 # requirements.txt by scripts/quality/lock.sh; Dependabot proposes updates.
-ruff==0.17.7
+ruff==0.17.8
 bandit==1.9.4
 zizmor==1.33.1
 actionlint-py==1.7.12.25

@@ -148,7 +148,8 @@ machine are not comparable.
 ## Exceptions
 
 Every suppression has a reason in place, and the list below is reviewed by the
-maintainer at each monthly review. Review date for all current entries: 2027-06-17.
+maintainer at each monthly review. Review date for all current entries: 2027-06-17,
+unless the entry gives an earlier one.
 
 | Where | What | Why |
 |---|---|---|
@@ -161,6 +162,7 @@ maintainer at each monthly review. Review date for all current entries: 2027-06-
 | `frontend/eslint.config.mjs`: two `vue/` naming rules | single-word view names, `<Header>`/`<Line>` | project convention; PascalCase SFC tags always resolve to components |
 | `.gitleaks.toml` allowlist | documentation placeholders, integrity hashes | each entry checked against the file contents |
 | `dev-status.yml`: zizmor `artipacked` | persisted checkout credentials | that job pushes the regenerated status files to `main` |
+| `scripts/security/audit-allowlist.json`: CVE-2026-137940 (Pillow) | dependency audit | no fixed release yet; the flaw is in `ImageMath`, which Depl0y does not use (enforced by `test_dependency_security.py`). The audit fails again after 2027-01-28 |
 
 ## ExploitHound
 

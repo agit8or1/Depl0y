@@ -13,6 +13,7 @@ import ssl
 import threading
 import zlib
 from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 from packaging.version import Version
@@ -25,6 +26,18 @@ FLOORS = {"pillow": "13.0.0", "pyasn1": "0.6.5", "cryptography": "50.0.0", "requ
 @pytest.mark.parametrize("dist,floor", sorted(FLOORS.items()))
 def test_installed_version_is_patched(dist, floor):
     assert Version(version(dist)) >= Version(floor), f"{dist} {version(dist)} < {floor}"
+
+
+def test_lock_pins_install_tools():
+    """A venv may supply older tools even when application dependencies install cleanly."""
+    lock = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8")
+    lines = lock.replace("\\\n", " ").splitlines()
+    for name, minimum in (("pip", "26.2"), ("setuptools", "84.1.0")):
+        pins = [line.split() for line in lines if line.startswith(f"{name}==")]
+        assert len(pins) == 1, f"expected one universal {name} pin"
+        pin, *hashes = pins[0]
+        assert Version(pin.split("==")[1]) >= Version(minimum)
+        assert hashes and all(item.startswith("--hash=sha256:") for item in hashes)
 
 
 # ── Pillow ───────────────────────────────────────────────────────────────────

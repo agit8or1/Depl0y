@@ -10,10 +10,10 @@
 # critical advisories, dropped Python 3.10.
 
 # FastAPI and web framework
-fastapi==0.168.1
-uvicorn[standard]==0.57.0
-python-multipart==0.0.34
-starlette==1.10.0
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+starlette==1.11.2
 
 # Database
 sqlalchemy==2.1.10
@@ -31,7 +31,7 @@ PyJWT==2.15.1
 pyasn1>=0.6.5
 passlib[bcrypt]==1.9.6
 pyotp==2.12.5
-qrcode==8.2
+qrcode==8.3.1
 # >=13.0.0: every earlier release carries critical advisories (e.g. GHSA-8g5g-8vmr-9782,
 # GHSA-w889-685w-c8fh). 13.0.0 requires Python >= 3.11.
 pillow>=13.0.0
@@ -75,8 +75,8 @@ pytest==9.2.0
 pytest-asyncio==1.5.0
 httpx==0.29.0
 weasyprint==70.0
-markdown==3.11.4
-apscheduler>=3.10.4
+markdown==3.11.5
+apscheduler>=3.11.4
 geoip2==5.4.0
 
 # pip and setuptools are not imported by the app, but every venv has them (pip runs every
@@ -89,4 +89,4 @@ pip>=26.2
 setuptools>=84.1.0
 
 # AI Reports subsystem
-openai>=3.69.0
+openai>=3.76.1

@@ -29,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Supported: Debian 12 (3.11), Ubuntu 24.04 (3.12), Debian 13 (3.13); container is 3.11.
-        python-version: ["3.11", "3.12", "3.13"]
+        # Supported: Debian 12 (3.11), Ubuntu 24.04 (3.12), Debian 13 (3.13); container is 3.15.
+        python-version: ["3.11", "3.12", "3.13", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

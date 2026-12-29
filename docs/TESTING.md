@@ -9,7 +9,7 @@ project-specific ones are in [CLAUDE.md](../CLAUDE.md).
 
 | Workflow | Runs on | Checks | Fails when |
 |---|---|---|---|
-| [Tests and dependency audit](../.github/workflows/security.yml) | every PR and push to `main`; audits also daily | backend pytest on Python 3.11, 3.12 and 3.13; updater and installer tests; frontend tests and production build; container builds; lockfile matches `requirements.in`; pip-audit (lockfile, declared minimums, installed environment); npm audit; GitHub dependency review on PRs | any test fails; any known vulnerability; a scan does not complete |
+| [Tests and dependency audit](../.github/workflows/security.yml) | every PR and push to `main`; audits also daily | backend pytest on Python 3.11, 3.12, 3.13 and 3.15; updater and installer tests; frontend tests and production build; container builds; lockfile matches `requirements.in`; pip-audit (lockfile, declared minimums, installed environment); npm audit; GitHub dependency review on PRs | any test fails; any known vulnerability; a scan does not complete |
 | [Code quality and static analysis](../.github/workflows/quality.yml) | every PR and push to `main` | Ruff (`ruff.toml`); Bandit (medium and high severity must be zero); code-quality debt ratchet; ESLint; ShellCheck; Hadolint; actionlint; zizmor; gitleaks on the working tree and full history | any finding in an enforced check; any debt metric above its baseline |
 | [CodeQL](../.github/workflows/codeql.yml) | every PR and push to `main`; weekly | Python, JavaScript/Vue and Actions, `security-extended` queries | results appear under Security → Code scanning |
 | [Weekly security and quality audit](../.github/workflows/weekly-audit.yml) | weekly and on demand | everything below, combined into one report | any check FAIL, NOT RUN or UNAVAILABLE |
@@ -61,7 +61,7 @@ report, OSV results and the debt metrics are separate artifacts of the same run.
 ## Running the checks locally
 
 ```bash
-# Backend tests (CI runs them on Python 3.11, 3.12 and 3.13)
+# Backend tests (CI runs them on Python 3.11, 3.12, 3.13 and 3.15)
 cd backend && python -m pytest -q tests
 
 # Frontend tests, lint and build

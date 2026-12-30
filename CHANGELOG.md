@@ -5,6 +5,53 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.149] - Unreleased
+
+Hardening across the whole application, following the review that 2.2.146 started. Details for administrators and
+developers are in `docs/security/`.
+
+### Security
+
+- **Guest options.** Operators can no longer set options that reach the Proxmox node itself: QEMU `args`, hook scripts,
+  bind mounts, PCI, USB and serial devices, features of privileged containers, and backup scripts, paths and retention.
+  Administrators still can. Options that Depl0y does not know are refused.
+- **Other people's guests.** Building a cloud image template no longer deletes or changes a VM that happens to have the
+  same VMID, and joining a cluster no longer removes hosts by name.
+- **Stored guest passwords** are sent only to the VM's own address. Changing the address needs the login again.
+- **Sessions.** Signing out or revoking a session ends its access token at once. Changing your password signs out your
+  other sessions. A password reset by an administrator also revokes the user's API keys.
+- **API keys** can no longer create keys, change the password, change 2FA or end sessions. Administrators can list and
+  revoke the keys of other users.
+- **2FA.** Starting a new setup needs a current code and keeps the old one working until the new one is confirmed.
+- **Secrets at rest.** 2FA secrets and mail, Slack, PagerDuty and webhook secrets are encrypted, VM agent tokens are
+  hashed, and settings responses mask secrets. Existing values are converted at the first start.
+- **Browser.** Guest names, notes and search results are escaped everywhere, and console passwords stay out of URLs.
+- **Images and downloads.** Imported images are inspected and refused if they point at other files. Archives have limits
+  on entries and size. ISO and cloud image downloads refuse the Depl0y server and link-local addresses, have a size limit
+  and verify checksums. Only administrators edit the cloud image list.
+- **BMCs** that moved to another address are followed only if they show the approved certificate.
+- **Installer, updater and containers** have tighter file permissions, and the backend container no longer runs as root.
+- All commands go through one reviewed runner. CI fails if code goes around it or the other shared controls.
+
+### Fixed
+
+- Downloading an ISO by URL did nothing on installs made with recent versions, because a helper script was missing.
+- Slow Proxmox, SSH and mail calls no longer block other requests. Uploads to Proxmox storage are streamed instead of
+  loaded into memory.
+- Saving the integrations page replaced the Slack address with its masked form. Webhook signatures did not always match
+  the body that was sent.
+- The HA-ZFS wizard no longer offers volumes for deletion that only snapshots use.
+- Deleting a user no longer leaves their keys and sessions behind. *Restart backend* works again.
+
+### Changed
+
+- Webhook bodies no longer contain `signature`; use the `X-Depl0y-Signature` header.
+- The reinstall command of a VM agent is valid once, for one hour.
+- `GET /system/health`, `/openapi-summary` and `/llm/catalog` need a login. `GET /health` stays open.
+- The backend container runs as UID 10001: run `chown -R 10001` once on volumes of older setups.
+- The embedded node terminal was removed; use *Node shell*.
+- New dependency: `requests-toolbelt`, for streamed uploads.
+
 ## [2.2.148] - 2026-12-30
 
 ### Fixed

@@ -498,7 +498,8 @@ def restart_backend(
         import time as _time
         _time.sleep(3)
         try:
-            run_local(["systemctl", "restart", "depl0y-backend"], timeout=60)
+            # The exact command that sudoers allows
+            run_local(["/usr/bin/sudo", "-n", "/usr/bin/systemctl", "restart", "depl0y-backend"], timeout=60, check=True)
         except Exception as exc:
             logger.error(f"Restart subprocess failed: {exc}")
 

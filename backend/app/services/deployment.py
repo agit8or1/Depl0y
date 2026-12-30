@@ -1057,7 +1057,8 @@ class DeploymentService:
 
         # A private directory on the node: a fixed name in /tmp could be prepared by someone else
         workdir = on_target(shell("mktemp -d /var/tmp/depl0y-template.XXXXXXXXXX"), check=True).stdout.strip()
-        if not re.fullmatch(r"/var/tmp/depl0y-template\.[A-Za-z0-9]{10}", workdir):
+        # On the node, a private directory that mktemp just made; this only checks its answer
+        if not re.fullmatch(r"/var/tmp/depl0y-template\.[A-Za-z0-9]{10}", workdir):  # nosec B108
             raise RuntimeError("the node returned an unexpected work directory")
         try:
             remote_image = f"{workdir}/{cloud_filename}"

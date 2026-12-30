@@ -228,11 +228,24 @@ listed in [docs/TESTING.md](docs/TESTING.md#exceptions).
   host, set "Unknown hosts" to **Refuse until an admin approves** on both pages
   before adding hosts. New hosts are then held as pending until approved
 
-### File Uploads
-- ISO and cloud image uploads are restricted to specific directories
-- File size limits are enforced
-- File types are validated
-- Malicious files should be prevented, but additional scanning is recommended
+### Secrets at rest
+- Host, BMC and guest passwords, API secrets, TOTP secrets, and mail, Slack, PagerDuty and webhook secrets are
+  encrypted with `ENCRYPTION_KEY`. API keys, refresh tokens and VM agent tokens are stored as hashes. Anyone who can
+  read both the database and `/etc/depl0y/config.env` can decrypt the first group: protect backups of both
+
+### Files and downloads
+- Imported disk images are inspected before use and refused if they point at other files. Archives are extracted
+  within limits on entries, size and free space
+- ISO and cloud image downloads accept http and https only, never the Depl0y server itself or link-local addresses,
+  and check the size limit and the checksum if one is set. Private addresses are allowed, since local mirrors are normal
+- Images are not scanned for malware. Use images from sources you trust
+
+### Services in deployed AI VMs
+- Ollama, ComfyUI and the other services in an AI VM listen on all of its addresses, most without a login. Keep these
+  VMs on a trusted network or put a firewall rule in front of them
+
+More: [architecture](docs/security/architecture.md), [deployment hardening](docs/security/deployment-hardening.md),
+[incident response](docs/security/incident-response.md).
 
 ## Security Updates
 

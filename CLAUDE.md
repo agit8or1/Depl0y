@@ -22,14 +22,29 @@ some of them as root. Before a change is complete, check it against these:
   `{node_id}` path parameters are checked centrally in `get_current_user`; anything else that names a host
   (query, body, other ids) must call `ensure_host_access` or `scope_to_hosts`. `tests/test_host_scoping.py`
   sweeps every route.
-- **Provisioning integrity.** Nothing user-supplied reaches a shell unvalidated: validate against an
-  allow-list, quote every shell layer separately (`shlex.quote`), prefer argument lists to shells, and add a
-  test that runs the generated command. Managed hosts' TLS certificates and SSH host keys stay pinned.
+- **Commands.** Programs start only through `app.services.execution`; text for a shell comes only from its
+  `shell("... {name}", name=value)` with a constant template. Never build a command from an f-string, never use
+  `shell=True`, never put a password in an argument.
+- **Input.** Use the types in `app.core.identifiers` for anything that names a host, node, storage, volume, file or
+  address, and `app.core.guest_options` before a request's options reach the Proxmox API. Check a name against what
+  Proxmox reports when it selects something there.
+- **Files.** Imported disks and archives go through `app.services.disk_image`, downloads from entered addresses through
+  `app.services.downloads`. Both limit size and refuse content that points elsewhere.
+- **Trust.** Managed hosts' TLS certificates and SSH host keys stay pinned; a changed one is never accepted
+  automatically.
+- **Secrets at rest.** `app.core.secret_store`; tokens that only need checking are stored as hashes.
+- **Ownership.** Delete or change a VM only after checking that Depl0y made it; a VMID or name is not proof.
+- **Errors.** `app.core.errors`: no exception text, path or command output in a response.
 - **Upgrade reliability, recovery and rollback.** Releases are signed; `install.sh` and `depl0y-update` verify
   before using anything, work in private directories (never fixed names in `/tmp`), back up code and database,
   and roll back on a failed health check. Migrations must apply to existing databases.
 - **Private state.** Work files belong under `settings.UPLOAD_DIR` (`/var/lib/depl0y`) with mode 0700, not in
   the shared `/tmp`.
+
+The shared controls, how to use them and what they do not cover are described in
+[`docs/security/`](docs/security/secure-development.md). `backend/tests/test_secure_architecture.py` enforces these
+rules in CI. If a rule cannot be followed, add the exception to that test and to the table in `docs/TESTING.md` with its
+reason, scope, compensating control and review date.
 
 ## Quality checks
 

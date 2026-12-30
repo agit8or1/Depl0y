@@ -38,7 +38,7 @@ RUN mkdir -p /app/storage/isos \
 
 # Volumes created by an older image belong to root; fix them once with:
 #   docker compose run --rm --user root --cap-add CHOWN backend chown -R depl0y /app/storage /app/logs
-USER depl0y
+USER 10001
 
 # Expose port
 EXPOSE 8000

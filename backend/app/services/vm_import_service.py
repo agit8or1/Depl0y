@@ -1,15 +1,9 @@
 """VM Import Service - handles OVA/OVF/VMDK/VHD/VHDX import from external platforms"""
 import os
 import re
-import json
-import shlex
 import shutil
-import tarfile
-import zipfile
 import logging
 from app.services.host_ssh import ssh_address
-from app.services.ssh_trust import openssh_options, pve_hop_options
-import subprocess
 import asyncio
 import uuid
 import xml.etree.ElementTree as ET  # kept for type hints (Element) only
@@ -19,7 +13,9 @@ from typing import Dict, Any, Optional, List
 from app.core.config import settings
 from app.core.logsafe import log_safe
 from app.core.errors import PublicError, error_brief
-from app.services.disk_convert import check_node_name, check_storage_id, node_storage
+from app.core.identifiers import check_storage_id
+from app.services import disk_image, execution
+from app.services.disk_convert import node_storage
 
 logger = logging.getLogger(__name__)
 
@@ -226,72 +222,13 @@ def parse_ovf(ovf_path: str) -> Dict[str, Any]:
     return specs
 
 
-def _is_within(base: str, target: str) -> bool:
-    """True iff `target` resolves inside `base` (defeats ../ + absolute paths + symlinks)."""
-    base = os.path.realpath(base) + os.sep
-    resolved = os.path.realpath(target)
-    return (resolved + os.sep).startswith(base) or resolved == base.rstrip(os.sep)
-
-
-def _safe_tar_members(tar: tarfile.TarFile, dest: str):
-    """Yield only tar members that resolve inside `dest` and are regular files / dirs.
-    Rejects: absolute paths, traversal, symlinks, device files, hardlinks — i.e. classic
-    TarSlip vectors that `tarfile.extractall()` would otherwise honour."""
-    for m in tar.getmembers():
-        if m.name.startswith("/") or ".." in m.name.split("/"):
-            logger.warning(f"OVA: rejecting tar member with unsafe name: {m.name!r}")
-            continue
-        if m.issym() or m.islnk() or m.isdev():
-            logger.warning(f"OVA: rejecting non-regular tar member: {m.name!r}")
-            continue
-        target = os.path.join(dest, m.name)
-        if not _is_within(dest, target):
-            logger.warning(f"OVA: rejecting tar member escaping dest: {m.name!r}")
-            continue
-        yield m
-
-
-def _safe_zip_members(zf: zipfile.ZipFile, dest: str):
-    for info in zf.infolist():
-        name = info.filename
-        if name.startswith("/") or ".." in name.split("/"):
-            logger.warning(f"OVA: rejecting zip entry with unsafe name: {name!r}")
-            continue
-        target = os.path.join(dest, name)
-        if not _is_within(dest, target):
-            logger.warning(f"OVA: rejecting zip entry escaping dest: {name!r}")
-            continue
-        yield info
-
-
-def extract_ova(ova_path: str, extract_dir: str) -> Optional[str]:
-    """Extract OVA archive to extract_dir. Returns path to OVF file if found."""
-    ovf_path = None
-    os.makedirs(extract_dir, exist_ok=True)
-    try:
-        with tarfile.open(ova_path, "r") as tar:
-            safe = list(_safe_tar_members(tar, extract_dir))
-            # PEP 706 "data" filter on top of _safe_tar_members (also strips setuid/
-            # special bits). Feature-detected: Python 3.11 before 3.11.4 lacks it.
-            kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
-            # Reviewed (B202): members filtered by _safe_tar_members
-            tar.extractall(extract_dir, members=safe, **kw)  # nosec B202
-    except Exception as e:
-        logger.warning(f"tarfile extraction failed: {e}. Trying zip...")
-        try:
-            with zipfile.ZipFile(ova_path, "r") as zf:
-                for info in _safe_zip_members(zf, extract_dir):
-                    zf.extract(info, extract_dir)
-        except Exception as e2:
-            logger.warning(f"zipfile extraction also failed: {e2}")
-            return None
-
+def extract_archive(archive: str, extract_dir: str) -> Optional[str]:
+    """Extract an OVA (tar) or zip archive. Returns the path of its OVF file, if it has one."""
+    disk_image.extract(archive, extract_dir)
     for fname in sorted(os.listdir(extract_dir)):
         if fname.lower().endswith(".ovf"):
-            ovf_path = os.path.join(extract_dir, fname)
-            break
-
-    return ovf_path
+            return os.path.join(extract_dir, fname)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +245,7 @@ def find_disk_files(directory: str) -> List[str]:
         fpath = os.path.join(directory, fname)
         if not fname.lower().endswith(_DISK_EXTENSIONS):
             continue
-        if not os.path.isfile(fpath):
+        if os.path.islink(fpath) or not os.path.isfile(fpath):
             continue
         # Skip tiny VMDK descriptor-only files (< 10 KB)
         if fname.lower().endswith(".vmdk") and os.path.getsize(fpath) < 10_240:
@@ -326,109 +263,21 @@ def find_disk_files(directory: str) -> List[str]:
     return disks
 
 
-def _qemu_format(disk_path: str) -> str:
-    ext = disk_path.lower()
-    if ext.endswith(".vmdk"):
-        return "vmdk"
-    if ext.endswith(".vhd"):
-        return "vpc"
-    if ext.endswith(".vhdx"):
-        return "vhdx"
-    if ext.endswith(".qcow2"):
-        return "qcow2"
-    # raw / img or unknown → probe with qemu-img
-    try:
-        result = subprocess.run(
-            ["qemu-img", "info", "--output=json", disk_path],
-            capture_output=True, text=True, timeout=30,
-        )
-        if result.returncode == 0:
-            return json.loads(result.stdout).get("format", "raw")
-    except Exception:
-        pass
-    return "raw"
-
-
-async def convert_disk(src_path: str, dst_path: str, job: Dict) -> None:
-    """Convert disk image to qcow2 using qemu-img (async)."""
-    src_fmt = _qemu_format(src_path)
-    if src_fmt == "qcow2" and src_path == dst_path:
+async def prepare_disk(src_path: str, import_dir: str, job: Dict) -> disk_image.DiskImage:
+    """The upload as a qcow2 image that refers to no other file."""
+    image = await asyncio.to_thread(disk_image.inspect, src_path)
+    if image.format == "qcow2":
         job["status_message"] = "Disk already in qcow2 format, skipping conversion..."
-        return
-
-    job["status_message"] = (
-        f"Converting {os.path.basename(src_path)} ({src_fmt} → qcow2)..."
-    )
-    logger.info(f"qemu-img convert: {src_path} ({src_fmt}) → {dst_path}")
-
-    proc = await asyncio.create_subprocess_exec(
-        "qemu-img", "convert",
-        "-f", src_fmt, "-O", "qcow2",
-        src_path, dst_path,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    _, stderr = await proc.communicate()
-    if proc.returncode != 0:
-        err = stderr.decode().strip() or "unknown error"
-        raise RuntimeError(f"qemu-img conversion failed: {err}")
-    logger.info("Disk conversion complete.")
+        return image
+    job["status_message"] = f"Converting {os.path.basename(src_path)} ({image.format} → qcow2)..."
+    target = os.path.join(import_dir, "import-disk.qcow2")
+    await asyncio.to_thread(disk_image.convert_to_qcow2, image, target)
+    return disk_image.DiskImage(target, "qcow2", image.virtual_size)
 
 
-def _disk_virtual_size_gb(disk_path: str) -> int:
-    """Get virtual disk size in GB using qemu-img info."""
-    try:
-        result = subprocess.run(
-            ["qemu-img", "info", "--output=json", disk_path],
-            capture_output=True, text=True, timeout=30,
-        )
-        if result.returncode == 0:
-            info = json.loads(result.stdout)
-            return max(1, int(info.get("virtual-size", 0) // (1024 ** 3)))
-    except Exception:
-        pass
-    return 20
-
-
-# ---------------------------------------------------------------------------
-# SSH helpers
-# ---------------------------------------------------------------------------
-
-def _ssh_run(host_addr: str, command: str, timeout: int = 120) -> subprocess.CompletedProcess:
-    """Run a command on a remote host via SSH (key-based auth, no password)."""
-    return subprocess.run(
-        [
-            "ssh",
-            *openssh_options(host_addr),
-            "-o", "BatchMode=yes",
-            "-o", "ConnectTimeout=30",
-            f"root@{host_addr}",
-            command,
-        ],
-        capture_output=True, text=True, timeout=timeout,
-    )
-
-
-def _get_node_ip(host_addr: str, node_name: str) -> Optional[str]:
-    """Try to discover a cluster node's IP address via corosync config."""
-    name = shlex.quote(f"name: {check_node_name(node_name)}")
-    cmd = f"grep -A3 {name} /etc/pve/corosync.conf | grep ring0_addr | awk '{{print $2}}'"
-    result = _ssh_run(host_addr, cmd, timeout=15)
-    ip = result.stdout.strip()
-    if ip and re.match(r"^\d{1,3}(\.\d{1,3}){3}$", ip):
-        return ip
-    return None
-
-
-def importdisk_command(vmid: int, import_path: str, storage: str) -> str:
-    """`qm importdisk` for a node's shell, each argument quoted."""
-    return shlex.join(["qm", "importdisk", str(int(vmid)), import_path, check_storage_id(storage)])
-
-
-def hop_command(node_name: str, node_ip: str, command: str) -> str:
-    """Run `command` on another cluster node from the API node. The command passes through
-    two shells, so it is quoted once more as a whole."""
-    return f"ssh {pve_hop_options(node_name)} {shlex.quote('root@' + node_ip)} {shlex.quote(command)}"
+def importdisk_command(vmid: int, import_path: str, storage: str) -> execution.ShellCommand:
+    return execution.shell("qm importdisk {vmid} {path} {storage}", vmid=int(vmid), path=import_path,
+                           storage=check_storage_id(storage))
 
 
 # ---------------------------------------------------------------------------
@@ -487,15 +336,11 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
         # ------------------------------------------------------------------ #
         # Step 2: Convert disk to qcow2                                       #
         # ------------------------------------------------------------------ #
-        if primary_disk.lower().endswith(".qcow2"):
-            converted_disk = primary_disk
-        else:
-            converted_disk = os.path.join(import_dir, "import-disk.qcow2")
-            job["progress"] = 10
-            await convert_disk(primary_disk, converted_disk, job)
-
+        job["progress"] = 10
+        image = await prepare_disk(primary_disk, import_dir, job)
+        converted_disk = image.path
         job["progress"] = 40
-        disk_size_gb = _disk_virtual_size_gb(converted_disk)
+        disk_size_gb = image.size_gb
 
         # ------------------------------------------------------------------ #
         # Step 3: Create VM shell in Proxmox                                  #
@@ -628,33 +473,17 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
             import_path = f"/var/lib/vz/template/iso/{disk_filename}"
             importdisk_cmd = importdisk_command(vmid, import_path, storage)
 
-            disk_imported = False
-            ssh_result = await asyncio.to_thread(_ssh_run, ssh_address(host), importdisk_cmd, timeout=600)
+            # The image was uploaded to this node's own storage, and the VM is there too
+            def on_target(command, timeout):
+                return execution.run_on_cluster_node(ssh_address(host), node.node_name, command, timeout=timeout, check=True)
 
-            if ssh_result.returncode == 0:
+            try:
+                await asyncio.to_thread(on_target, importdisk_cmd, 3600)
                 disk_imported = True
-                logger.info(f"importdisk succeeded: {ssh_result.stdout}")
-            else:
-                logger.warning(
-                    f"SSH to {host.hostname} failed (rc={ssh_result.returncode}): "
-                    f"{ssh_result.stderr}. Trying cluster node..."
-                )
-                node_ip = await asyncio.to_thread(_get_node_ip, host.hostname, node.node_name)
-                if node_ip:
-                    hop_cmd = hop_command(node.node_name, node_ip, importdisk_cmd)
-                    ssh_result2 = await asyncio.to_thread(_ssh_run, ssh_address(host), hop_cmd, timeout=600)
-                    if ssh_result2.returncode == 0:
-                        disk_imported = True
-                        logger.info(f"importdisk via hop succeeded: {ssh_result2.stdout}")
-                    else:
-                        logger.warning(f"Hop SSH also failed: {ssh_result2.stderr}")
-
-            if not disk_imported:
+            except Exception as e:
+                disk_imported = False
                 job["manual_import_cmd"] = importdisk_cmd
-                logger.warning(
-                    "Could not run importdisk via SSH. "
-                    f"Manual command: {importdisk_cmd}"
-                )
+                logger.warning(f"Could not run importdisk on {node.node_name}: {e}")
 
             # ---------------------------------------------------------------- #
             # Step 6: Attach imported disk to VM                               #
@@ -677,7 +506,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
 
                 # Cleanup ISO storage copy
                 try:
-                    await asyncio.to_thread(_ssh_run, ssh_address(host), shlex.join(["rm", "-f", import_path]), timeout=30)
+                    await asyncio.to_thread(on_target, execution.shell("rm -f -- {path}", path=import_path), 30)
                 except Exception:
                     pass
 

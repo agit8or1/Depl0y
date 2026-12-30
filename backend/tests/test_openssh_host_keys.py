@@ -182,22 +182,22 @@ def test_hazfs_verifies_node_and_jump(monkeypatch):
     assert ("10.0.0.5", "10.0.0.4") in checked and ("10.0.0.4", None) in checked
 
 
-def test_vm_import_ssh_is_verified(monkeypatch):
-    from app.services import vm_import_service
+def test_shared_ssh_runner_is_verified(monkeypatch):
+    from app.services import execution
     checked = []
     monkeypatch.setattr(ssh_trust, "ensure_host_key", lambda h, p=22, scan_via=None: checked.append(h))
-    argvs = _capture_runs(monkeypatch, vm_import_service)
-    vm_import_service._ssh_run("10.0.0.4", "qm list")
+    argvs = _capture_runs(monkeypatch, execution)
+    execution.run_ssh("10.0.0.4", execution.shell("qm list"), timeout=5)
     assert checked == ["10.0.0.4"] and "StrictHostKeyChecking=yes" in argvs[0]
 
 
 def test_changed_key_stops_the_command_from_running(monkeypatch):
-    from app.services import vm_import_service
+    from app.services import execution
 
     def changed(h, p=22, scan_via=None):
         raise HostKeyChangedError("changed", h, p, "SHA256:x")
     monkeypatch.setattr(ssh_trust, "ensure_host_key", changed)
-    argvs = _capture_runs(monkeypatch, vm_import_service)
+    argvs = _capture_runs(monkeypatch, execution)
     with pytest.raises(HostKeyChangedError):
-        vm_import_service._ssh_run("10.0.0.4", "qm list")
+        execution.run_ssh("10.0.0.4", execution.shell("qm list"), timeout=5)
     assert argvs == []

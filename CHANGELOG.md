@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **minimatch → 11.0.25** (CVE-2026-162207, GHSA-p9q2-3w37-w9wr, medium). A crafted glob pattern could block Node.js
+  for seconds. Only the frontend's lint and test tools use it; it is not part of the shipped app.
 - **Known, accepted: Pillow CVE-2026-137940 (medium).** A crash in Pillow's `ImageMath` module affects every
   release up to 13.0.0, the latest, so there is no fixed version to install. Depl0y does not use `ImageMath`, and a
   test now fails if the backend starts to. The dependency audit accepts the advisory until 2027-01-28, then fails

@@ -204,8 +204,8 @@ and `ENCRYPTION_KEY` into `/etc/depl0y/config.env`, installs the
 checks it against the release's minisign-signed `SHA256SUMS` (see
 [Verifying releases](SECURITY.md#verifying-releases)), so github.com must be reachable.
 
-Then open `http://<server-ip>/` and sign in with `admin` / `admin`.
-**Change that password immediately** and enable TOTP.
+Then open `http://<server-ip>/` and sign in as `admin` with the random password
+that the installer shows at the end. Change it after the first sign-in and enable TOTP.
 
 > **Would rather not run it yourself?** MSPReboot offers managed hosting and
 > commercial support for Depl0y — see [mspreboot.com](https://mspreboot.com).
@@ -353,9 +353,9 @@ does the same and preserves the existing `ENCRYPTION_KEY`.
 
 ```bash
 sudo systemctl stop depl0y-backend
-sudo tar czf depl0y-backup-$(date +%F).tar.gz \
+sudo sh -c 'umask 077; tar czf depl0y-backup-$(date +%F).tar.gz \
     /etc/depl0y/config.env \
-    /var/lib/depl0y/db/depl0y.db
+    /var/lib/depl0y/db/depl0y.db'
 sudo systemctl start depl0y-backend
 ```
 

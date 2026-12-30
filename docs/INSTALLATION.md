@@ -12,8 +12,8 @@ less install.sh          # read it before running it
 sudo bash install.sh
 ```
 
-Then open `http://<server-ip>/` and sign in with `admin` / `admin`, changing that
-password immediately.
+Then open `http://<server-ip>/` and sign in as `admin` with the
+random password that the installer showed at the end. Change it after the first sign-in.
 
 **Python 3.11 or newer is required** (since 2.2.124: Pillow 13, the first release
 without critical advisories, dropped 3.10). Ubuntu 24.04 and Debian 12/13 ship it.

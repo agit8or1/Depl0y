@@ -49,9 +49,10 @@ current application bundle, writes `/etc/depl0y/config.env` with freshly
 generated `SECRET_KEY` and `ENCRYPTION_KEY` values, installs the
 `depl0y-backend` systemd unit, and configures nginx as the reverse proxy.
 
-When it finishes, open `http://<server-ip>/` and sign in with `admin` / `admin`.
+When it finishes, open `http://<server-ip>/` and sign in as `admin` with the
+random password shown at the end of the installation.
 
-> **Change the admin password immediately**, then enable TOTP under
+> **Change the admin password** after the first sign-in, then enable TOTP under
 > **Settings → User Profile**.
 
 Re-running the installer on an existing server upgrades in place and keeps the

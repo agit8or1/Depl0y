@@ -9,11 +9,12 @@ from pathlib import Path
 
 import create_admin
 import pytest
+from sqlalchemy import text
 
 from app.core.database import SessionLocal, engine
 from app.core.security import get_password_hash, verify_password
 from app.models import User, UserRole
-from app.models.database import Base
+from app.models.database import Base, SystemSettings
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -38,8 +39,8 @@ PASSWORD = "Random-Passw0rd-123"
 
 @pytest.fixture(autouse=True)
 def typed(monkeypatch):
-    def give(text):
-        monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    def give(line):
+        monkeypatch.setattr("sys.stdin", io.StringIO(line))
     give(PASSWORD + "\n")
     return give
 
@@ -87,15 +88,15 @@ def test_explicit_reset(db, capsys):
     assert _state(db)[1] == other
 
 
-@pytest.mark.parametrize("text", ["", "\n", "admin\n", "x" * 73 + "\n"])
-def test_a_missing_or_weak_password_changes_nothing(db, typed, text):
-    typed(text)
+@pytest.mark.parametrize("line", ["", "\n", "admin\n", "x" * 73 + "\n"])
+def test_a_missing_or_weak_password_changes_nothing(db, typed, line):
+    typed(line)
     assert create_admin.main([]) == 1
     assert _state(db) == []
     db.add(User(username="admin", email="a@example.com", hashed_password="x", role=UserRole.ADMIN, totp_enabled=True))
     db.commit()
     before = _state(db)
-    typed(text)
+    typed(line)
     assert create_admin.main(["--reset"]) == 1
     assert _state(db) == before
 
@@ -114,3 +115,14 @@ def test_installer_resets_only_on_request():
     assert code.index("create_admin.py --reset") > guard
     assert "/dev/urandom" in code and 'create_admin.py "' not in code
     assert "hashed_password" not in code and "admin / admin" not in code
+
+
+def test_installer_can_store_the_version_in_the_real_table(db):
+    """updated_at has no database default: leaving it out made the statement fail unnoticed."""
+    script = (ROOT / "install.sh").read_text()
+    statement = re.search(r"INSERT OR REPLACE INTO system_settings.*?;", script, re.S).group(0)
+    for version in ("1.0.0", "2.0.0"):
+        db.execute(text(statement.replace("${DEPL0Y_VERSION}", version)))
+        db.commit()
+        db.expire_all()
+        assert db.query(SystemSettings).filter_by(key="app_version").one().value == version

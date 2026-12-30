@@ -636,9 +636,9 @@ sudo -u depl0y sqlite3 /var/lib/depl0y/db/depl0y.db "CREATE TABLE IF NOT EXISTS 
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );" 2>/dev/null || true
 
-sudo -u depl0y sqlite3 /var/lib/depl0y/db/depl0y.db "INSERT OR REPLACE INTO system_settings (key, value, description) VALUES
-    ('app_version', '${DEPL0Y_VERSION}', 'Current application version'),
-    ('app_name', 'Depl0y', 'Application name');" 2>/dev/null || true
+sudo -u depl0y sqlite3 /var/lib/depl0y/db/depl0y.db "INSERT OR REPLACE INTO system_settings (key, value, description, updated_at) VALUES
+    ('app_version', '${DEPL0Y_VERSION}', 'Current application version', CURRENT_TIMESTAMP),
+    ('app_name', 'Depl0y', 'Application name', CURRENT_TIMESTAMP);" || echo "⚠️  Could not store the version number"
 
 echo "✓ System settings initialized"
 

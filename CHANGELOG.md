@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Disk conversion ignored the chosen storage and always wrote to `/var/lib/vz/images` on the node serving the API. It
   now runs on the chosen node and writes to the chosen storage, and finds disks in VM folders and ISO storage.
+- `install.sh` did not store the new version number, so an install upgraded with it could keep showing the old one.
+
+### Dependencies
+
+- `glob` 14.0.9 (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, both medium). Used by the frontend tests only, not shipped.
 
 ### Changed
 

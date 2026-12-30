@@ -609,10 +609,19 @@ fi
 echo ""
 echo "👤 Checking the administrator account..."
 cd /opt/depl0y/backend
-if ! ADMIN_RESULT=$(sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py); then
+# Used for a new account or a requested reset only. Passed on standard input, never as an argument.
+NEW_ADMIN_PASSWORD=$(head -c 15 /dev/urandom | base64 | tr '+/' '-_')
+SHOW_PASSWORD="  Username: admin
+  Password: $NEW_ADMIN_PASSWORD
+  This password is shown only once. Change it after signing in."
+if ! ADMIN_RESULT=$(sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py <<<"$NEW_ADMIN_PASSWORD"); then
     echo "❌ ERROR: Failed to set up the administrator account!"
     echo "Check permissions and database connection."
     exit 1
+fi
+if [[ "$ADMIN_RESULT" == *"Created the administrator account."* ]]; then
+    ADMIN_RESULT="$ADMIN_RESULT
+$SHOW_PASSWORD"
 fi
 echo "$ADMIN_RESULT"
 
@@ -753,7 +762,9 @@ if [ "$RESET_PASSWORD" = true ]; then
     echo "🔐 Resetting admin password..."
 
     cd /opt/depl0y/backend
-    if RESET_RESULT=$(sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py --reset); then
+    if RESET_RESULT=$(sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py --reset <<<"$NEW_ADMIN_PASSWORD"); then
+        RESET_RESULT="$RESET_RESULT
+$SHOW_PASSWORD"
         echo "✓ Password reset complete"
     else
         echo "❌ Password reset failed - please check the error above"
@@ -825,7 +836,7 @@ else
     echo ""
     echo "📚 Next Steps:"
     echo "   1. Access the web interface"
-    echo "   2. Change the default password"
+    echo "   2. Change the password shown above"
     echo "   3. Add your Proxmox host in Settings (if not done)"
     echo "   4. Try the HA Setup Wizard!"
 fi

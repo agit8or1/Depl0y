@@ -3,6 +3,7 @@
 2.2.145 and earlier reset 'admin' to the password "admin", removed its 2FA and re-enabled it
 on every run, so re-running install.sh to upgrade opened the panel to anyone.
 """
+import io
 import re
 from pathlib import Path
 
@@ -32,8 +33,20 @@ def _state(db):
             for u in db.query(User).order_by(User.id)]
 
 
-def _password(capsys):
-    return re.search(r"Password: (\S+)", capsys.readouterr().out).group(1)
+PASSWORD = "Random-Passw0rd-123"
+
+
+@pytest.fixture(autouse=True)
+def typed(monkeypatch):
+    def give(text):
+        monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    give(PASSWORD + "\n")
+    return give
+
+
+def _never_printed(capsys):
+    captured = capsys.readouterr()
+    return PASSWORD not in captured.out + captured.err
 
 
 @pytest.mark.parametrize("username,active", [("admin", True), ("admin", False), ("owner", True)])
@@ -44,15 +57,15 @@ def test_an_upgrade_changes_no_account(db, capsys, username, active):
     before = _state(db)
     assert create_admin.main([]) == 0
     assert _state(db) == before
-    assert "Password:" not in capsys.readouterr().out
+    assert _never_printed(capsys)
 
 
-def test_first_install_creates_a_random_password_once(db, capsys):
+def test_first_install_creates_the_account_once(db, capsys):
     assert create_admin.main([]) == 0
-    password = _password(capsys)
+    assert _never_printed(capsys)
     user = db.query(User).one()
-    assert user.role == UserRole.ADMIN and user.is_active and len(password) >= 20
-    assert verify_password(password, user.hashed_password) and not verify_password("admin", user.hashed_password)
+    assert user.role == UserRole.ADMIN and user.is_active
+    assert verify_password(PASSWORD, user.hashed_password) and not verify_password("admin", user.hashed_password)
     before = _state(db)
     assert create_admin.main([]) == 0
     assert _state(db) == before
@@ -65,13 +78,26 @@ def test_explicit_reset(db, capsys):
     db.commit()
     other = _state(db)[1]
     assert create_admin.main(["--reset"]) == 0
-    password = _password(capsys)
+    assert _never_printed(capsys)
     db.expire_all()
     user = db.query(User).filter_by(username="admin").one()
-    assert verify_password(password, user.hashed_password) and password != "admin"
+    assert verify_password(PASSWORD, user.hashed_password)
     assert user.is_active and not user.totp_enabled and user.totp_secret is None
     assert user.token_version == 4, "existing sessions must end"
     assert _state(db)[1] == other
+
+
+@pytest.mark.parametrize("text", ["", "\n", "admin\n", "x" * 73 + "\n"])
+def test_a_missing_or_weak_password_changes_nothing(db, typed, text):
+    typed(text)
+    assert create_admin.main([]) == 1
+    assert _state(db) == []
+    db.add(User(username="admin", email="a@example.com", hashed_password="x", role=UserRole.ADMIN, totp_enabled=True))
+    db.commit()
+    before = _state(db)
+    typed(text)
+    assert create_admin.main(["--reset"]) == 1
+    assert _state(db) == before
 
 
 def test_reset_without_an_admin_and_bad_arguments_change_nothing(db):
@@ -82,8 +108,9 @@ def test_reset_without_an_admin_and_bad_arguments_change_nothing(db):
 
 def test_installer_resets_only_on_request():
     code = "\n".join(line for line in (ROOT / "install.sh").read_text().splitlines() if not line.lstrip().startswith("#"))
-    assert len(re.findall(r"create_admin\.py\)", code)) == 1
+    assert len(re.findall(r"create_admin\.py <<<", code)) == 1
     assert len(re.findall(r"create_admin\.py --reset", code)) == 1
     guard = code.index('if [ "$RESET_PASSWORD" = true ]; then')
     assert code.index("create_admin.py --reset") > guard
+    assert "/dev/urandom" in code and 'create_admin.py "' not in code
     assert "hashed_password" not in code and "admin / admin" not in code

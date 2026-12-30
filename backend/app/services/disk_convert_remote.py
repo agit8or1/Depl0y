@@ -194,7 +194,7 @@ def publish(temp, name, dir_fd):
     except OSError:
         pass                       # no hard links here (CIFS): reserve the name, then rename over it
     try:
-        os.close(os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o640, dir_fd=dir_fd))
+        os.close(os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=dir_fd))
     except FileExistsError:
         raise Refused("target_exists") from None
     os.rename(temp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
@@ -203,7 +203,7 @@ def publish(temp, name, dir_fd):
 def write_target(src_fd, dir_fd, args, deadline):
     temp = ".depl0y-convert-%s.partial" % args.job
     try:
-        dst_fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o640,
+        dst_fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
                          dir_fd=dir_fd)
     except OSError:
         raise Refused("target_unavailable") from None

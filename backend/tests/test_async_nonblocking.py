@@ -297,9 +297,9 @@ def test_import_job_cancellation_marks_job_and_cleans_up(tmp_path, monkeypatch):
     svc._import_jobs[job_id] = {"status": "queued", "progress": 0, "import_dir": str(import_dir)}
     monkeypatch.setattr(svc, "find_disk_files", lambda d: [os.path.join(d, "disk.vmdk")])
 
-    async def slow_convert(src, dst, job):
+    async def slow(*args, **kwargs):
         await asyncio.sleep(30)
-    monkeypatch.setattr(svc, "convert_disk", slow_convert)
+    monkeypatch.setattr(svc, "prepare_disk", slow)
 
     async def go():
         task = asyncio.create_task(svc.run_import_job(job_id, {}, None))

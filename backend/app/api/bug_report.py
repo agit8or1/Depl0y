@@ -25,7 +25,7 @@ class BugReport(BaseModel):
 
 
 @router.post("/")
-async def submit_bug_report(
+def submit_bug_report(
     bug_report: BugReport,
     current_user: User = Depends(get_current_user),
 ):

@@ -40,6 +40,8 @@ pillow>=13.0.0
 proxmoxer==2.3.0
 # >=2.33.0 fixes PYSEC-2026-2275.
 requests>=2.33.0
+# proxmoxer streams uploads with it; without it a file is loaded into memory and 2 GiB is the limit.
+requests-toolbelt==1.0.0
 websockets>=12.0
 
 # VMware import

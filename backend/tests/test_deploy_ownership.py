@@ -4,6 +4,7 @@
 deleted whatever guest had that VMID, removed Proxmox lock files while tasks were running, and
 deleted a registered host when only its name matched a node of another cluster.
 """
+import json
 import re
 import shlex
 from types import SimpleNamespace as NS
@@ -11,6 +12,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from app.core.database import SessionLocal, engine
+from app.core.errors import PublicError
 from app.models import ProxmoxHost
 from app.models.database import Base
 from app.services import deployment as dep
@@ -58,7 +60,7 @@ def node(monkeypatch, tmp_path):
     image = tmp_path / "noble.img"
     image.write_bytes(b"disk")
     monkeypatch.setattr(ex, "cluster_node_ip", lambda *a: "192.0.2.2")
-    state = NS(commands=[], uploads=[], fail_on=None, disk=None)
+    state = NS(commands=[], uploads=[], fail_on=None, disk=None, info={})
 
     def run_ssh(address, command, **kw):
         assert isinstance(command, ex.ShellCommand) and kw["timeout"]
@@ -69,6 +71,8 @@ def node(monkeypatch, tmp_path):
         if state.fail_on and state.fail_on in words:
             raise ex.CommandFailed("ssh", ex.Result(1, "", "secret /root/path"))
         out = ""
+        if words[0] == "qemu-img":
+            out = json.dumps({"format": "qcow2", "virtual-size": 3 << 30, **state.info})
         if words[0] == "mktemp":
             out = "/var/tmp/depl0y-template.abcDEF1234\n"
         if words[:2] == ["qm", "importdisk"]:
@@ -79,7 +83,7 @@ def node(monkeypatch, tmp_path):
             out = f"name: {NAME}\n{state.disk or ''}\n"
         return ex.Result(0, out, "")
     monkeypatch.setattr(ex, "run_ssh", run_ssh)
-    state.create = lambda **kw: dep.DeploymentService(None)._create_cloud_template_automated(
+    state.create = lambda **kw: dep.DeploymentService(NS(commit=lambda: None, rollback=lambda: None))._create_cloud_template_automated(
         **{"host": HOST, "node": NODE, "template_vmid": 321, "storage": "local-lvm",
            "cloud_image": NS(**{**vars(IMAGE), "storage_path": str(image)}), **kw})
     return state
@@ -88,11 +92,20 @@ def node(monkeypatch, tmp_path):
 def test_template_creation(node):
     node.create()
     done = [" ".join(w[:2]) for w in node.commands]
-    assert done == ["qm create", "mktemp -d", "cat >", "qm importdisk", "rm -rf", "qm config", "qm set", "qm config", "qm template"]
+    assert done == ["qm create", "mktemp -d", "cat >", "qemu-img info", "qm importdisk", "rm -rf", "qm config", "qm set", "qm config", "qm template"]
     assert node.uploads == [b"disk"]
     create = node.commands[0]
     assert create[create.index("--description") + 1] == "Depl0y cloud image template 5"
     assert not any("destroy" in w for w in node.commands)
+
+
+def test_an_image_that_names_other_files_is_not_imported(node):
+    """qm runs as root on the node: a backing file of /etc/shadow would end up in the template."""
+    node.info = {"backing-filename": "/etc/shadow"}
+    with pytest.raises(PublicError):
+        node.create()
+    assert not any(w[:2] == ["qm", "importdisk"] for w in node.commands)
+    assert node.commands[-1][:3] == ["qm", "destroy", "321"]
 
 
 def test_a_vmid_in_use_is_left_alone(node):
@@ -123,8 +136,8 @@ def test_malformed_values_run_nothing(node, field, value):
 
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "-O/x", "ftp://example.com/x"])
 def test_download_url_schemes(node, url):
-    with pytest.raises(ValueError):
-        node.create(cloud_image=NS(**{**vars(IMAGE), "is_downloaded": False, "download_url": url}))
+    with pytest.raises(PublicError):
+        node.create(cloud_image=NS(**{**vars(IMAGE), "is_downloaded": False, "download_url": url, "checksum": None}))
     assert node.commands == []
 
 

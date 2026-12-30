@@ -2014,8 +2014,28 @@ def get_certificates(host_id: int, node: str, db: Session = Depends(get_db),
 
 # ── Storage upload ────────────────────────────────────────────────────────────
 
+class _NamedUpload(io.IOBase):
+    """The uploaded file, read from disk while it is sent. proxmoxer sends a file object as a
+    multipart part named after its `name`; `len` lets requests-toolbelt stream it."""
+
+    def __init__(self, upload: UploadFile):
+        self._file, self.name = upload.file, upload.filename
+        self.len = self._file.seek(0, io.SEEK_END) or self._file.tell()
+        self._file.seek(0)
+
+    def read(self, size=-1):
+        return self._file.read(size)
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        self._file.seek(offset, whence)
+        return self._file.tell()
+
+    def tell(self):
+        return self._file.tell()
+
+
 @router.post("/{host_id}/nodes/{node}/storage/{storage}/upload")
-async def upload_to_storage(host_id: int, node: str, storage: str,
+def upload_to_storage(host_id: int, node: str, storage: str,
                             file: Optional[UploadFile] = File(None),
                             filename: Optional[UploadFile] = File(None),
                             content: str = Form("iso"),
@@ -2036,9 +2056,7 @@ async def upload_to_storage(host_id: int, node: str, storage: str,
     _check_segment(upload.filename or "", "file name")
     host = _get_host(host_id, db)
     try:
-        data = io.BytesIO(await upload.read())
-        data.name = upload.filename  # proxmoxer sends a file object as a multipart part named after it
-        result = _pve(host).nodes(node).storage(storage).upload.post(content=content, filename=data)
+        result = _pve(host).nodes(node).storage(storage).upload.post(content=content, filename=_NamedUpload(upload))
         return {"upid": result}
     except Exception as e:
         raise api_error(500, 'Could not upload to storage', e)

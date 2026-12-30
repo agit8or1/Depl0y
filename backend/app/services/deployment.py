@@ -19,11 +19,12 @@ from app.services.cloudinit import (
 )
 from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.core.security import decrypt_data
+import json
 import logging
-import os
 import subprocess  # nosec B404 - only for TimeoutExpired; execution.py runs the commands
 from app.services.host_ssh import ssh_address
-from app.services import execution
+from app.services import disk_image, execution
+from app.services.cloud_images import download_cloud_image
 from app.services.execution import shell
 import re
 import threading
@@ -1024,7 +1025,7 @@ class DeploymentService:
         template_vmid = check_vmid(int(template_vmid))
 
         logger.info(f"Creating cloud image template {template_vmid} on node {target_node} automatically...")
-        image_path = self._download_cloud_image(cloud_image, cloud_filename)
+        image_path = download_cloud_image(cloud_image, self.db)
 
         node_ip = execution.cluster_node_ip(address, target_node)
 
@@ -1063,6 +1064,9 @@ class DeploymentService:
             logger.info(f"Uploading cloud image to {target_node}...")
             with open(image_path, "rb") as image:
                 on_target(shell("cat > {path}", path=remote_image), stdin_file=image, timeout=3600, check=True)
+            # qm reads the image as root, so it must not name other files of the node
+            info = on_target(shell("qemu-img info --output=json {path}", path=remote_image), timeout=120, check=True)
+            disk_image.check_info(json.loads(info.stdout), remote_image)
             logger.info(f"Importing disk to storage {storage}...")
             on_target(shell("qm importdisk {vmid} {path} {storage} --format qcow2",
                             vmid=template_vmid, path=remote_image, storage=storage), timeout=1800, check=True)
@@ -1083,28 +1087,6 @@ class DeploymentService:
         if not re.search(r"^scsi0: ", config.stdout, re.MULTILINE):
             raise RuntimeError(f"the disk was not attached to VM {template_vmid}")
         on_target(shell("qm template {vmid}", vmid=template_vmid), timeout=300, check=True)
-
-    def _download_cloud_image(self, cloud_image, cloud_filename: str) -> str:
-        """The image's local path, downloading it first if needed."""
-        path = cloud_image.storage_path or f"/var/lib/depl0y/cloud-images/{cloud_filename}"
-        if cloud_image.is_downloaded:
-            return path
-        if not cloud_image.download_url.startswith(("https://", "http://")):
-            raise ValueError("cloud image download URL must be http or https")
-        logger.info(f"Downloading {cloud_image.name}")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        partial = path + ".partial"
-        try:
-            execution.run_local(["wget", "-q", "-O", partial, "--", cloud_image.download_url], timeout=300, check=True)
-            os.replace(partial, path)
-        finally:
-            if os.path.exists(partial):
-                os.unlink(partial)
-        cloud_image.is_downloaded = True
-        cloud_image.download_status = 'completed'
-        cloud_image.download_progress = 100
-        self.db.commit()
-        return path
 
     @staticmethod
     def _remove_snippets(host, node_name: str, vmid: int) -> None:

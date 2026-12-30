@@ -168,7 +168,7 @@ async def get_status(
 
 
 @router.post("/fix")
-async def fix_targets(
+def fix_targets(
     req: FixRequest,
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -196,7 +196,7 @@ async def fix_targets(
 
 
 @router.post("/fix-all")
-async def fix_all(
+def fix_all(
     req: FixAllRequest,
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -248,7 +248,7 @@ async def fix_all(
 
 
 @router.get("/settings", response_model=SettingsResponse)
-async def get_settings(
+def get_settings(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -287,4 +287,4 @@ async def update_settings(
             "Drift (seconds) above which a target is considered out-of-sync",
         )
     _invalidate_cache()
-    return await get_settings(current_user, db)  # type: ignore
+    return get_settings(current_user, db)

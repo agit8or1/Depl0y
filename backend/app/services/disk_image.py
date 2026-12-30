@@ -70,16 +70,13 @@ def _format_of(path: str) -> str:
     return probed
 
 
-def inspect(path: str) -> DiskImage:
-    """Format and size of an image, or PublicError if it is unusable or refers to other files."""
-    if os.path.islink(path) or not os.path.isfile(path):
-        raise PublicError("The disk image is not a regular file")
-    fmt = _format_of(path)
-    info = _info(path, "-f", fmt)
+def check_info(info: dict, path: str) -> int:
+    """The virtual size from `qemu-img info` output; PublicError if the image is unusable or
+    refers to other files."""
     data = (info.get("format-specific") or {}).get("data") or {}
     extents = [e.get("filename") for e in data.get("extents") or []]
     if (info.get("backing-filename") or info.get("full-backing-filename") or data.get("data-file")
-            or (fmt == "vmdk" and extents != [path])):
+            or (info.get("format") == "vmdk" and extents != [path])):
         raise PublicError("The disk image refers to other files. Export it as one complete disk "
                           "(no snapshots, linked clones or split files) and try again")
     if info.get("encrypted"):
@@ -87,7 +84,16 @@ def inspect(path: str) -> DiskImage:
     size = info.get("virtual-size")
     if not isinstance(size, int) or not 0 < size <= MAX_VIRTUAL_SIZE:
         raise PublicError("The disk image has an invalid size")
-    return DiskImage(path, fmt, size)
+    return size
+
+
+def inspect(path: str) -> DiskImage:
+    """Format and size of an image, or PublicError if it is unusable or refers to other files."""
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise PublicError("The disk image is not a regular file")
+    fmt = _format_of(path)
+    info = _info(path, "-f", fmt)
+    return DiskImage(path, fmt, check_info(info, path))
 
 
 def check_space(directory: str, needed: int) -> None:

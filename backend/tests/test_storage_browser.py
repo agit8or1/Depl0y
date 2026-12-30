@@ -66,7 +66,15 @@ def _upload(env, headers=OPER, field="filename", name="ubuntu.iso", body=b"ISO-D
                            files={field: (name, body, "application/octet-stream")})
 
 
-def test_upload_sends_named_file_object_as_proxmox_filename(env):
+def test_upload_sends_named_file_object_as_proxmox_filename(env, monkeypatch):
+    from app.api import node
+    sent = []
+
+    class Recorded(node._NamedUpload):
+        def __init__(self, upload):
+            super().__init__(upload)
+            sent.append((self.len, self.read(3), self.read(), self.seek(0)))
+    monkeypatch.setattr(node, "_NamedUpload", Recorded)
     env.pve.reply("POST", "nodes/pve1/storage/local/upload", "UPID:pve1:upload")
     r = _upload(env)  # the browser sends the file in the 'filename' field
     assert r.status_code == 200 and r.json() == {"upid": "UPID:pve1:upload"}
@@ -74,7 +82,24 @@ def test_upload_sends_named_file_object_as_proxmox_filename(env):
     assert (method, path, set(kw)) == ("POST", "nodes/pve1/storage/local/upload", {"content", "filename"})
     assert kw["content"] == "iso"
     f = kw["filename"]
-    assert f.name == "ubuntu.iso" and f.getvalue() == b"ISO-DATA"
+    assert f.name == "ubuntu.iso" and sent == [(8, b"ISO", b"-DATA", 0)]
+
+
+def test_large_uploads_are_streamed():
+    """The object works with the encoder proxmoxer uses for large files."""
+    import io
+    import tempfile
+    from types import SimpleNamespace
+
+    from requests_toolbelt import MultipartEncoder
+    from app.api import node
+    with tempfile.SpooledTemporaryFile(max_size=10) as file:
+        file.write(b"x" * 100_000)
+        upload = node._NamedUpload(SimpleNamespace(file=file, filename="big.iso"))
+        assert isinstance(upload, io.IOBase)
+        encoder = MultipartEncoder(fields={"filename": (upload.name, upload, "application/octet-stream")})
+        assert len(encoder.read(1000)) == 1000 and upload.tell() < 100_000
+        assert encoder.read().count(b"x") > 98_000
 
 
 def test_upload_accepts_file_field_and_template_content(env):

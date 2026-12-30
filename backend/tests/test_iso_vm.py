@@ -65,7 +65,7 @@ def test_upload_stores_file_and_checksum(client, db, tmp_path):
     assert body["name"] == "ubuntu-24.04"
     assert body["file_size"] == len(data)
     stored = tmp_path / "isos" / "ubuntu-24.04.iso"
-    assert body["storage_path"] == str(stored)
+    assert "storage_path" not in body
     # Background processing (run by TestClient) copied the file and recorded the checksum.
     assert stored.read_bytes() == data
     db.expire_all()
@@ -117,55 +117,80 @@ def test_upload_requires_operator(client):
 # ── ISO download from URL ─────────────────────────────────────────────────
 
 @pytest.fixture
-def popen(monkeypatch):
+def fetched(monkeypatch):
+    """Records downloads; `fetched.fail` makes the next one fail."""
+    from types import SimpleNamespace
+
     from app.api import isos
-    calls = []
-    monkeypatch.setattr(isos.subprocess, "Popen", lambda args, **kw: calls.append((args, kw)))
-    return calls
+    from app.services.downloads import Downloaded
+    state = SimpleNamespace(calls=[], fail=False)
+
+    def fetch(url, target, **kw):
+        state.calls.append((url, target, kw))
+        if state.fail:
+            raise OSError("connection reset")
+        return Downloaded(1234, "ab" * 32)
+    monkeypatch.setattr(isos, "fetch", fetch)
+    monkeypatch.setattr(isos, "check_url", lambda url: url)
+    return state
 
 
-@pytest.mark.parametrize("url,filename,gz,bz2", [
-    ("https://mirror.example/debian-12.iso", "debian-12.iso", "false", "false"),
-    ("https://mirror.example/img.iso.gz", "img.iso", "true", "false"),
-    ("https://mirror.example/img.iso.bz2", "img.iso", "false", "true"),
-    ("https://mirror.example/download?id=7", "My_Image.iso", "false", "false"),
+@pytest.mark.parametrize("url,filename,compression", [
+    ("https://mirror.example/debian-12.iso", "debian-12.iso", None),
+    ("https://mirror.example/debian-12.iso?token=a/b", "debian-12.iso", None),
+    ("https://mirror.example/img.iso.gz", "img.iso", "gzip"),
+    ("https://mirror.example/img.iso.bz2", "img.iso", "bz2"),
+    ("https://mirror.example/download?id=7", "My_Image.iso", None),
 ])
-def test_download_queues_detached_helper(client, db, popen, tmp_path, url, filename, gz, bz2):
+def test_download_runs_in_the_background(client, db, fetched, tmp_path, url, filename, compression):
     r = client.post(API + "/download", headers=_h("oper"),
                     json={"url": url, "name": "My Image", "os_type": "debian"})
     assert r.status_code == 201, r.text
     body = r.json()
-    assert body["filename"] == filename and body["is_available"] is False
-    storage = str(tmp_path / "isos" / filename)
-    assert len(popen) == 1
-    args, kw = popen[0]
-    assert args[1].endswith("scripts/download_iso.py")
-    assert args[2:] == [url, storage, str(body["id"]), gz, bz2]
-    assert kw["start_new_session"] is True
+    assert body["filename"] == filename and body["is_available"] is False and body["checksum"] == "downloading..."
+    [(got, target, kw)] = fetched.calls
+    from app.core.config import settings
+    assert (got, target) == (url, str(tmp_path / "isos" / filename))
+    assert kw == {"max_bytes": settings.MAX_ISO_SIZE, "compression": compression}
     iso = db.query(ISOImage).filter_by(id=body["id"]).one()
-    assert iso.checksum == "downloading..." and iso.storage_path == storage
+    assert iso.is_available and iso.checksum == "ab" * 32 and iso.file_size == 1234
 
 
-def test_download_name_cannot_escape_storage(client, popen, tmp_path):
+def test_a_failed_download_is_recorded(client, db, fetched):
+    fetched.fail = True
+    r = client.post(API + "/download", headers=_h("oper"),
+                    json={"url": "https://mirror.example/a.iso", "name": "a", "os_type": "other"})
+    iso = db.query(ISOImage).filter_by(id=r.json()["id"]).one()
+    assert iso.checksum == "error" and iso.is_available is False
+
+
+def test_download_refuses_the_servers_own_services(client, db):
+    for url in ("http://127.0.0.1:8000/x.iso", "http://169.254.169.254/x.iso", "file:///etc/passwd"):
+        r = client.post(API + "/download", headers=_h("oper"), json={"url": url, "name": "a", "os_type": "other"})
+        assert r.status_code == 400, url
+    assert db.query(ISOImage).count() == 0
+
+
+def test_download_name_cannot_escape_storage(client, fetched, tmp_path):
     r = client.post(API + "/download", headers=_h("oper"),
                     json={"url": "https://mirror.example/get", "name": "../../etc/evil", "os_type": "other"})
     assert r.status_code == 201, r.text
     assert r.json()["filename"] == "evil.iso"
-    assert popen[0][0][3] == str(tmp_path / "isos" / "evil.iso")
+    assert fetched.calls[0][1] == str(tmp_path / "isos" / "evil.iso")
 
 
-def test_download_refuses_duplicate(client, db, popen):
+def test_download_refuses_duplicate(client, db, fetched):
     db.add(ISOImage(name="x", filename="dup.iso", os_type=OSType.OTHER, storage_path="/nonexistent/dup.iso"))
     db.commit()
     r = client.post(API + "/download", headers=_h("oper"),
                     json={"url": "https://mirror.example/dup.iso", "name": "x", "os_type": "other"})
-    assert r.status_code == 400 and popen == []
+    assert r.status_code == 400 and fetched.calls == []
 
 
-def test_download_requires_operator(client, popen):
+def test_download_requires_operator(client, fetched):
     r = client.post(API + "/download", headers=_h("viewer"),
                     json={"url": "https://mirror.example/a.iso", "name": "a", "os_type": "other"})
-    assert r.status_code == 403 and popen == []
+    assert r.status_code == 403 and fetched.calls == []
 
 
 # ── Deploy from ISO: fake Proxmox ─────────────────────────────────────────

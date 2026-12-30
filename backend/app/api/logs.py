@@ -33,7 +33,7 @@ def _last(text: str, lines: Optional[int]) -> list:
 
 
 @router.get("/backend")
-async def get_backend_logs(
+def get_backend_logs(
     lines: Optional[int] = 100,
     current_user: User = Depends(require_admin),
 ):
@@ -53,7 +53,7 @@ async def get_backend_logs(
 
 
 @router.get("/backend/tail")
-async def tail_backend_logs(
+def tail_backend_logs(
     lines: Optional[int] = 50,
     current_user: User = Depends(require_admin),
 ):

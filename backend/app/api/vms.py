@@ -551,7 +551,7 @@ def delete_vm(
 
 
 @router.post("/{vm_id}/start")
-async def start_vm(
+def start_vm(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -583,7 +583,7 @@ async def start_vm(
 
 
 @router.post("/{vm_id}/stop")
-async def stop_vm(
+def stop_vm(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -654,7 +654,7 @@ async def get_vm_progress(
 
 
 @router.get("/control/{node_name}/{vmid}/ip")
-async def get_vm_agent_ip(
+def get_vm_agent_ip(
     node_name: str,
     vmid: int,
     current_user: User = Depends(get_current_user),
@@ -678,7 +678,7 @@ async def get_vm_agent_ip(
 
 
 @router.post("/control/{node_name}/{vmid}/start")
-async def start_vm_by_vmid(
+def start_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -716,7 +716,7 @@ async def start_vm_by_vmid(
 
 
 @router.post("/control/{node_name}/{vmid}/stop")
-async def stop_vm_by_vmid(
+def stop_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -752,7 +752,7 @@ async def stop_vm_by_vmid(
 
 
 @router.post("/control/{node_name}/{vmid}/shutdown")
-async def shutdown_vm_by_vmid(
+def shutdown_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -788,7 +788,7 @@ async def shutdown_vm_by_vmid(
 
 
 @router.post("/control/{node_name}/{vmid}/restart")
-async def restart_vm_by_vmid(
+def restart_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -824,7 +824,7 @@ async def restart_vm_by_vmid(
 
 
 @router.delete("/control/{node_name}/{vmid}/delete")
-async def delete_vm_by_vmid(
+def delete_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),

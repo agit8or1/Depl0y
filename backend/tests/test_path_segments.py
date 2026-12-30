@@ -229,14 +229,15 @@ def test_legacy_context_still_negotiates_tls10(tmp_path):
 # ── ISO download target stays inside the storage directory (py/path-injection) ─
 
 def test_iso_download_refuses_symlink_escaping_storage(client, tmp_path, monkeypatch):
-    import subprocess
+    from app.api import isos
     from app.core.config import settings
     store = tmp_path / "isos"
     store.mkdir()
     outside = tmp_path / "outside.iso"   # does not exist: os.path.exists() on the link is False
     monkeypatch.setattr(settings, "ISO_STORAGE_PATH", str(store))
     started = []
-    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(isos, "check_url", lambda url: url)
+    monkeypatch.setattr(isos, "download_iso_background", lambda *a: started.append(a))
     body = {"name": "t", "os_type": "ubuntu"}
 
     # A (dangling) symlink in the directory that points elsewhere is refused; before,
@@ -250,7 +251,8 @@ def test_iso_download_refuses_symlink_escaping_storage(client, tmp_path, monkeyp
     r = client.post(f"{API}/isos/download", headers=BearerHeaders("oper"),
                     json={**body, "url": "https://example.invalid/a/../../ok.iso"})
     assert r.status_code == 201, r.text
-    assert r.json()["storage_path"] == str(store / "ok.iso")
+    assert started[0][1] == str(store / "ok.iso")
+    assert "storage_path" not in r.json()
 
 
 def test_pbs_upid_pattern_accepts_real_task_ids_only():

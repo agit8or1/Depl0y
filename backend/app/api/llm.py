@@ -1377,7 +1377,7 @@ def get_llm_setup_status(
 
 
 @router.post("/ai-tune/{vm_id}")
-async def ai_tune_vm(
+def ai_tune_vm(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -1719,7 +1719,7 @@ OLLAMA_CATALOG = [
 
 
 @router.get("/ai-tune/{vm_id}/models")
-async def get_vm_models(
+def get_vm_models(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -1920,7 +1920,7 @@ async def get_pull_job_status(
 
 
 @router.delete("/ai-tune/{vm_id}/models/{model_name:path}")
-async def delete_ollama_model(
+def delete_ollama_model(
     vm_id: int,
     model_name: str,
     current_user: User = Depends(require_operator),
@@ -2019,7 +2019,7 @@ def _get_vm_creds(vm_id: int, db) -> tuple:
 
 
 @router.get("/ai-tune/{vm_id}/conv-logs")
-async def get_conv_logs(
+def get_conv_logs(
     vm_id: int,
     limit: int = Query(50, ge=1, le=1000),
     current_user: User = Depends(require_operator),
@@ -2049,7 +2049,7 @@ async def get_conv_logs(
 
 
 @router.get("/ai-tune/{vm_id}/conv-logs/status")
-async def get_conv_logger_status(
+def get_conv_logger_status(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2082,7 +2082,7 @@ async def get_conv_logger_status(
 
 
 @router.post("/ai-tune/{vm_id}/conv-logs/install")
-async def install_conv_logger(
+def install_conv_logger(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2238,7 +2238,7 @@ SVC_EOF""",
 
 
 @router.delete("/ai-tune/{vm_id}/conv-logs")
-async def clear_conv_logs(
+def clear_conv_logs(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2272,7 +2272,7 @@ RAG_CATALOG = [
 
 
 @router.get("/ai-tune/{vm_id}/rag/status")
-async def get_rag_status(
+def get_rag_status(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2306,7 +2306,7 @@ async def get_rag_status(
 
 
 @router.post("/ai-tune/{vm_id}/rag/install")
-async def install_rag(
+def install_rag(
     vm_id: int,
     body: dict = Body(default={}),
     current_user: User = Depends(require_operator),

@@ -97,5 +97,19 @@ ADMIN_USER=$1 ADMIN_EMAIL=$2 ADMIN_PASSWORD=$3
         self.assertEqual(result.stdout, "\0".join(values).encode())
 
 
+class ScannerBuild(unittest.TestCase):
+    def setUp(self):
+        self.recipe = (SCRIPT.parent / ".oss-scanner" / "Dockerfile").read_text()
+
+    def test_only_hash_locked_python_install(self):
+        commands = re.findall(r"\bpip(?:3)? install\b[^&\n]*", self.recipe)
+        self.assertEqual([c.removesuffix("\\").strip() for c in commands],
+                         ["pip install --require-hashes -r backend/requirements.txt"])
+        self.assertIn("/opt/venv/bin/pip check", self.recipe)
+
+    def test_frontend_skips_dependency_lifecycle_scripts(self):
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund && npm run build", self.recipe)
+
+
 if __name__ == "__main__":
     unittest.main()

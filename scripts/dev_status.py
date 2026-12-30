@@ -87,7 +87,7 @@ FIELDS = {"id", "category", "title", "scope", "implementation", "validation", "r
 # Paths whose changes are product work and therefore need roadmap reconciliation.
 FEATURE_PATHS = ("backend/app/", "frontend/src/", "install.sh", "uninstall.sh", "scripts/depl0y-update", "nginx/")
 BOT_AUTHORS = ("github-actions[bot]", "dependabot[bot]")
-TRAILER_RE = re.compile(r"^Roadmap:\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
+TRAILER_RE = re.compile(r"^Roadmap:[ \t]*([^\r\n]*)", re.MULTILINE | re.IGNORECASE)
 
 
 class RoadmapError(ValueError):
@@ -620,17 +620,19 @@ def check_commit(message: str, author: str, files: list[str], known_ids: set[str
     """Return a problem description for one commit, or None if it is reconciled."""
     if author in BOT_AUTHORS:
         return None
-    if not any(f.startswith(FEATURE_PATHS) or f in FEATURE_PATHS for f in files):
-        return None
-    if ROADMAP_JSON in files:
-        return None
+    # A tooling commit may be squashed with product code. Validate any trailers
+    # it supplies before the merge, even when it does not need one itself.
     m = TRAILER_RE.findall(message)
     if not m:
+        if ROADMAP_JSON in files or not any(f.startswith(FEATURE_PATHS) for f in files):
+            return None
         return (
             "changes product code without updating docs/roadmap.json; add a 'Roadmap: <item-id>' or "
             "'Roadmap: none' trailer, or update the feature's fields"
         )
-    ids = [x.strip() for x in ",".join(m).split(",") if x.strip()]
+    ids = [x.strip() for x in ",".join(m).split(",")]
+    if not all(ids):
+        return "Roadmap trailer contains an empty item"
     # A squash merge concatenates its commits' trailers, so "none" can stand next to
     # real item ids: it only means one of those commits touched no feature.
     unknown = [i for i in ids if i.lower() != "none" and i not in known_ids]

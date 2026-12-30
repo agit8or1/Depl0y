@@ -275,6 +275,19 @@ class Reconciliation(unittest.TestCase):
         self.assertIn("unknown item(s): bmc.nope",
                       self.check(msg.replace("bmc.ilo", "bmc.nope"), ["backend/app/x.py"]))
 
+    def test_tooling_trailers_are_checked_before_squashing(self):
+        tooling = ["frontend/package-lock.json"]
+        bad = "Fix dependency\n\nRoadmap: none - frontend tooling security update"
+        self.assertIn("unknown item", self.check(bad, tooling))
+        self.assertIn("unknown item", self.check(bad, tooling + ["backend/app/core/config.py"]))
+        self.assertIsNone(self.check("Fix dependency", tooling))
+        self.assertIsNone(self.check("Fix dependency\n\nRoadmap: none", tooling))
+
+    def test_empty_trailer_cannot_reconcile_a_change(self):
+        for value in ("", " ", ",", "bmc.ilo,", "none,,bmc.ilo", "\nnone"):
+            with self.subTest(value=value):
+                self.assertIsNotNone(self.check("Fix\n\nRoadmap: " + value, ["backend/app/x.py"]))
+
     def test_bots_are_exempt(self):
         self.assertIsNone(self.check("regen", ["backend/app/x.py"], author="github-actions[bot]"))
         self.assertIsNone(self.check("bump", ["frontend/src/x.js"], author="dependabot[bot]"))

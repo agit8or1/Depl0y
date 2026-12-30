@@ -82,7 +82,9 @@ feature from `future` to `current` is a deliberate scope decision and is visible
 - A commit that changes product code (`backend/app/`, `frontend/src/`, `install.sh`, `uninstall.sh`,
   `scripts/depl0y-update`, `nginx/`) without touching `docs/roadmap.json` needs a trailer:
   `Roadmap: <item-id>` for work on a feature whose fields do not change, or `Roadmap: none` for work that is not
-  on the roadmap (refactors, small fixes).
+  on the roadmap (refactors, small fixes). If a tooling or documentation commit includes a trailer, it must
+  follow the same format because a squash merge may combine it with product changes. Put explanations
+  on a separate line.
 - [`.github/workflows/dev-status.yml`](../.github/workflows/dev-status.yml) runs on every push and pull request:
   it tests the generator, checks each pushed commit for reconciliation, and recalculates. On a branch, stale
   generated files fail the check; on `main` they are regenerated and committed by the workflow through the

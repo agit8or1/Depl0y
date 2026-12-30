@@ -5,6 +5,12 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.143] - 2026-12-30
+
+### CI
+
+- Validate roadmap trailers on tooling commits before they can break a squash merge with product changes. Reject empty item names and keep explanations separate from item IDs.
+
 ## [2.2.142] - 2026-12-30
 
 ### Security and CI

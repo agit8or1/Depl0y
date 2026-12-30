@@ -155,6 +155,7 @@ unless the entry gives an earlier one.
 |---|---|---|
 | `# nosec B601` (llm.py, updates.py) | Bandit: paramiko `exec_command` | each site runs constant commands, or validated and quoted arguments; the reason is on the line above each one |
 | `# nosec B310` (firmware_check.py, ip_filter.py, demo scripts) | Bandit: `urlopen` | fixed `https`/`http` URLs or the local demo backend; no user-controlled scheme |
+| `# nosec B404`/`B603` (disk_convert.py, disk_convert_remote.py) | Bandit: subprocess | fixed programs run from argument lists, never a local shell; the reason is on the line above each one |
 | `# nosec B202` (vm_import_service.py) | Bandit: `tarfile.extractall` | members filtered by `_safe_tar_members` plus the `data` filter |
 | `# nosec B108` (llm.py) | Bandit: path in `/tmp` | the path is on the LLM VM, with an unpredictable uuid4 name |
 | `ruff.toml`: F811 in `backend/tests` | redefinition | pytest fixtures imported into test modules |

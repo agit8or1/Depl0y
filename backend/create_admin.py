@@ -1,87 +1,90 @@
 #!/usr/bin/env python3
-"""Create default admin user if it doesn't exist"""
-import sys
+"""Create the first administrator, or (--reset) recover the 'admin' account.
+
+Without arguments this does nothing once any user exists: install.sh runs it on every
+install and upgrade, and an upgrade must never touch passwords, 2FA or disabled accounts.
+The password comes from standard input (install.sh generates it and shows it once) or, on a
+terminal, from a prompt. This script never prints it.
+"""
+import getpass
 import os
-sys.path.insert(0, '/opt/depl0y/backend')
+import sys
 
-# Set DATABASE_URL environment variable to ensure SQLite is used
-os.environ['DATABASE_URL'] = 'sqlite:////var/lib/depl0y/db/depl0y.db'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault('DATABASE_URL', 'sqlite:////var/lib/depl0y/db/depl0y.db')
 
-try:
-    from app.core.database import SessionLocal, init_db
-    from app.models import User, UserRole
-    from app.core.security import get_password_hash
-    
-    print("✓ Imports successful")
-    
-    def create_admin_user():
-        """Create default admin user with 2FA disabled"""
-        # install.sh runs this before the backend has ever started, so the
-        # tables may not exist yet.
-        init_db()
-        db = SessionLocal()
-        try:
-            print("✓ Database connection established")
-            
-            # Check if admin user already exists
-            existing_admin = db.query(User).filter(User.username == 'admin').first()
-            if existing_admin:
-                print(f"⚠️  Admin user already exists (ID: {existing_admin.id})")
-                print(f"   Current 2FA status: {existing_admin.totp_enabled}")
-                # Reset password to default and ensure 2FA is disabled
-                existing_admin.hashed_password = get_password_hash("admin")
-                existing_admin.totp_enabled = False
-                existing_admin.totp_secret = None
-                existing_admin.is_active = True
-                db.commit()
-                print("✓ Admin password reset to: admin")
-                print("✓ 2FA explicitly disabled (totp_enabled=False)")
-                print("✓ 2FA secret cleared (totp_secret=None)")
-                print("✓ Account activated")
-                
-                # Verify the change
-                db.refresh(existing_admin)
-                print(f"✓ VERIFIED: totp_enabled = {existing_admin.totp_enabled}")
-                return
+from app.core.database import SessionLocal, init_db  # noqa: E402 - needs the path and DATABASE_URL above
+from app.core.security import get_password_hash  # noqa: E402
+from app.models import User, UserRole  # noqa: E402
 
-            # Create new admin user
-            print("Creating new admin user...")
-            hashed_password = get_password_hash("admin")
-            admin_user = User(
-                username="admin",
-                email="admin@localhost",
-                hashed_password=hashed_password,
-                role=UserRole.ADMIN,
-                is_active=True,
-                totp_enabled=False,  # Explicitly disable 2FA
-                totp_secret=None
-            )
+UNCHANGED = "Existing users kept; no password was changed."
 
-            db.add(admin_user)
-            db.commit()
-            db.refresh(admin_user)
-            
-            print("✓ Created default admin user")
-            print(f"  ID: {admin_user.id}")
-            print("  Username: admin")
-            print("  Password: admin")
-            print(f"  2FA Enabled: {admin_user.totp_enabled}")
-            print(f"  Active: {admin_user.is_active}")
-            print(f"  Role: {admin_user.role}")
 
-        except Exception as e:
-            print(f"✗ Error with admin user: {e}")
-            import traceback
-            traceback.print_exc()
-            db.rollback()
-            sys.exit(1)
-        finally:
-            db.close()
+MIN_LENGTH = 12
 
-    create_admin_user()
-    
-except Exception as e:
-    print(f"✗ Fatal error during import/setup: {e}")
-    import traceback
-    traceback.print_exc()
-    sys.exit(1)
+
+def _read_password() -> str:
+    """The new password, from a prompt or the first line of standard input. Empty if unusable."""
+    if sys.stdin.isatty():
+        password = getpass.getpass(f"New password for admin (at least {MIN_LENGTH} characters): ")
+        if password != getpass.getpass("Repeat it: "):
+            print("The passwords differ.", file=sys.stderr)
+            return ""
+    else:
+        password = sys.stdin.readline().rstrip("\r\n")
+    if len(password) < MIN_LENGTH or len(password.encode()) > 72:
+        print(f"Give a password of {MIN_LENGTH} to 72 characters.", file=sys.stderr)
+        return ""
+    return password
+
+
+def create_first_admin(db) -> bool:
+    """Create 'admin' in an empty database; an existing user means nothing to do. False if it failed."""
+    if db.query(User.id).first() is not None:
+        print(UNCHANGED)
+        return True
+    password = _read_password()
+    if not password:
+        return False
+    db.add(User(username="admin", email="admin@localhost", hashed_password=get_password_hash(password),
+                role=UserRole.ADMIN, is_active=True, totp_enabled=False, totp_secret=None))
+    db.commit()
+    print("Created the administrator account.")
+    return True
+
+
+def reset_admin(db) -> bool:
+    """New password for 'admin', 2FA off, existing sessions ended. Only on request."""
+    user = db.query(User).filter(User.username == "admin").first()
+    if user is None:
+        print("There is no user named 'admin'; nothing was changed.")
+        return False
+    password = _read_password()
+    if not password:
+        return False
+    user.hashed_password = get_password_hash(password)
+    user.totp_enabled = False
+    user.totp_secret = None
+    user.is_active = True
+    user.token_version = (user.token_version or 0) + 1
+    db.commit()
+    print("The administrator password was reset and 2FA is off for this account.")
+    return True
+
+
+def main(argv) -> int:
+    if argv not in ([], ["--reset"]):
+        print("usage: create_admin.py [--reset]", file=sys.stderr)
+        return 2
+    # install.sh runs this before the backend has ever started: the tables may not exist yet
+    init_db()
+    db = SessionLocal()
+    try:
+        done = reset_admin(db) if argv else create_first_admin(db)
+        return 0 if done else 1
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

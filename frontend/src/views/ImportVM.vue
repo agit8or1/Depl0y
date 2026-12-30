@@ -800,16 +800,28 @@
         </div>
         <div v-if="diskImportError" class="error-box mt-2">
           <p>{{ diskImportError }}</p>
-          <div v-if="diskConvertSuggested" class="actions" style="margin-top:.75rem">
-            <button class="btn btn-secondary" :disabled="diskConverting" @click="startDiskConvert">
-              {{ diskConverting ? 'Converting...' : 'Convert Disk to qcow2 on Proxmox Node' }}
-            </button>
+          <div v-if="diskConvertSuggested" style="margin-top:.75rem">
+            <div class="form-group">
+              <label for="convert-storage">Save the converted disk to</label>
+              <select id="convert-storage" v-model="diskConvertStorage" class="input" :disabled="diskConverting">
+                <option value="" disabled>Select a file storage...</option>
+                <option v-for="s in convertStorages" :key="s.storage" :value="s.storage">{{ s.storage }} ({{ s.type }})</option>
+              </select>
+              <span v-if="convertStorages.length === 0" class="field-note">This node has no file storage that allows Import or Disk image content.</span>
+            </div>
+            <div class="actions">
+              <button class="btn btn-secondary" :disabled="diskConverting || !diskConvertStorage" @click="startDiskConvert">
+                {{ diskConverting ? 'Converting...' : 'Convert Disk to qcow2 on Proxmox Node' }}
+              </button>
+            </div>
           </div>
         </div>
         <div v-if="diskConvertResult" class="info-box mt-2">
-          <strong>{{ diskConvertResult.success ? 'Conversion started' : 'Conversion note' }}</strong><br/>
-          {{ diskConvertResult.note }}<br/>
-          <code v-if="diskConvertResult.command" class="code-block" style="display:block;margin-top:.5rem">{{ diskConvertResult.command }}</code>
+          <strong>{{ diskConvertTitle }}</strong><br/>
+          {{ diskConvertResult.note }}
+          <div v-if="diskConverting && diskConvertResult.job_id" class="actions" style="margin-top:.5rem">
+            <button class="btn btn-secondary" @click="cancelDiskConvert">Cancel conversion</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1598,6 +1610,19 @@ export default {
     const diskConverting = ref(false)
     const diskConvertResult = ref(null)
     const diskConvertSuggested = ref(false)
+    const diskConvertStorage = ref('')
+    // Converted disks are files, so block storages (LVM, ZFS, RBD) cannot hold them.
+    const convertStorages = computed(() => diskStorages.value.filter(s =>
+      ['dir', 'nfs', 'cifs', 'cephfs', 'glusterfs', 'btrfs'].includes(s.type) &&
+      (s.content || '').split(',').some(c => ['import', 'images'].includes(c.trim()))
+    ))
+    const diskConvertTitle = computed(() => {
+      const r = diskConvertResult.value
+      if (!r) return ''
+      if (r.status === 'completed') return 'Conversion complete'
+      if (r.status === 'cancelled') return 'Conversion cancelled'
+      return r.success ? `Converting (${r.progress || 0}%)` : 'Conversion failed'
+    })
 
     // ── Clone tab state ───────────────────────────────────────────────────────
     const clone = ref({
@@ -1967,6 +1992,10 @@ export default {
         // Suggest conversion if the error looks format-related and source is VMDK/VHD
         const volid = diskImport.value.selected_volid || ''
         if (/vmdk|vhd|vhdx/i.test(volid) || /format|unsupported/i.test(diskImportError.value)) {
+          const choices = convertStorages.value
+          const best = choices.find(s => s.storage === diskImport.value.target_storage) ||
+            choices.find(s => s.content.split(',').includes('import')) || choices[0]
+          diskConvertStorage.value = best?.storage || ''
           diskConvertSuggested.value = true
         }
       } finally { diskImporting.value = false }
@@ -1981,29 +2010,67 @@ export default {
     }
 
     // ── Disk convert (VMDK → qcow2 on Proxmox node) ───────────────────────────
+    let convertTimer = null
+    const finishDiskConvert = (job) => {
+      diskConverting.value = false
+      if (job.status !== 'completed') {
+        toast.error(job.error || job.note)
+        return
+      }
+      toast.success('Disk conversion completed on Proxmox node!')
+      if (job.target_volid) {
+        // Ready to retry the import with the converted disk.
+        diskImport.value.selected_volid = job.target_volid
+        diskImport.value.selected_name = volFileName(job.target_volid)
+        diskImportError.value = null; diskConvertSuggested.value = false
+      }
+    }
+
+    const pollDiskConvert = (jobId) => {
+      convertTimer = setTimeout(async () => {
+        try {
+          const { data } = await api.vmImport.getConversion(jobId)
+          diskConvertResult.value = data
+          if (['completed', 'error', 'cancelled'].includes(data.status)) return finishDiskConvert(data)
+        } catch (e) {
+          if (e.response?.status === 404) {
+            // Jobs live in memory: a restart stops the conversion and forgets it.
+            return finishDiskConvert(diskConvertResult.value = {
+              status: 'error', success: false, note: 'Depl0y restarted and the conversion was stopped. Start it again.',
+            })
+          }
+        }
+        if (convertTimer !== null) pollDiskConvert(jobId)
+      }, 2000)
+    }
+
     const startDiskConvert = async () => {
-      if (!diskImport.value.selected_volid) return
+      if (!diskImport.value.selected_volid || !diskConvertStorage.value) return
       diskConverting.value = true; diskConvertResult.value = null
       try {
-        const res = await api.vmImport.convertDisk({
+        const { data } = await api.vmImport.convertDisk({
           proxmox_host_id: diskImport.value.host_id,
           node: diskImport.value.node,
           source_volid: diskImport.value.selected_volid,
-          target_storage: diskImport.value.target_storage || 'local',
+          target_storage: diskConvertStorage.value,
           target_format: 'qcow2',
         })
-        diskConvertResult.value = res.data
-        if (res.data.success) {
-          toast.success('Disk conversion completed on Proxmox node!')
-        } else {
-          toast.warning('Conversion command generated — run manually if SSH is unavailable.')
-        }
+        diskConvertResult.value = data
+        pollDiskConvert(data.job_id)
       } catch (e) {
+        const detail = e.response?.data?.detail
         diskConvertResult.value = {
-          success: false,
-          note: 'Conversion request failed: ' + (e.response?.data?.detail || e.message),
+          status: 'error', success: false,
+          note: Array.isArray(detail) ? detail.map(d => d.msg).join('; ') : (detail || e.message),
         }
-      } finally { diskConverting.value = false }
+        diskConverting.value = false
+      }
+    }
+
+    const cancelDiskConvert = async () => {
+      try {
+        await api.vmImport.cancelConversion(diskConvertResult.value.job_id)
+      } catch (e) { toast.error(e.response?.data?.detail || 'Could not cancel the conversion') }
     }
 
     // ── Clone tab ─────────────────────────────────────────────────────────────
@@ -2100,7 +2167,11 @@ export default {
       importedVmid.value = null; manualImportCmd.value = null
     }
 
-    onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
+    onBeforeUnmount(() => {
+      if (pollTimer) clearInterval(pollTimer)
+      clearTimeout(convertTimer)
+      convertTimer = null
+    })
 
     return {
       activeImportTab, importTabs, switchImportTab,
@@ -2128,14 +2199,14 @@ export default {
       importCompleted, importFailed, errorMessage, importedVmid, manualImportCmd,
       diskImport, diskNodes, diskStorages, diskFiles, diskBrowseLoading,
       diskImporting, diskImportResult, diskImportError,
-      diskConverting, diskConvertResult, diskConvertSuggested,
+      diskConverting, diskConvertResult, diskConvertSuggested, diskConvertStorage, convertStorages, diskConvertTitle,
       clone, cloneNodes, cloneTargetNodes, cloneStorages,
       templates, templateLoading, cloneSubmitting, cloneResult, cloneError,
       onDrop, onFileSelected, formatBytes, uploadFile, uploadFromUrl, volFileName,
       detectUrlFormat, onUrlPaste,
       vmwareConnect, vmwarePrepareImport,
       onHostChange, onNodeChange,
-      onDiskHostChange, onDiskNodeChange, browseDiskStorage, startDiskImport, startDiskConvert,
+      onDiskHostChange, onDiskNodeChange, browseDiskStorage, startDiskImport, startDiskConvert, cancelDiskConvert,
       onCloneHostChange, onCloneTargetHostChange, onCloneTargetNodeChange, loadTemplates, startClone,
       startDeploy, resetWizard, navigateToVm,
     }

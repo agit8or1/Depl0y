@@ -1,6 +1,6 @@
 {
   "name": "depl0y-frontend",
-  "version": "2.2.145",
+  "version": "2.2.146",
   "description": "Depl0y Frontend - Vue.js deployment panel",
   "private": true,
   "scripts": {
@@ -42,6 +42,6 @@
   },
   "overrides": {
     "minimatch": "11.0.31",
-    "glob@^13.0.6": "14.0.7"
+    "glob@^13.0.6": "15.0.8"
   }
 }

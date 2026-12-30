@@ -250,7 +250,7 @@ const SECTIONS = [
 
       <h3>First Login</h3>
       ${step(1, 'Open your browser', '<p>Navigate to <code>http://&lt;server-ip&gt;</code></p>')}
-      ${step(2, 'Log in', '<p>Default credentials: <strong>admin / admin</strong> — change the password immediately after first login.</p>')}
+      ${step(2, 'Log in', '<p>Sign in as <strong>admin</strong> with the password the installer printed at the end, then change it.</p>')}
       ${step(3, 'Add a Proxmox Datacenter', '<p>Go to <strong>Proxmox Hosts</strong> and click <strong>Add Datacenter</strong>. You will need a Proxmox API token (see <a href="#proxmox-hosts">Proxmox Hosts Setup</a>).</p>')}
       ${step(4, 'Poll the host', '<p>Click <strong>Poll</strong> on the new host card to sync nodes, VMs, and containers.</p>')}
 

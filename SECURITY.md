@@ -67,7 +67,7 @@ described above.
 When deploying Depl0y in production:
 
 ### Authentication
-- Change the default admin password immediately after installation
+- The installer creates the `admin` account with a random password and shows it once. Change it after the first sign-in
 - Enable 2FA (TOTP) for all admin accounts, and require it with
   **Security → 2FA Policy → Require 2FA** (for admins or for everyone). While the
   policy applies to an account that has not enrolled yet, that account can only

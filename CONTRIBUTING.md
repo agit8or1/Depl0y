@@ -97,8 +97,8 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
    ```
 
 4. **Database setup**: nothing to run. The backend creates its SQLite tables on
-   first start (`backend/app/core/database.py`); `backend/create_admin.py` creates
-   the first admin account.
+   first start (`backend/app/core/database.py`); `backend/create_admin.py` asks
+   for a password and creates the first admin account.
 
 5. **Run backend**:
    ```bash

@@ -458,7 +458,7 @@
         "automated"
       ],
       "readiness": "not_ready",
-      "note": "services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. 2.2.123: OVF memory in byte*2^30 units was read as MB; fixed. test_vm_import.py (traversal, links, devices refused). No production import recorded."
+      "note": "services/vm_import_service.py: OVF parsing, safe archive extraction, qemu-img conversion; ImportVM.vue. Jobs are held in memory. 2.2.123: OVF memory in byte*2^30 units was read as MB; fixed. test_vm_import.py (traversal, links, devices refused). 2.2.146: node-side conversion rewritten as a validated background job (services/disk_convert.py, test_disk_convert.py). No production import recorded."
     },
     {
       "id": "provisioning.import-vmware",

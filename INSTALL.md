@@ -30,13 +30,11 @@ The installer will:
    http://YOUR_SERVER_IP
    ```
 
-2. **Default Credentials**
-   ```
-   Username: admin
-   Password: admin
-   ```
+2. **Sign in**
 
-   ⚠️ **IMPORTANT:** Change the default password immediately after first login!
+   User `admin`, with the random password the installer printed at the end. Change it after signing in and turn on
+   2FA. If you lost it, run `cd /opt/depl0y/backend && sudo -u depl0y venv/bin/python3 create_admin.py --reset` on
+   the server and enter a new one.
 
 3. **Add Your Proxmox Host**
    - Go to Settings → Proxmox Hosts

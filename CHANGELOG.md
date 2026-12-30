@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security and CI
 
 - Add the secure development baseline, a source inventory and checksums, and OpenSSF Scorecard. On main, attest the source archive and its inventory. These checks do not sign release binaries.
-- Update the CI-only Ruff pin and archive hashes to 0.17.8 (#94).
+- Update the frontend minimatch override to 11.0.31 for GHSA-p9q2-3w37-w9wr.
 
 ## [2.2.141] - 2026-12-28
 

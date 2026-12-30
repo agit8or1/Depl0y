@@ -26,6 +26,10 @@ def _count_upgradable(output: str) -> int:
     return sum(1 for line in output.splitlines() if _UPGRADABLE_LINE.match(line))
 
 
+IDLE_TIMEOUT = 900        # seconds without any output before a command is given up
+MAX_OUTPUT = 2_000_000    # characters of a package manager's output that are kept
+
+
 class UpdateService:
     """Service for managing VM updates"""
 
@@ -60,19 +64,28 @@ class UpdateService:
         """Create SSH connection to VM, using overrides if provided"""
         ip = override_ip or vm.ip_address
         username = override_user or vm.username
-        password = override_pass or self._get_ssh_password(vm)
+        password = self._password_for(vm, override_ip, override_pass)
         if not ip:
             logger.error(f"No IP address for VM {vm.id}")
             return None
         return self._connect_ssh(ip, username, password, vm.ssh_key if not override_pass else None)
 
-    def _sudo_exec(self, client: paramiko.SSHClient, cmd: str, password: Optional[str] = None):
+    def _password_for(self, vm: VirtualMachine, override_ip: Optional[str], override_pass: Optional[str]) -> Optional[str]:
+        """The stored password only ever goes to the VM's own address: whoever answers at
+        another one would learn it."""
+        if override_pass:
+            return override_pass
+        if override_ip and override_ip != vm.ip_address:
+            raise PublicError("Enter the password as well when you use a different address", 422)
+        return self._get_ssh_password(vm)
+
+    def _sudo_exec(self, client: paramiko.SSHClient, cmd: str, password: Optional[str] = None, timeout: int = IDLE_TIMEOUT):
         """Execute a sudo command, supplying password via stdin (sudo -S) when available.
 
         Works with both NOPASSWD sudo (password is ignored) and password-required sudo.
         """
         # Reviewed (B601): constant package-manager commands per OS type
-        stdin, stdout, stderr = client.exec_command(f"sudo -S {cmd}")  # nosec B601
+        stdin, stdout, stderr = client.exec_command(f"sudo -S {cmd}", timeout=timeout)  # nosec B601
         if password:
             stdin.write((password + "\n").encode())
             stdin.flush()
@@ -122,7 +135,7 @@ class UpdateService:
             if not client:
                 return None
 
-            actual_password = override_pass or self._get_ssh_password(vm)
+            actual_password = self._password_for(vm, override_ip, override_pass)
             commands = self._get_update_commands(vm.os_type)
 
             # Refresh package cache
@@ -131,7 +144,7 @@ class UpdateService:
 
             # List upgradable (no sudo needed)
             # Reviewed (B601): constant package-manager command
-            _, stdout, _ = client.exec_command(commands["check"])  # nosec B601
+            _, stdout, _ = client.exec_command(commands["check"], timeout=IDLE_TIMEOUT)  # nosec B601
             output = stdout.read().decode()
             stdout.channel.recv_exit_status()
             client.close()
@@ -144,6 +157,8 @@ class UpdateService:
                 "checked_at": utcnow().isoformat(),
             }
 
+        except PublicError:
+            raise
         except Exception as e:
             logger.error(f"Failed to check updates: {e}")
             return None
@@ -175,7 +190,7 @@ class UpdateService:
             self.db.refresh(update_log)
 
             try:
-                actual_password = override_pass or self._get_ssh_password(vm)
+                actual_password = self._password_for(vm, override_ip, override_pass)
                 client = self._get_ssh_client(vm, override_ip, override_user, override_pass)
                 if not client:
                     raise PublicError("Failed to connect via SSH", 502)
@@ -192,9 +207,11 @@ class UpdateService:
                 # Stream output line-by-line and commit incrementally so the
                 # frontend polling endpoint can show real-time progress.
                 output_lines = []
-                flush_count = 0
+                flush_count = kept = 0
                 for line in stdout:
-                    output_lines.append(line)
+                    kept += len(line)
+                    if kept <= MAX_OUTPUT:
+                        output_lines.append(line)
                     flush_count += 1
                     if flush_count >= 4:
                         update_log.output = "".join(output_lines)
@@ -322,6 +339,8 @@ class UpdateService:
             results["scanned_at"] = utcnow().isoformat()
             return results
 
+        except PublicError:
+            raise
         except Exception as e:
             logger.error('Security scan failed for VM %s: %s', log_safe(vm_id), log_safe(e))
             return {"error": error_brief(e)}

@@ -9,9 +9,14 @@ import string
 import re
 
 from app.core.database import get_db
-from app.core.security import get_password_hash, verify_password
+from app.core.security import get_password_hash
 from app.models import User, UserRole
-from app.api.auth import get_current_user, require_admin
+from app.models.database import ApiKey, Base
+from app.api.audit import log_audit_event
+from app.api.auth import (
+    ApiKeyListResponse, PasswordChangeRequest, change_own_password, end_other_sessions, oauth2_scheme, require_admin,
+    require_sign_in,
+)
 from app.core.timeutil import utcnow
 
 router = APIRouter()
@@ -222,6 +227,27 @@ async def update_user(
     return user
 
 
+# Rows that belong to the account itself; everything else that refers to a user is a record
+_OWNED_TABLES = {"api_keys", "refresh_tokens", "totp_backup_codes", "notifications", "user_host_permissions",
+                 "user_oidc_identities"}
+
+
+def _delete_account(db: Session, user: User, heir: User) -> None:
+    """Delete a user with their credentials. Records keep existing: those that need an owner go
+    to `heir`, the others lose the reference (audit entries name the user in their details)."""
+    user_id = user.id
+    for table in Base.metadata.sorted_tables:
+        for column in table.columns:
+            if not any(key.column.table.name == "users" for key in column.foreign_keys):
+                continue
+            if table.name in _OWNED_TABLES:
+                db.execute(table.delete().where(column == user_id))
+            else:
+                db.execute(table.update().where(column == user_id).values({column: None if column.nullable else heir.id}))
+    db.expire_all()
+    db.delete(user)
+
+
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
     user_id: int,
@@ -238,7 +264,7 @@ async def delete_user(
         raise HTTPException(status_code=400, detail="Cannot delete your own account")
 
     username_deleted = user.username
-    db.delete(user)
+    _delete_account(db, user, heir=current_user)
     db.commit()
 
     # Audit log: user deleted
@@ -302,6 +328,10 @@ class ResetPasswordResponse(BaseModel):
     message: str
 
 
+def _revoked_text(count: int) -> str:
+    return f"{count} API key(s) of this user were revoked. " if count else ""
+
+
 def _generate_temp_password(length: int = 16) -> str:
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
     while True:
@@ -326,13 +356,12 @@ async def admin_reset_password(
     temp_password = _generate_temp_password()
     user.hashed_password = get_password_hash(temp_password)
     user.updated_at = utcnow()
-    # Bump token_version to invalidate all active sessions
-    user.token_version = (getattr(user, "token_version", 0) or 0) + 1
+    revoked = _revoke_credentials(db, user)
     db.commit()
 
     return {
         "temporary_password": temp_password,
-        "message": f"Password reset for {user.username}. Share this temporary password securely — it will not be shown again.",
+        "message": f"Password reset for {user.username}. {_revoked_text(revoked)}Share this temporary password securely — it will not be shown again.",
     }
 
 
@@ -362,10 +391,9 @@ async def admin_set_password(
 
     user.hashed_password = get_password_hash(data.password)
     user.updated_at = utcnow()
-    # Bump token_version to invalidate all existing sessions
-    user.token_version = (getattr(user, "token_version", 0) or 0) + 1
+    revoked = _revoke_credentials(db, user)
     db.commit()
-    return {"message": f"Password updated for {user.username}"}
+    return {"message": f"Password updated for {user.username}. {_revoked_text(revoked)}".strip()}
 
 
 class LoginHistoryResponse(BaseModel):
@@ -425,6 +453,7 @@ async def admin_disable_totp(
         raise HTTPException(status_code=400, detail="2FA is not enabled for this user")
     user.totp_enabled = False
     user.totp_secret = None
+    user.totp_pending_secret = None
     user.updated_at = utcnow()
     db.commit()
     return {"message": f"2FA disabled for {user.username}"}
@@ -462,20 +491,54 @@ async def invalidate_all_sessions(
 @router.post("/change-password")
 async def change_password(
     password_data: UserPasswordChange,
-    current_user: User = Depends(get_current_user),
+    token: Optional[str] = Depends(oauth2_scheme),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
-    """Change current user's password"""
-    # Verify current password
-    if not verify_password(password_data.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=400, detail="Incorrect current password")
+    """Change current user's password (older name of PATCH /auth/me/password)"""
+    return await change_own_password(
+        PasswordChangeRequest(current_password=password_data.current_password, new_password=password_data.new_password),
+        token, current_user, db)
 
-    # Update password
-    current_user.hashed_password = get_password_hash(password_data.new_password)
-    current_user.updated_at = utcnow()
+
+# ── API keys of other users ───────────────────────────────────────────────────
+
+def _revoke_credentials(db: Session, user: User) -> int:
+    """End every session and API key of a user whose password an administrator replaced."""
+    end_other_sessions(db, user, keep=None)
+    keys = db.query(ApiKey).filter(ApiKey.user_id == user.id, ApiKey.is_active == True).all()
+    for key in keys:
+        key.is_active = False
+    return len(keys)
+
+
+def _user_or_404(db: Session, user_id: int) -> User:
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+
+@router.get("/{user_id}/api-keys", response_model=ApiKeyListResponse)
+def list_user_api_keys(user_id: int, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """A user's active API keys (admin only). The keys themselves are never shown."""
+    _user_or_404(db, user_id)
+    keys = db.query(ApiKey).filter(ApiKey.user_id == user_id, ApiKey.is_active == True).order_by(ApiKey.created_at.desc())
+    return {"api_keys": keys.all()}
+
+
+@router.delete("/{user_id}/api-keys/{key_id}")
+def revoke_user_api_key(user_id: int, key_id: int, current_user: User = Depends(require_admin),
+                        db: Session = Depends(get_db)):
+    """Revoke another user's API key (admin only)."""
+    key = db.query(ApiKey).filter(ApiKey.id == key_id, ApiKey.user_id == user_id).first()
+    if not key:
+        raise HTTPException(status_code=404, detail="API key not found")
+    key.is_active = False
     db.commit()
-
-    return {"message": "Password changed successfully"}
+    log_audit_event(db, action="api_key_revoked", user_id=current_user.id, resource_type="api_key", resource_id=key.id,
+                    details={"name": key.name, "key_prefix": key.key_prefix, "owner_id": user_id}, success=True)
+    return {"message": "API key revoked"}
 
 
 # ── Host Permissions ──────────────────────────────────────────────────────────

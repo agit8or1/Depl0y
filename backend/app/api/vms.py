@@ -2,13 +2,13 @@
 import re
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from typing import List, Optional
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from typing import Annotated, List, Optional
 from datetime import datetime
 
 from app.core.database import get_db
 from app.core.logsafe import log_safe
-from app.core.identifiers import BootOrder, BridgeName, CpuFlags, OptionWord, StorageIdOrEmpty
+from app.core.identifiers import BootOrder, BridgeName, CpuFlags, OptionWord, StorageIdOrEmpty, check_address
 from app.core.errors import api_error, error_brief
 from app.core.security import encrypt_data
 from app.models import VirtualMachine, VMStatus, OSType, User
@@ -109,7 +109,7 @@ class VMCreate(BaseModel):
 class VMUpdate(BaseModel):
     name: Optional[str] = None
     status: Optional[VMStatus] = None
-    ip_address: Optional[str] = None
+    ip_address: Optional[Annotated[str, AfterValidator(lambda v: check_address(v) if v else v)]] = None
     username: Optional[str] = None
     password: Optional[str] = None
 
@@ -506,7 +506,12 @@ async def update_vm(
     if vm_data.status is not None:
         vm.status = vm_data.status
 
-    if vm_data.ip_address is not None:
+    if vm_data.ip_address is not None and vm_data.ip_address != vm.ip_address:
+        # The stored login belongs to the machine at the old address. Sending it to a new one
+        # would give the password to whoever is there, so it has to be entered again.
+        if vm.ip_address and vm_data.password is None:
+            vm.password = ""
+            vm.ssh_key = None
         vm.ip_address = vm_data.ip_address
 
     if vm_data.username is not None:

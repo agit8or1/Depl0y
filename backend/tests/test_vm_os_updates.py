@@ -270,7 +270,7 @@ def test_install_without_ip_creates_no_log(db, ssh):
 # ── API: check caches, install runs in background, page polls the log ───────
 
 def _run(coro):
-    return asyncio.run(coro)
+    return asyncio.run(coro) if asyncio.iscoroutine(coro) else coro
 
 
 def test_check_route_caches_the_result_and_reports_failure(db, ssh):

@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.core.secret_store import MASK, masked
 from app.core.errors import api_error, error_message, error_brief
 from app.models.database import SystemSettings
 from app.api.auth import require_admin
@@ -331,9 +332,9 @@ def get_all_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
-    """Return all system settings as a key→value dict (admin only)"""
+    """Return all system settings as a key→value dict (admin only). Credentials are masked."""
     rows = db.query(SystemSettings).all()
-    return {row.key: row.value for row in rows}
+    return {row.key: masked(row.key, row.value) for row in rows}
 
 
 @router.patch("/settings")
@@ -345,6 +346,8 @@ def update_settings(
     """Bulk-upsert system settings (admin only). Accepts a dict of key→value pairs."""
     try:
         for key, value in updates.items():
+            if value == MASK:
+                continue            # sent back as it was shown: unchanged
             row = db.query(SystemSettings).filter(SystemSettings.key == key).first()
             if row:
                 row.value = value

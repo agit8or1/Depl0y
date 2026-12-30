@@ -1,10 +1,12 @@
 """
 Database models for Depl0y
 """
+from sqlalchemy import event
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Text, Enum, JSON, UniqueConstraint, Index
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import relationship
 import enum
+from app.core.secret_store import SECRET_SETTINGS, EncryptedString, seal, unseal
 from app.core.timeutil import utcnow
 
 Base = declarative_base()
@@ -67,7 +69,8 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     role = Column(Enum(UserRole), default=UserRole.VIEWER, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
-    totp_secret = Column(String(32), nullable=True)  # For 2FA
+    totp_secret = Column(EncryptedString(255), nullable=True)  # For 2FA
+    totp_pending_secret = Column(EncryptedString(255), nullable=True)  # set up but not confirmed yet
     totp_enabled = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
@@ -359,9 +362,24 @@ class SystemSettings(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     key = Column(String(100), unique=True, nullable=False, index=True)
-    value = Column(Text, nullable=False)
+    stored_value = Column("value", Text, nullable=False)      # encrypted for SECRET_SETTINGS
     description = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+    @property
+    def value(self):
+        return unseal(self.stored_value) if self.stored_value else self.stored_value
+
+    @value.setter
+    def value(self, value):
+        self.stored_value = value
+
+
+@event.listens_for(SystemSettings, "before_insert")
+@event.listens_for(SystemSettings, "before_update")
+def _encrypt_secret_setting(mapper, connection, row):
+    if row.key in SECRET_SETTINGS and row.stored_value:
+        row.stored_value = seal(row.stored_value)
 
 
 class ScanType(str, enum.Enum):
@@ -667,6 +685,8 @@ class RefreshToken(Base):
     token_hash = Column(String(255), unique=True, nullable=False, index=True)
     ip_address = Column(String(50), nullable=True)
     user_agent = Column(String(500), nullable=True)
+    # Stays the same when the token is renewed; access tokens name it in their "sid" claim
+    session_id = Column(String(43), nullable=True, index=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     revoked = Column(Boolean, default=False, nullable=False)

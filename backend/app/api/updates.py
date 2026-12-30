@@ -1,10 +1,11 @@
 """Updates API routes"""
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Body
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, ConfigDict
-from typing import List, Optional
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from typing import Annotated, List, Optional
 from datetime import datetime
 
+from app.core.identifiers import check_address
 from app.core.database import get_db, SessionLocal
 from app.models import UpdateLog, User, SystemSettings, VirtualMachine, VmScanCache
 from app.api.auth import ensure_host_access, get_current_user, require_admin, require_operator, scope_to_hosts
@@ -32,8 +33,8 @@ class UpdateLogResponse(BaseModel):
 
 class InlineCreds(BaseModel):
     """Optional inline SSH credentials — used when not saved to DB"""
-    ip_address: Optional[str] = None
-    username: Optional[str] = None
+    ip_address: Optional[Annotated[str, AfterValidator(lambda v: check_address(v) if v else v)]] = None
+    username: Optional[Annotated[str, Field(max_length=100)]] = None
     password: Optional[str] = None
 
 
@@ -64,7 +65,7 @@ def _install_updates_bg(vm_id: int, user_id: int, override_ip=None, override_use
 # ── endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("/vm/{vm_id}/check")
-async def check_vm_updates(
+def check_vm_updates(
     vm_id: int,
     creds: Optional[InlineCreds] = Body(default=None),
     current_user: User = Depends(require_operator),
@@ -99,7 +100,7 @@ async def check_vm_updates(
 
 
 @router.post("/vm/{vm_id}/install")
-async def install_vm_updates(
+def install_vm_updates(
     vm_id: int,
     background_tasks: BackgroundTasks,
     creds: Optional[InlineCreds] = Body(default=None),
@@ -107,6 +108,9 @@ async def install_vm_updates(
     db: Session = Depends(get_db),
 ):
     """Install updates on a VM (runs in background)"""
+    vm = db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
+    if creds and creds.ip_address and not creds.password and (not vm or creds.ip_address != vm.ip_address):
+        raise HTTPException(status_code=422, detail="Enter the password as well when you use a different address")
     background_tasks.add_task(
         _install_updates_bg,
         vm_id,
@@ -119,7 +123,7 @@ async def install_vm_updates(
 
 
 @router.post("/vm/{vm_id}/scan-security")
-async def scan_vm_security(
+def scan_vm_security(
     vm_id: int,
     creds: Optional[InlineCreds] = Body(default=None),
     current_user: User = Depends(require_operator),
@@ -153,7 +157,7 @@ async def scan_vm_security(
 
 
 @router.get("/vm/{vm_id}/current-log")
-async def get_current_log(
+def get_current_log(
     vm_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -180,7 +184,7 @@ async def get_current_log(
 
 
 @router.get("/vm/{vm_id}/history", response_model=List[UpdateLogResponse])
-async def get_vm_update_history(
+def get_vm_update_history(
     vm_id: int,
     skip: int = 0,
     limit: int = 100,
@@ -200,7 +204,7 @@ async def get_vm_update_history(
 
 
 @router.get("/log/{log_id}", response_model=UpdateLogResponse)
-async def get_update_log(
+def get_update_log(
     log_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -215,7 +219,7 @@ async def get_update_log(
 
 
 @router.post("/vm/{vm_id}/install-qemu-agent")
-async def install_vm_qemu_agent(
+def install_vm_qemu_agent(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -232,7 +236,7 @@ async def install_vm_qemu_agent(
 # ── schedule settings ─────────────────────────────────────────────────────────
 
 @router.get("/schedule")
-async def get_schedule(
+def get_schedule(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -250,7 +254,7 @@ async def get_schedule(
 
 
 @router.put("/schedule")
-async def update_schedule(
+def update_schedule(
     settings: ScheduleSettings,
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -278,7 +282,7 @@ async def update_schedule(
 # ── scan cache ────────────────────────────────────────────────────────────────
 
 @router.get("/cache")
-async def get_scan_cache(
+def get_scan_cache(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

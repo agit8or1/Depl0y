@@ -1,6 +1,6 @@
 {
   "name": "depl0y-frontend",
-  "version": "2.2.142",
+  "version": "2.2.143",
   "description": "Depl0y Frontend - Vue.js deployment panel",
   "private": true,
   "scripts": {

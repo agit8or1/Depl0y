@@ -5,6 +5,12 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.147] - 2026-12-30
+
+### Fixed
+
+- Upgrading from an older signed updater could install the new code but leave `app_version` at the old release in the database, causing the update check and UI to report the wrong version. Read the running code's version and reconcile the database row on startup without altering accounts or unrelated settings.
+
 ## [2.2.146] - 2026-12-30
 
 ### Security

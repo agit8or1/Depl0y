@@ -29,8 +29,8 @@ _disk_io_rates: dict = {}  # host_id -> [{node, read, write}]  (last good result
 
 # ── Validated create request models ──────────────────────────────────────────
 
-_VM_NAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-\.]*[a-zA-Z0-9])?$')
-_HOSTNAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?$')
+_VM_NAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-\.]*[a-zA-Z0-9])?\Z')
+_HOSTNAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\Z')
 
 
 class VMCreateRequest(BaseModel):
@@ -439,9 +439,9 @@ def remove_ha_resource(host_id: int, sid: str, db: Session = Depends(get_db),
 
 # ── HA rules (Proxmox VE 9+; they replace HA groups) ──────────────────────────
 
-_RULE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,63}$")
-_HA_SID = re.compile(r"^(vm|ct):\d{2,9}$")
-_NODE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$")
+_RULE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,63}\Z")
+_HA_SID = re.compile(r"^(vm|ct):\d{2,9}\Z")
+_NODE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}\Z")
 
 
 class HaRuleNode(BaseModel):

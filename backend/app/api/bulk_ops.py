@@ -1,8 +1,8 @@
 """Bulk VM operations and automation scripts — operate on many VMs at once."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
-from typing import Optional, List, Any, Dict
+from pydantic import BaseModel, Field
+from typing import Literal, Optional, List, Any, Dict
 from app.core.database import get_db
 from app.core.errors import api_error, error_brief
 from app.models import ProxmoxHost
@@ -86,9 +86,10 @@ class BulkMigrateRequest(BaseModel):
 
 
 class RollingRestartRequest(BaseModel):
-    vms: List[VMTarget]
-    delay_seconds: int = 30
-    shutdown_mode: str = "graceful"  # graceful | force
+    # One VM takes up to two minutes plus the delay, and the request stays open meanwhile
+    vms: List[VMTarget] = Field(max_length=50)
+    delay_seconds: int = Field(default=30, ge=0, le=600)
+    shutdown_mode: Literal["graceful", "force"] = "graceful"
 
 
 # ── Bulk Power ────────────────────────────────────────────────────────────────

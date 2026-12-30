@@ -159,13 +159,13 @@ def test_known_hosts_file_is_private(db, servers):  # noqa: F811
     assert mode == 0o600
 
 
-def _capture_runs(monkeypatch, module, rc=0):
+def _capture_runs(monkeypatch, rc=0):
     argvs = []
 
     def fake_run(argv, **kw):
         argvs.append(argv)
         return subprocess.CompletedProcess(argv, rc, stdout="out", stderr="err")
-    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     return argvs
 
 
@@ -173,7 +173,7 @@ def test_hazfs_verifies_node_and_jump(monkeypatch):
     from app.services import hazfs
     checked = []
     monkeypatch.setattr(ssh_trust, "ensure_host_key", lambda h, p=22, scan_via=None: checked.append((h, scan_via)))
-    argvs = _capture_runs(monkeypatch, hazfs, rc=255)
+    argvs = _capture_runs(monkeypatch, rc=255)
     with pytest.raises(RuntimeError):
         hazfs.run_on_node("10.0.0.5", "true", jump="10.0.0.4")
     direct, via_jump = argvs
@@ -186,7 +186,7 @@ def test_shared_ssh_runner_is_verified(monkeypatch):
     from app.services import execution
     checked = []
     monkeypatch.setattr(ssh_trust, "ensure_host_key", lambda h, p=22, scan_via=None: checked.append(h))
-    argvs = _capture_runs(monkeypatch, execution)
+    argvs = _capture_runs(monkeypatch)
     execution.run_ssh("10.0.0.4", execution.shell("qm list"), timeout=5)
     assert checked == ["10.0.0.4"] and "StrictHostKeyChecking=yes" in argvs[0]
 
@@ -197,7 +197,7 @@ def test_changed_key_stops_the_command_from_running(monkeypatch):
     def changed(h, p=22, scan_via=None):
         raise HostKeyChangedError("changed", h, p, "SHA256:x")
     monkeypatch.setattr(ssh_trust, "ensure_host_key", changed)
-    argvs = _capture_runs(monkeypatch, execution)
+    argvs = _capture_runs(monkeypatch)
     with pytest.raises(HostKeyChangedError):
         execution.run_ssh("10.0.0.4", execution.shell("qm list"), timeout=5)
     assert argvs == []

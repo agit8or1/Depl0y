@@ -1,5 +1,5 @@
 """Main FastAPI application"""
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -363,7 +363,7 @@ async def health_check():
 
 
 @app.get(f"{settings.API_V1_PREFIX}/openapi-summary", tags=["Developer Tools"])
-async def openapi_summary():
+async def openapi_summary(current_user=Depends(auth.get_current_user)):
     """Return a simplified list of all API routes with method, path, tag, and summary."""
     result = []
     for route in app.routes:

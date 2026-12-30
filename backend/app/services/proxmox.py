@@ -10,6 +10,7 @@ _install_tls_pinning()  # verify=False requests check the pinned certificate
 from sqlalchemy.orm import Session
 from app.models import ProxmoxHost, ProxmoxNode
 from app.core.security import decrypt_data
+import ipaddress
 import logging
 import socket
 
@@ -866,8 +867,12 @@ class ProxmoxService:
                 for addr in iface.get('ip-addresses', []):
                     if addr.get('ip-address-type') == 'ipv4':
                         ip = addr.get('ip-address', '')
-                        # Skip loopback and link-local
-                        if ip and not ip.startswith('127.') and not ip.startswith('169.254.'):
+                        # The guest chooses this text: accept only a usable address
+                        try:
+                            parsed = ipaddress.IPv4Address(ip)
+                        except ValueError:
+                            continue
+                        if not (parsed.is_loopback or parsed.is_link_local or parsed.is_unspecified or parsed.is_multicast):
                             return ip
             return None
         except Exception:

@@ -401,7 +401,7 @@ def test_upgrade_is_never_retried_through_the_jump_host(monkeypatch):
     def fake_run(argv, **kw):
         runs.append(argv)
         return subprocess.CompletedProcess(argv, 255, "", "Connection closed by remote host")
-    monkeypatch.setattr(hazfs.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     monkeypatch.setattr(hazfs, "_ssh_port_open", lambda ip, timeout=5.0: True)
     with pytest.raises(RuntimeError):

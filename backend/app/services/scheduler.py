@@ -32,6 +32,8 @@ def _retry_bmc(fn, attempts=_BMC_ATTEMPTS, delay=_BMC_RETRY_DELAY):
             return fn()
         except Exception as e:
             last = e
+            if getattr(getattr(e, "response", None), "status_code", None) in (401, 403):
+                break       # the login is wrong: trying again can lock the BMC account
             if attempt + 1 < attempts:
                 time.sleep(delay)
     raise last

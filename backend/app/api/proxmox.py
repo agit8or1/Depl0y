@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-_TOKEN_FORMAT_RE = re.compile(r'^[^@]+@[^!]+![^\s]+$')  # user@realm!tokenname
+_TOKEN_FORMAT_RE = re.compile(r'^[^@]+@[^!]+![^\s]+\Z')  # user@realm!tokenname
 _HOSTNAME_RE = re.compile(
     r'^(?:[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)*'
     r'[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$'
@@ -61,7 +61,7 @@ class ProxmoxHostCreate(BaseModel):
     def hostname_valid(cls, v):
         v = v.strip()
         # Allow bare IPs too — only validate format for hostnames
-        ip_re = re.compile(r'^\d{1,3}(\.\d{1,3}){3}$')
+        ip_re = re.compile(r'^\d{1,3}(\.\d{1,3}){3}\Z')
         if not ip_re.match(v) and not _HOSTNAME_RE.match(v):
             raise ValueError(
                 'hostname must be a valid hostname or IP address'

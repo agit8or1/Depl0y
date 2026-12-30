@@ -1,11 +1,12 @@
 """System logs API routes"""
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
-import subprocess
+import subprocess  # nosec B404 - only for TimeoutExpired
 import logging
 from app.api.auth import require_admin
 from app.core.errors import api_error
 from app.models import User
+from app.services.execution import run_local
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -16,14 +17,8 @@ JOURNAL_LINES = 1000
 
 
 def _journal(*extra: str) -> str:
-    result = subprocess.run(
-        ["/usr/bin/sudo", "-n", "/usr/bin/journalctl", "-u", "depl0y-backend", "-n", str(JOURNAL_LINES), "--no-pager", *extra],
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    if result.returncode != 0:
-        raise Exception(f"Failed to retrieve logs: {result.stderr}")
+    result = run_local(["/usr/bin/sudo", "-n", "/usr/bin/journalctl", "-u", "depl0y-backend", "-n", str(JOURNAL_LINES),
+                        "--no-pager", *extra], timeout=10, check=True)
     return result.stdout
 
 

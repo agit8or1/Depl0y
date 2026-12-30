@@ -53,7 +53,7 @@ DISCOVERY_TTL = 3600
 JWKS_LIFESPAN = 600        # cache the key set this long
 JWKS_COOLDOWN = 10         # at most one forced refetch (unknown kid) per this many seconds
 
-_SCOPE_RE = re.compile(r"^[\x21\x23-\x5B\x5D-\x7E]+$")  # RFC 6749 scope-token
+_SCOPE_RE = re.compile(r"^[\x21\x23-\x5B\x5D-\x7E]+\Z")  # RFC 6749 scope-token
 
 
 class OIDCError(Exception):

@@ -5,7 +5,7 @@ from app.core.database import get_db
 from app.core.secret_store import MASK, masked
 from app.core.errors import api_error, error_message, error_brief
 from app.models.database import SystemSettings
-from app.api.auth import require_admin
+from app.api.auth import get_current_user, require_admin
 from app.models import User
 from typing import Dict, Any, Optional
 import logging
@@ -246,7 +246,7 @@ def db_integrity_check(
 
 
 @router.get("/health")
-def system_health(db: Session = Depends(get_db)) -> Dict[str, Any]:
+def system_health(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
     """Enhanced health check: db, SMTP config, Proxmox hosts, encryption, disk space."""
     from app.core.config import settings as app_settings
 
@@ -488,8 +488,9 @@ def restart_backend(
     current_user: User = Depends(require_admin),
 ) -> Dict[str, str]:
     """Schedule a backend service restart (admin only). Returns immediately; restart happens after 3s."""
-    import subprocess
     import threading
+
+    from app.services.execution import run_local
 
     logger.warning(f"Backend restart requested by {current_user.username}")
 
@@ -497,7 +498,7 @@ def restart_backend(
         import time as _time
         _time.sleep(3)
         try:
-            subprocess.run(["systemctl", "restart", "depl0y-backend"], check=False)
+            run_local(["systemctl", "restart", "depl0y-backend"], timeout=60)
         except Exception as exc:
             logger.error(f"Restart subprocess failed: {exc}")
 

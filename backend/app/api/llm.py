@@ -33,6 +33,8 @@ from app.services.llm_cloudinit import (
     LLMCloudInitService,
     engine_api_port,
 )
+from app.core.logsafe import log_safe
+from app.services.execution import Result, ShellCommand, exec_on, shell
 from app.services.ssh_hw import SSH_DISABLED_ALGORITHMS
 from app.services.ssh_trust import ssh_connect
 
@@ -908,7 +910,7 @@ class LLMDeployRequest(BaseModel):
 
 
 @router.get("/catalog")
-def get_llm_catalog():
+def get_llm_catalog(current_user: User = Depends(get_current_user)):
     """Return the full LLM engine / model / OS / UI catalog."""
     return LLM_CATALOG
 
@@ -1522,7 +1524,7 @@ _apply_jobs: dict = {}  # job_id → {status, output, error, created_at}
 
 def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password):
     """Execute tuning commands via SSH, streaming output to the job store."""
-    import shlex, time as _t
+    import time as _t
     job = _apply_jobs[job_id]
     try:
         client = ssh_connect(ip, username=username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
@@ -1533,9 +1535,7 @@ def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password
         for cmd in commands:
             job["output"] += f"$ {cmd}\n"
             # Reviewed (B601): constant tuning/install scripts; model names validated and quoted
-            stdin, stdout, stderr = client.exec_command(  # nosec B601
-                f"sudo -S bash -c {shlex.quote(cmd)}"
-            )
+            stdin, stdout, stderr = client.exec_command(shell("sudo -S bash -c {command}", command=cmd))  # nosec B601
             if password:
                 stdin.write((password + "\n").encode())
                 stdin.flush()
@@ -1785,34 +1785,22 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
     Uses short, independent SSH sessions for each poll so NAT timeouts and
     SSH keepalive issues can never stall a large model download.
     """
-    import shlex, time as _t, re as _re
+    import time as _t, re as _re
 
     job = _apply_jobs[job_id]
     # On the LLM VM (not this host); job_id is a fresh uuid4, so the name is unpredictable.
     log_file = f"/tmp/depl0y-pull-{job_id}.log"  # nosec B108
 
     def _ssh_run(cmd, timeout=20):
-        c = ssh_connect(ip, username=username, password=password, timeout=20, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-        # Reviewed (B601): cmd quoted; model validated by _require_model_name
-        stdin, stdout, _ = c.exec_command(  # nosec B601
-            f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
-        )
-        if password:
-            stdin.write((password + "\n").encode())
-            stdin.flush()
-            stdin.channel.shutdown_write()
-        out = stdout.read().decode("utf-8", errors="replace")
-        stdout.channel.recv_exit_status()
-        c.close()
-        return out
+        return _ssh_run_quick(ip, username, password, cmd, timeout)
 
     try:
         # Launch the pull as a fire-and-forget background process.
         # We append EXIT:<code> as the last line so polling can detect completion.
         # Quote each layer separately: the model inside the inner script, then the
         # whole inner script as one argument to the background bash.
-        inner = f'ollama pull {shlex.quote(model)} 2>&1; echo "EXIT:$?"'
-        launch_cmd = f"nohup bash -c {shlex.quote(inner)} > {log_file} 2>&1 &"
+        inner = shell('ollama pull {model} 2>&1; echo "EXIT:$?"', model=model)
+        launch_cmd = shell("nohup bash -c {inner} > {log} 2>&1 &", inner=inner, log=log_file)
         _ssh_run(launch_cmd)
         job["output"] = f"$ ollama pull {model}\n[Pulling in background — reading log...]\n"
 
@@ -1820,7 +1808,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
         for _ in range(600):
             _t.sleep(3)
             try:
-                raw = _ssh_run(f"cat {log_file} 2>/dev/null || echo ''")
+                raw = _ssh_run(shell("cat {log} 2>/dev/null || echo", log=log_file))
                 # Strip ANSI escape codes
                 clean = _re.sub(r'\x1b\[[0-9;]*[mGKHFJA]', '', raw)
                 # Collapse \r progress bars — keep the last segment per \r group
@@ -1846,7 +1834,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
                         job["error"] = f"ollama pull exited with code {exit_code}"
                     # Best-effort cleanup
                     try:
-                        _ssh_run(f"rm -f {log_file}")
+                        _ssh_run(shell("rm -f -- {log}", log=log_file))
                     except Exception:
                         pass
                     return
@@ -1928,7 +1916,6 @@ def delete_ollama_model(
 ):
     """Delete an Ollama model from the VM."""
     import paramiko
-    import shlex as _shlex
 
     model_name = _require_model_name(model_name)
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
@@ -1947,17 +1934,7 @@ def delete_ollama_model(
 
     try:
         client = ssh_connect(vm.ip_address, username=vm.username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-        cmd = f"ollama rm {_shlex.quote(model_name)}"
-        # Reviewed (B601): model validated by _require_model_name and quoted
-        stdin, stdout, stderr = client.exec_command(  # nosec B601
-            f"sudo -S bash -c {_shlex.quote(cmd)}", timeout=30
-        )
-        if password:
-            stdin.write((password + "\n").encode())
-            stdin.flush()
-            stdin.channel.shutdown_write()
-        stdout.channel.recv_exit_status()
-        err = stderr.read().decode("utf-8", errors="replace").strip()
+        err = _sudo(client, shell("ollama rm {model}", model=model_name), password, 30).stderr.strip()
         client.close()
         # Filter sudo prompt noise
         real_err = "\n".join(
@@ -1965,7 +1942,8 @@ def delete_ollama_model(
             if l.strip() and not l.startswith("[sudo]") and "password for" not in l.lower()
         )
         if real_err and "deleted" not in real_err.lower() and "not found" not in real_err.lower():
-            raise HTTPException(status_code=500, detail=f"Delete failed: {real_err}")
+            logger.error("ollama rm on VM %s: %s", vm_id, log_safe(real_err, 500))
+            raise HTTPException(status_code=500, detail="Ollama could not delete the model")
         return {"success": True, "model": model_name}
 
     except HTTPException:
@@ -1983,22 +1961,19 @@ def delete_ollama_model(
 # calls and logs them to /var/log/depl0y/conversations.jsonl
 
 
-def _ssh_run_quick(ip: str, username: str, password: str, cmd: str, timeout: int = 15) -> str:
-    """Open a short SSH session, run one command, return stdout."""
-    import shlex
-    c = ssh_connect(ip, username=username, password=password, timeout=15, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-    # Reviewed (B601): constant commands; only a bounded int is interpolated
-    stdin, stdout, _ = c.exec_command(  # nosec B601
-        f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
-    )
-    if password:
-        stdin.write((password + "\n").encode())
-        stdin.flush()
-        stdin.channel.shutdown_write()
-    out = stdout.read().decode("utf-8", errors="replace")
-    stdout.channel.recv_exit_status()
-    c.close()
-    return out
+def _sudo(client, command: ShellCommand, password: Optional[str], timeout: float) -> Result:
+    """Run a command as root in the VM; the password goes to sudo's standard input."""
+    return exec_on(client, shell("sudo -S bash -c {command}", command=command), timeout=timeout,
+                   stdin=f"{password}\n" if password else None)
+
+
+def _ssh_run_quick(ip: str, username: str, password: str, cmd: ShellCommand, timeout: int = 15) -> str:
+    """Open a short SSH session, run one command as root, return stdout."""
+    client = ssh_connect(ip, username=username, password=password, timeout=15, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
+    try:
+        return _sudo(client, cmd, password, timeout).stdout
+    finally:
+        client.close()
 
 
 def _get_vm_creds(vm_id: int, db) -> tuple:
@@ -2031,7 +2006,7 @@ def get_conv_logs(
     try:
         raw = _ssh_run_quick(
             ip, username, password,
-            f"tail -n {limit} /var/log/depl0y/conversations.jsonl 2>/dev/null || echo ''"
+            shell("tail -n {limit} /var/log/depl0y/conversations.jsonl 2>/dev/null || echo", limit=limit)
         )
         entries = []
         for line in raw.splitlines():
@@ -2059,15 +2034,15 @@ def get_conv_logger_status(
     try:
         status = _ssh_run_quick(
             ip, username, password,
-            "systemctl is-active depl0y-logger 2>/dev/null || echo inactive"
+            shell("systemctl is-active depl0y-logger 2>/dev/null || echo inactive")
         ).strip()
         installed = _ssh_run_quick(
             ip, username, password,
-            "[ -f /opt/depl0y-logger/logger.py ] && echo yes || echo no"
+            shell("[ -f /opt/depl0y-logger/logger.py ] && echo yes || echo no")
         ).strip()
         log_size = _ssh_run_quick(
             ip, username, password,
-            "wc -l /var/log/depl0y/conversations.jsonl 2>/dev/null | awk '{print $1}' || echo 0"
+            shell("wc -l /var/log/depl0y/conversations.jsonl 2>/dev/null | awk '{print $1}' || echo 0")
         ).strip()
         return {
             "installed": installed == "yes",
@@ -2248,7 +2223,7 @@ def clear_conv_logs(
     try:
         _ssh_run_quick(
             ip, username, password,
-            "truncate -s 0 /var/log/depl0y/conversations.jsonl 2>/dev/null || true"
+            shell("truncate -s 0 /var/log/depl0y/conversations.jsonl 2>/dev/null || true")
         )
         return {"success": True}
     except HTTPException:
@@ -2282,15 +2257,15 @@ def get_rag_status(
     try:
         installed = _ssh_run_quick(
             ip, username, password,
-            "[ -f /opt/depl0y-rag/rag.py ] && echo yes || echo no"
+            shell("[ -f /opt/depl0y-rag/rag.py ] && echo yes || echo no")
         ).strip()
         active = _ssh_run_quick(
             ip, username, password,
-            "systemctl is-active depl0y-rag 2>/dev/null || echo inactive"
+            shell("systemctl is-active depl0y-rag 2>/dev/null || echo inactive")
         ).strip()
         doc_count = _ssh_run_quick(
             ip, username, password,
-            "[ -d /var/lib/depl0y/rag-docs ] && ls /var/lib/depl0y/rag-docs | wc -l || echo 0"
+            shell("[ -d /var/lib/depl0y/rag-docs ] && ls /var/lib/depl0y/rag-docs | wc -l || echo 0")
         ).strip()
         return {
             "installed": installed == "yes",

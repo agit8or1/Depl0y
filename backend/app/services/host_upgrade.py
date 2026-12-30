@@ -43,7 +43,7 @@ EXIT_MARKER = "depl0y-apt-exit:"
 
 # Debian policy: lowercase letters, digits, '+', '-', '.'; at least two characters,
 # starting with an alphanumeric. An optional ':arch' qualifier is allowed.
-_PKG_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9][a-z0-9-]{0,31})?$")
+_PKG_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9][a-z0-9-]{0,31})?\Z")
 _EXIT_RE = re.compile(r"^" + re.escape(EXIT_MARKER) + r"(\d+)\s*$")
 
 _APT_OPTS = ("-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "

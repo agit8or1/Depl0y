@@ -6,10 +6,12 @@ from typing import Optional
 from app.api.auth import get_current_user, require_admin
 from app.core.errors import api_error
 from app.core.config import settings
+from app.services.execution import run_local
 from app.services.github_updates import GitHubUpdateService
 import logging
-import subprocess
+import subprocess  # nosec B404 - only for TimeoutExpired
 import os
+import time
 import requests
 
 logger = logging.getLogger(__name__)
@@ -67,6 +69,10 @@ def check_for_updates(current_user=Depends(get_current_user)):
         raise api_error(500, 'Failed to check for updates', e)
 
 
+RELEASE_TTL = 300
+_release: dict = {"at": float("-inf"), "value": None}
+
+
 @router.get("/version")
 def get_version_info():
     """
@@ -74,10 +80,11 @@ def get_version_info():
     This endpoint is called BY OTHER INSTANCES to check for updates
     Now uses GitHub as the source of truth
     """
-    from app.services.github_updates import GitHubUpdateService
-
-    github_service = GitHubUpdateService()
-    latest_release = github_service.get_latest_release()
+    # Open to everyone, so it must not pass every request on to GitHub
+    now = time.monotonic()
+    if now - _release["at"] > RELEASE_TTL:
+        _release.update(at=now, value=GitHubUpdateService().get_latest_release())
+    latest_release = _release["value"]
 
     if latest_release:
         return {
@@ -164,16 +171,13 @@ def apply_update(current_user=Depends(require_admin)):
 
     # The updater detaches into its own systemd unit and returns at once.
     try:
-        result = subprocess.run(
-            ["/usr/bin/sudo", "-n", UPDATER, "apply"],
-            capture_output=True, text=True, timeout=30,
-        )
+        result = run_local(["/usr/bin/sudo", "-n", UPDATER, "apply"], timeout=30)
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=500, detail="The updater did not start in time")
     if result.returncode != 0:
         detail = (result.stdout + result.stderr).strip() or f"exit code {result.returncode}"
         logger.error(f"Failed to start updater: {detail}")
-        raise HTTPException(status_code=500, detail=f"Failed to start update: {detail}")
+        raise HTTPException(status_code=500, detail="Failed to start the update. The reason is in the Depl0y log")
 
     return {
         "success": True,

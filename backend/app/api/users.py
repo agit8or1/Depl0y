@@ -22,7 +22,7 @@ from app.core.timeutil import utcnow
 router = APIRouter()
 
 
-_USERNAME_RE = re.compile(r'^[a-zA-Z0-9_-]+$')
+_USERNAME_RE = re.compile(r'^[a-zA-Z0-9_-]+\Z')
 
 
 # Pydantic models

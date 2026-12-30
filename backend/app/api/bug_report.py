@@ -1,7 +1,8 @@
 """Bug Report API routes"""
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Annotated, Optional
+import html
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -17,11 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 class BugReport(BaseModel):
-    subject: str
-    description: str
-    page_url: Optional[str] = None
-    error_details: Optional[str] = None
-    browser_info: Optional[str] = None
+    subject: Annotated[str, Field(max_length=200)]
+    description: Annotated[str, Field(max_length=20_000)]
+    page_url: Optional[Annotated[str, Field(max_length=2000)]] = None
+    error_details: Optional[Annotated[str, Field(max_length=50_000)]] = None
+    browser_info: Optional[Annotated[str, Field(max_length=2000)]] = None
 
 
 @router.post("/")
@@ -33,7 +34,7 @@ def submit_bug_report(
     try:
         # Create email message
         msg = MIMEMultipart('alternative')
-        msg['Subject'] = f"[Depl0y Bug Report] {bug_report.subject}"
+        msg['Subject'] = f"[Depl0y Bug Report] {' '.join(bug_report.subject.split())}"
         msg['From'] = "agit8or@agit8or.net"
         msg['To'] = "agit8or@agit8or.net"
 
@@ -62,7 +63,7 @@ Browser Info:
     <table style="border-collapse: collapse; width: 100%; margin-bottom: 20px;">
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; background-color: #f9f9f9; font-weight: bold;">Reported by:</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">{current_user.username} ({current_user.email})</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">{html.escape(current_user.username)} ({html.escape(current_user.email)})</td>
       </tr>
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; background-color: #f9f9f9; font-weight: bold;">Time:</td>
@@ -70,23 +71,23 @@ Browser Info:
       </tr>
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd; background-color: #f9f9f9; font-weight: bold;">Page URL:</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">{bug_report.page_url or 'N/A'}</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">{html.escape(bug_report.page_url or 'N/A')}</td>
       </tr>
     </table>
     
     <div style="margin-bottom: 20px;">
       <h3 style="color: #333;">Description:</h3>
-      <p style="white-space: pre-wrap; padding: 10px; background-color: #f5f5f5; border-left: 4px solid #ef4444;">{bug_report.description}</p>
+      <p style="white-space: pre-wrap; padding: 10px; background-color: #f5f5f5; border-left: 4px solid #ef4444;">{html.escape(bug_report.description)}</p>
     </div>
     
     <div style="margin-bottom: 20px;">
       <h3 style="color: #333;">Error Details:</h3>
-      <pre style="padding: 10px; background-color: #f5f5f5; border-left: 4px solid #f59e0b; overflow-x: auto;">{bug_report.error_details or 'N/A'}</pre>
+      <pre style="padding: 10px; background-color: #f5f5f5; border-left: 4px solid #f59e0b; overflow-x: auto;">{html.escape(bug_report.error_details or 'N/A')}</pre>
     </div>
     
     <div style="margin-bottom: 20px;">
       <h3 style="color: #333;">Browser Info:</h3>
-      <p style="padding: 10px; background-color: #f5f5f5; border-left: 4px solid #3b82f6;">{bug_report.browser_info or 'N/A'}</p>
+      <p style="padding: 10px; background-color: #f5f5f5; border-left: 4px solid #3b82f6;">{html.escape(bug_report.browser_info or 'N/A')}</p>
     </div>
   </body>
 </html>
@@ -99,7 +100,7 @@ Browser Info:
         msg.attach(part2)
 
         # Send email using local sendmail
-        with smtplib.SMTP('localhost') as server:
+        with smtplib.SMTP('localhost', timeout=30) as server:
             server.send_message(msg)
 
         logger.info('Bug report sent from %s: %s', log_safe(current_user.username), log_safe(bug_report.subject))

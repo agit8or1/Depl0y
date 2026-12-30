@@ -92,6 +92,7 @@ def _relocate_moved_bmcs(servers, poll_one):
     from app.core.database import SessionLocal
     from app.models.database import ProxmoxHost, PBSServer, StandaloneBMC, ProxmoxNode, SystemSettings
     from app.api.idrac import bmc_status_cache
+    from app.services import tls_trust
 
     models = {"pve": ProxmoxHost, "pbs": PBSServer, "standalone": StandaloneBMC, "pve_node": ProxmoxNode}
     arp = _arp_table()
@@ -127,6 +128,11 @@ def _relocate_moved_bmcs(servers, poll_one):
                 continue
             rec = db.query(models[stype]).filter_by(id=sid).first()
             if not rec or rec.idrac_hostname != old_ip:
+                continue
+            # The login follows only to the same device, not to whoever answers with its MAC
+            if not tls_trust.follow_device(old_ip, new_ip, rec.idrac_port or 443, legacy=True):
+                logger.warning("BMC %s:%s: %s has its MAC address, but not its TLS certificate. Check the device and enter "
+                               "the new address yourself", stype, sid, new_ip)
                 continue
             logger.warning("BMC %s:%s (MAC %s) moved from %s to %s — updating its address",
                            stype, sid, mac, old_ip, new_ip)
@@ -504,8 +510,7 @@ def run_bmc_poll():
                 if stype in ("pve_node", "pve") and (not model or model.startswith("Dell PowerEdge (")):
                     _pci_db = SessionLocal()
                     try:
-                        from proxmoxer import ProxmoxAPI
-                        from app.core.security import decrypt_data as _dec
+                        from app.services.proxmox import ProxmoxService
                         from app.models.database import ProxmoxNode
                         if stype == "pve_node":
                             node_name = getattr(obj, "node_name", None)
@@ -515,24 +520,7 @@ def run_bmc_poll():
                             n = _pci_db.query(ProxmoxNode).filter_by(host_id=obj.id).order_by(ProxmoxNode.id).first()
                             node_name = n.node_name if n else None
                         if node_name and host:
-                            # Parse token user + name from api_token_id (e.g. "root@pam!depl0y")
-                            _api_token_id = host.api_token_id or ""
-                            if "!" in _api_token_id:
-                                _token_user, _token_name = _api_token_id.split("!", 1)
-                            else:
-                                _token_user = host.username or "root@pam"
-                                _token_name = _api_token_id or "depl0y"
-                            try:
-                                _token_secret = _dec(host.api_token_secret) if host.api_token_secret else None
-                            except Exception:
-                                _token_secret = host.api_token_secret
-                            px = ProxmoxAPI(
-                                host.hostname,
-                                user=_token_user,
-                                token_name=_token_name,
-                                token_value=_token_secret,
-                                verify_ssl=False,
-                            )
+                            px = ProxmoxService(host).proxmox
                             pci_list = px.nodes(node_name).hardware.pci.get()
                             dell_subsys_seen = []
                             for dev in pci_list:

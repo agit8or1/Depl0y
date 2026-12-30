@@ -8,7 +8,6 @@ belongs to comes from the enrollment, never from the request.
 import hashlib
 import re
 import secrets
-import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -234,7 +233,7 @@ def _bearer(authorization: Optional[str]) -> str:
 
 def _get_agent_by_token(authorization: str, db: Session) -> VmAgent:
     token = _bearer(authorization)
-    agent = db.query(VmAgent).filter(VmAgent.token == token, VmAgent.enabled == True).first()
+    agent = db.query(VmAgent).filter(VmAgent.token_hash == _hash_token(token), VmAgent.enabled == True).first()
     if not agent:
         raise HTTPException(status_code=401, detail="Invalid or revoked agent token")
     return agent
@@ -315,6 +314,20 @@ def _enrollment_out(e: VmAgentEnrollment, db: Session) -> dict:
 # Enrollment tokens (admin)
 # ---------------------------------------------------------------------------
 
+def _issue_enrollment(db: Session, request: Request, user: User, vm_id: int, ttl_minutes: int, agent_id: Optional[int] = None):
+    """(row, token, install command). With `agent_id` the token re-installs that agent."""
+    token = secrets.token_urlsafe(32)
+    now = utcnow()
+    e = VmAgentEnrollment(token_hash=_hash_token(token), vm_id=vm_id, created_by=user.id, agent_id=agent_id,
+                          created_at=now, expires_at=now + timedelta(minutes=ttl_minutes))
+    db.add(e)
+    db.commit()
+    db.refresh(e)
+    _audit(db, "vm_agent_enrollment_created", request, user_id=user.id, resource_id=e.id,
+           vm_id=vm_id, agent_id=agent_id, expires_at=e.expires_at.isoformat())
+    return e, token, f"curl -fsSL '{_get_depl0y_host()}/api/v1/vm-agent/install.sh' | sudo bash -s -- '{token}'"
+
+
 @router.post("/enrollments", response_model=EnrollmentCreatedResponse, status_code=201)
 def create_enrollment(
     payload: EnrollmentCreateRequest,
@@ -327,17 +340,7 @@ def create_enrollment(
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == payload.vm_id).first()
     if not vm:
         raise HTTPException(status_code=404, detail="VM not found")
-    token = secrets.token_urlsafe(32)
-    now = utcnow()
-    e = VmAgentEnrollment(token_hash=_hash_token(token), vm_id=vm.id, created_by=current_user.id,
-                          created_at=now, expires_at=now + timedelta(minutes=payload.ttl_minutes))
-    db.add(e)
-    db.commit()
-    db.refresh(e)
-    _audit(db, "vm_agent_enrollment_created", request, user_id=current_user.id, resource_id=e.id,
-           vm_id=vm.id, expires_at=e.expires_at.isoformat())
-    command = (f"curl -fsSL '{_get_depl0y_host()}/api/v1/vm-agent/install.sh' "
-               f"| sudo bash -s -- '{token}'")
+    e, token, command = _issue_enrollment(db, request, current_user, vm.id, payload.ttl_minutes)
     return EnrollmentCreatedResponse(**_enrollment_out(e, db), token=token, install_command=command)
 
 
@@ -397,7 +400,7 @@ def register_agent(
         _audit(db, "vm_agent_register_rejected", request, reason="vm_mismatch",
                enrollment_id=e.id, requested_vm_id=payload.vm_id, enrolled_vm_id=e.vm_id)
         raise HTTPException(status_code=403, detail="Enrollment token was issued for a different VM")
-    enrollment_id, vm_id = e.id, e.vm_id
+    enrollment_id, vm_id, reinstalled_id = e.id, e.vm_id, e.agent_id
     if not db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first():
         raise HTTPException(status_code=404, detail="VM not found")
 
@@ -414,16 +417,13 @@ def register_agent(
         _audit(db, "vm_agent_register_rejected", request, reason="reused", enrollment_id=enrollment_id)
         raise HTTPException(status_code=401, detail=_BAD_ENROLLMENT)
 
-    agent = VmAgent(
-        vm_id=vm_id,
-        token=str(uuid.uuid4()),
-        hostname=payload.hostname,
-        os_info=payload.os_info,
-        agent_version=payload.agent_version,
-        enabled=True,
-        registered_at=now,
-    )
-    db.add(agent)
+    token = secrets.token_urlsafe(32)
+    agent = db.query(VmAgent).filter(VmAgent.id == reinstalled_id).first() if reinstalled_id else None
+    if agent is None:
+        agent = VmAgent(vm_id=vm_id, enabled=True, registered_at=now)
+        db.add(agent)
+    agent.token_hash = _hash_token(token)          # an earlier token of this agent stops working
+    agent.hostname, agent.os_info, agent.agent_version = payload.hostname, payload.os_info, payload.agent_version
     db.flush()
     db.execute(update(VmAgentEnrollment).where(VmAgentEnrollment.id == enrollment_id)
                .values(agent_id=agent.id).execution_options(synchronize_session=False))
@@ -432,7 +432,7 @@ def register_agent(
     _audit(db, "vm_agent_registered", request, resource_id=agent.id, vm_id=vm_id,
            enrollment_id=enrollment_id, hostname=payload.hostname)
     logger.info('VM agent registered: hostname=%s, agent_id=%s, vm_id=%s', log_safe(payload.hostname), log_safe(agent.id), log_safe(vm_id))
-    return AgentRegisterResponse(agent_id=agent.id, token=agent.token,
+    return AgentRegisterResponse(agent_id=agent.id, token=token,
                                  hostname=agent.hostname or "", vm_id=vm_id)
 
 
@@ -1064,12 +1064,9 @@ def _agent_py(depl0y_host: str) -> str:
             .replace("__MAX_ACTION_OUTPUT__", str(AGENT_MAX_ACTION_OUTPUT)))
 
 
-def _install_script(depl0y_host: str, agent_token: Optional[str]) -> str:
-    # With an agent token: reinstall an agent that is already registered.
-    # Without: a new VM trades its one-time enrollment token (first argument)
-    # for an agent token.
-    get_token = (f'AGENT_TOKEN="{agent_token}"' if agent_token
-                 else _REGISTER_SNIPPET.replace("__AGENT_VERSION__", AGENT_VERSION))
+def _install_script(depl0y_host: str) -> str:
+    # The VM trades its one-time enrollment token (first argument) for an agent token.
+    get_token = _REGISTER_SNIPPET.replace("__AGENT_VERSION__", AGENT_VERSION)
     return f"""#!/bin/bash
 set -e
 umask 077
@@ -1155,19 +1152,11 @@ echo "Depl0y agent installed successfully."
 
 
 @router.get("/install.sh", response_class=PlainTextResponse)
-def get_install_script(token: Optional[str] = None, db: Session = Depends(get_db)):
-    """Serve the agent install script.
-
-    Without `token` the script contains no secret: it takes the enrollment
-    token as its first argument. With an existing agent's token (from the
-    admin-only install-command endpoint) it reinstalls that agent.
-    """
+def get_install_script(db: Session = Depends(get_db)):
+    """The agent install script. It contains no secret: it takes the enrollment token as its
+    first argument, so no token appears in a URL or in the web server's log."""
     _require_feature(db)
-    if token is not None:
-        agent = db.query(VmAgent).filter(VmAgent.token == token, VmAgent.enabled == True).first()
-        if not agent:
-            raise HTTPException(status_code=404, detail="Invalid token")
-    return PlainTextResponse(_install_script(_get_depl0y_host(), token), media_type="text/plain")
+    return PlainTextResponse(_install_script(_get_depl0y_host()), media_type="text/plain")
 
 
 # ---------------------------------------------------------------------------
@@ -1271,20 +1260,26 @@ def delete_agent(
     return {"deleted": agent_id}
 
 
-@router.get("/{agent_id}/install-command")
-def get_install_command(
+REINSTALL_TTL_MINUTES = 60
+
+
+@router.post("/{agent_id}/install-command")
+def create_install_command(
     agent_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Return the curl install command for this agent."""
+    """A command that installs this agent again. It holds a single-use token that is valid for an
+    hour; the agent's current token works until the command has run."""
+    _require_feature(db)
     agent = db.query(VmAgent).filter(VmAgent.id == agent_id).first()
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
-
-    depl0y_host = _get_depl0y_host()
-    command = f"curl -fsSL '{depl0y_host}/api/v1/vm-agent/install.sh?token={agent.token}' | bash"
-    return {"command": command, "token": agent.token}
+    if not agent.vm_id:
+        raise HTTPException(status_code=409, detail="This agent is not linked to a VM. Remove it and enroll the VM again")
+    e, _, command = _issue_enrollment(db, request, current_user, agent.vm_id, REINSTALL_TTL_MINUTES, agent_id=agent.id)
+    return {"command": command, "expires_at": e.expires_at}
 
 
 # ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@ Database models for Depl0y
 from sqlalchemy import event
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Text, Enum, JSON, UniqueConstraint, Index
 from sqlalchemy.orm import declarative_base
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, synonym
 import enum
 from app.core.secret_store import SECRET_SETTINGS, EncryptedString, seal, unseal
 from app.core.timeutil import utcnow
@@ -366,13 +366,13 @@ class SystemSettings(Base):
     description = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
-    @property
-    def value(self):
+    def _get_value(self):
         return unseal(self.stored_value) if self.stored_value else self.stored_value
 
-    @value.setter
-    def value(self, value):
+    def _set_value(self, value):
         self.stored_value = value
+
+    value = synonym("stored_value", descriptor=property(_get_value, _set_value))
 
 
 @event.listens_for(SystemSettings, "before_insert")
@@ -411,7 +411,8 @@ class VmAgent(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     vm_id = Column(Integer, ForeignKey("virtual_machines.id"), nullable=True)
-    token = Column(String(36), unique=True, nullable=False, index=True)
+    # SHA-256 of the agent's token; the column kept its old name
+    token_hash = Column("token", String(64), unique=True, nullable=False, index=True)
     hostname = Column(String(255), nullable=True)
     os_info = Column(String(255), nullable=True)
     agent_version = Column(String(50), nullable=True)

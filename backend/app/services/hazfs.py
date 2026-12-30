@@ -594,6 +594,8 @@ def _stale_volumes(facts: dict) -> list:
             if len(lv.get("lv_attr", "")) > 5 and lv["lv_attr"][5] == "o":
                 continue   # open: something is using it
             vmid = int(m.group(2))
+            if vmid in here and (m.group(3).startswith("state-") or here[vmid]["config"].get("parent")):
+                continue   # snapshots use volumes that the current config does not name
             if vmid in here:
                 why = f"guest {vmid} is on {node} but its config does not use it"
             elif vmid in elsewhere:

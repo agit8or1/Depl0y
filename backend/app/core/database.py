@@ -355,6 +355,8 @@ def init_db():
 
 def _encrypt_stored_secrets():
     """Encrypt secrets that older versions stored as plain text. Safe to repeat."""
+    import hashlib
+
     from sqlalchemy import text
 
     from app.core.secret_store import PREFIX, SECRET_SETTINGS, seal
@@ -367,3 +369,8 @@ def _encrypt_stored_secrets():
         for row_id, key, value in rows:
             if key in SECRET_SETTINGS and not value.startswith(PREFIX):
                 conn.execute(text("UPDATE system_settings SET value = :v WHERE id = :id"), {"v": seal(value), "id": row_id})
+        # VM agent tokens (UUIDs) were stored as they are; only their hash is needed
+        for row_id, value in conn.execute(text("SELECT id, token FROM vm_agents")).all():
+            if len(value) != 64:
+                conn.execute(text("UPDATE vm_agents SET token = :v WHERE id = :id"),
+                             {"v": hashlib.sha256(value.encode()).hexdigest(), "id": row_id})

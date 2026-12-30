@@ -473,7 +473,7 @@ export default {
     get: (id) => api.get(`/vm-agent/${id}`),
     getScans: (id, limit = 50) => api.get(`/vm-agent/${id}/scans`, { params: { limit } }),
     delete: (id) => api.delete(`/vm-agent/${id}`),
-    getInstallCommand: (id) => api.get(`/vm-agent/${id}/install-command`),
+    getInstallCommand: (id) => api.post(`/vm-agent/${id}/install-command`),
     getSettings: () => api.get('/vm-agent/settings/linux-agent'),
     createEnrollment: (vmId, ttlMinutes = 60) => api.post('/vm-agent/enrollments', { vm_id: vmId, ttl_minutes: ttlMinutes }),
     listEnrollments: () => api.get('/vm-agent/enrollments'),

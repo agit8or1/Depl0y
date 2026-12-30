@@ -142,6 +142,18 @@ def test_unused_volume_is_destructive_suggestion_but_used_open_and_linked_ones_a
     assert s[removals[0]]["impact"] == "destructive" and "now runs on b" in s[removals[0]]["detail"]
 
 
+def test_volumes_that_only_snapshots_use_are_not_offered_for_removal():
+    """The current config names neither a snapshot's saved memory nor a disk that was removed
+    after the snapshot; deleting them breaks the snapshot."""
+    vols = [lv("vga", "vm-100-state-before", 4 * GiB, "Vwi-a-tz--"), lv("vga", "vm-101-disk-1", 9 * GiB, "Vwi-a-tz--"),
+            lv("vga", "vm-102-disk-1", 9 * GiB, "Vwi-a-tz--")]
+    surveys = {"a": thin_node("vga", 10 * TiB, 5, extra_lvs=vols), "b": thin_node("vgb", 10 * TiB, 5), "c": thin_node("vgc", 10 * TiB, 5)}
+    guests = [guest(n, "a", f"lvma:vm-{n}-disk-0", 9 * GiB) for n in (100, 101, 102)]
+    guests[1]["config"]["parent"] = "before"
+    s = kinds(hazfs.suggest(facts(surveys, guests)))
+    assert [k for k in s if k.startswith("remove_volume")] == ["remove_volume:a:vga/vm-102-disk-1"]
+
+
 def test_guest_too_big_for_any_second_node_is_a_note():
     surveys = {"a": thin_node("vga", 50 * TiB, 1, extra_lvs=[lv("vga", "vm-108-disk-0", 30 * TiB, pool="vga", data=2)]),
                "b": thin_node("vgb", 10 * TiB, 5), "c": thin_node("vgc", 10 * TiB, 5)}

@@ -51,7 +51,7 @@ def db(monkeypatch):
     s.flush()
     for aid, vid, tok in ((AGENT_MINE, VM_MINE, TOKEN_MINE), (AGENT_OTHER, VM_OTHER, TOKEN_OTHER),
                           (AGENT_LOOSE, None, TOKEN_LOOSE)):
-        s.add(VmAgent(id=aid, vm_id=vid, token=tok, hostname=f"agent{aid}", enabled=True,
+        s.add(VmAgent(id=aid, vm_id=vid, token_hash=vm_agent._hash_token(tok), hostname=f"agent{aid}", enabled=True,
                       registered_at=utcnow()))
     s.add(SystemSettings(key="linux_vm_agent_enabled", value="true"))
     s.commit()
@@ -206,7 +206,7 @@ def test_admin_queues_and_it_is_audited(client, db):
 ADMIN_ONLY = [
     ("get", "/"), ("get", "/1"), ("get", "/1/scans"), ("get", "/1/actions"),
     ("put", "/1/remediation"), ("post", "/1/actions"), ("post", "/1/actions/1/cancel"),
-    ("delete", "/1"), ("get", "/1/install-command"),
+    ("delete", "/1"), ("post", "/1/install-command"),
     ("post", "/enrollments"), ("get", "/enrollments"), ("delete", "/enrollments/1"),
     ("get", "/settings/linux-agent"), ("put", "/settings/linux-agent"),
 ]
@@ -713,7 +713,7 @@ def test_registered_via_enrollment_then_remediated_end_to_end(client, db):
     e = client.post(f"{API}/enrollments", json={"vm_id": VM_MINE}, headers=ADMIN).json()
     token = client.post(f"{API}/register", json={"hostname": "new", "agent_version": vm_agent.AGENT_VERSION},
                         headers=_agent_h(e["token"])).json()["token"]
-    agent_id = db.query(VmAgent).filter(VmAgent.token == token).one().id
+    agent_id = db.query(VmAgent).filter(VmAgent.token_hash == vm_agent._hash_token(token)).one().id
     assert db.query(VmAgentEnrollment).one().agent_id == agent_id
     _enable(client, agent_id)
     action_id = _queue(client, "reboot_if_required", agent_id=agent_id).json()["id"]

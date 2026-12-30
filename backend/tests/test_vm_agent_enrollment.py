@@ -1,4 +1,5 @@
 """VM-agent enrollment: only an admin-issued, single-use, VM-bound token can register an agent."""
+import hashlib
 import threading
 import types
 from datetime import timedelta
@@ -20,6 +21,7 @@ from app.models.database import (
 from app.core.timeutil import utcnow
 
 PREFIX = "/api/v1/vm-agent"
+OLD_TOKEN = "11111111-2222-3333-4444-555555555555"
 
 
 @pytest.fixture(autouse=True)
@@ -144,7 +146,7 @@ def test_valid_token_registers_agent_bound_to_enrolled_vm(client):
     body = r.json()
     assert body["vm_id"] == 11 and body["token"] != e["token"]
     [agent] = _agents()
-    assert agent.vm_id == 11 and agent.token == body["token"]
+    assert agent.vm_id == 11 and agent.token_hash == hashlib.sha256(body["token"].encode()).hexdigest()
     s = SessionLocal()
     row = s.query(VmAgentEnrollment).one()
     assert row.used_at is not None and row.agent_id == agent.id
@@ -245,7 +247,7 @@ def _scan(**kw):
 
 
 def _existing_agent(db, last_seen=None):
-    a = VmAgent(vm_id=10, token="11111111-2222-3333-4444-555555555555", hostname="old", enabled=True,
+    a = VmAgent(vm_id=10, token_hash=hashlib.sha256(OLD_TOKEN.encode()).hexdigest(), hostname="old", enabled=True,
                 registered_at=utcnow(), last_seen=last_seen)
     db.add(a)
     db.commit()
@@ -255,7 +257,7 @@ def _existing_agent(db, last_seen=None):
 def test_existing_authorized_agent_can_still_report(client, db):
     a = _existing_agent(db)
     r = client.post(f"{PREFIX}/report", json={"hostname": "new", "scans": [_scan(), _scan()]},
-                    headers={"Authorization": f"Bearer {a.token}"})
+                    headers={"Authorization": f"Bearer {OLD_TOKEN}"})
     assert r.status_code == 200 and r.json() == {"received": 2}
     db.expire_all()
     assert db.query(VmScanResult).filter(VmScanResult.vm_agent_id == a.id).count() == 2
@@ -276,8 +278,8 @@ def test_enrollment_token_cannot_be_used_to_report(client):
 
 
 def test_report_scan_count_and_sizes_are_bounded(client, db):
-    a = _existing_agent(db)
-    h = {"Authorization": f"Bearer {a.token}"}
+    _existing_agent(db)
+    h = {"Authorization": f"Bearer {OLD_TOKEN}"}
     too_many = [_scan() for _ in range(vm_agent.MAX_SCANS_PER_REPORT + 1)]
     assert client.post(f"{PREFIX}/report", json={"scans": too_many}, headers=h).status_code == 422
     big = [_scan(result_json="x" * (vm_agent.MAX_RESULT_JSON + 1))]
@@ -286,8 +288,8 @@ def test_report_scan_count_and_sizes_are_bounded(client, db):
 
 
 def test_report_body_size_is_capped_including_chunked(client, db):
-    a = _existing_agent(db)
-    h = {"Authorization": f"Bearer {a.token}", "Content-Type": "application/json"}
+    _existing_agent(db)
+    h = {"Authorization": f"Bearer {OLD_TOKEN}", "Content-Type": "application/json"}
     blob = b'{"scans": [], "os_info": "' + b"x" * (vm_agent.REPORT_BODY_LIMIT + 10) + b'"}'
     assert client.post(f"{PREFIX}/report", content=blob, headers=h).status_code == 413
 
@@ -298,26 +300,26 @@ def test_report_body_size_is_capped_including_chunked(client, db):
 
 
 def test_report_rate_is_limited_per_agent(client, db):
-    a = _existing_agent(db, last_seen=utcnow())
-    r = client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers={"Authorization": f"Bearer {a.token}"})
+    _existing_agent(db, last_seen=utcnow())
+    r = client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers={"Authorization": f"Bearer {OLD_TOKEN}"})
     assert r.status_code == 429
 
 
 def test_stored_scan_history_is_bounded(client, db, monkeypatch):
     monkeypatch.setattr(vm_agent, "MAX_STORED_SCANS_PER_AGENT", 3)
     monkeypatch.setattr(vm_agent, "MIN_REPORT_INTERVAL_S", 0)
-    a = _existing_agent(db)
+    _existing_agent(db)
     for _ in range(3):
         client.post(f"{PREFIX}/report", json={"scans": [_scan(), _scan()]},
-                    headers={"Authorization": f"Bearer {a.token}"})
+                    headers={"Authorization": f"Bearer {OLD_TOKEN}"})
     assert db.query(VmScanResult).count() == 3
 
 
 def test_report_refused_when_feature_disabled(client, db):
-    a = _existing_agent(db)
+    _existing_agent(db)
     db.query(SystemSettings).update({"value": "false"})
     db.commit()
-    r = client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers={"Authorization": f"Bearer {a.token}"})
+    r = client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers={"Authorization": f"Bearer {OLD_TOKEN}"})
     assert r.status_code == 403
 
 
@@ -331,8 +333,36 @@ def test_enrollment_install_script_holds_no_secret(client, db):
     assert "chmod 600 /opt/depl0y-agent/env" in script
 
 
-def test_install_script_for_unknown_agent_token_is_404(client):
-    assert client.get(f"{PREFIX}/install.sh", params={"token": "nope"}).status_code == 404
+def test_reinstalling_an_agent_replaces_its_token(client, db, monkeypatch):
+    """The old command put the agent's permanent token in a URL."""
+    monkeypatch.setattr(vm_agent, "MIN_REPORT_INTERVAL_S", 0)
+    a = _existing_agent(db)
+    agent_id, old = a.id, {"Authorization": f"Bearer {OLD_TOKEN}"}
+    r = client.post(f"{PREFIX}/{agent_id}/install-command")
+    assert r.status_code == 200, r.text
+    command = r.json()["command"]
+    assert OLD_TOKEN not in r.text and "?" not in command
+    assert client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers=old).status_code == 200
+    enrollment = command.split("'")[-2]
+    body = _register(client, token=enrollment).json()
+    assert body["agent_id"] == agent_id and len(_agents()) == 1
+    assert client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers=old).status_code == 401
+    new = {"Authorization": f"Bearer {body['token']}"}
+    assert client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers=new).status_code == 200
+    assert _register(client, token=enrollment).status_code == 401
+
+
+def test_plain_tokens_of_older_versions_keep_working(client, db):
+    from sqlalchemy import text
+    from app.core.database import _encrypt_stored_secrets
+    _existing_agent(db)
+    db.execute(text("UPDATE vm_agents SET token = :t"), {"t": OLD_TOKEN})
+    db.commit()
+    for _ in range(2):
+        _encrypt_stored_secrets()
+    r = client.post(f"{PREFIX}/report", json={"scans": [_scan()]}, headers={"Authorization": f"Bearer {OLD_TOKEN}"})
+    assert r.status_code == 200, r.text
+    assert db.execute(text("SELECT token FROM vm_agents")).scalar() != OLD_TOKEN
 
 
 def test_revoked_enrollment_cannot_register(client):

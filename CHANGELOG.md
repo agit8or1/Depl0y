@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Command injection in disk conversion and disk import (CWE-78, high).** An operator, or an API key owned by one,
+- **Command injection in disk conversion and disk import (CWE-78, critical).** An operator, or an API key owned by one,
   could run commands as root on a Proxmox node through `POST /vm-import/convert-disk`: the volume, format and storage
   from the request became part of an SSH command line. The storage name in `POST /vm-import/{job_id}/deploy` had the
   same flaw. Viewers and unauthenticated callers could not reach either route. Reported privately by

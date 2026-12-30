@@ -20,6 +20,12 @@ _STORAGE_ID = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,98}[A-Za-z0-9]")
 _NODE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 _FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+=-]{0,199}")
 _HOST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?")
+_BRIDGE = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,14}")
+_OPTION_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}")
+_CPU_FLAGS = re.compile(r"(?:flags=)?[+-][A-Za-z0-9_.-]+(?:;[+-][A-Za-z0-9_.-]+)*")
+_BOOT_ORDER = re.compile(r"[acdn]{1,4}|(?:order=)?[a-z]+\d+(?:;[a-z]+\d+)*", re.IGNORECASE)
+_MAC = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
+_PCI_ID = re.compile(r"(?:[0-9A-Fa-f]{4}:)?[0-9A-Fa-f]{2}:[0-9A-Fa-f]{2}(?:\.[0-7])?")
 _VOLUME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+=:/-]*")
 
 
@@ -66,7 +72,31 @@ def check_vmid(value: int) -> int:
     return value
 
 
+def _matching(pattern: re.Pattern, message: str):
+    def check(value: str) -> str:
+        if value and not pattern.fullmatch(value):
+            raise ValueError(message)
+        return value
+    return check
+
+
+# Parts of comma-separated Proxmox options, where a comma would start another option. Empty
+# means "not given", as the forms send it.
+check_bridge = _matching(_BRIDGE, "not a valid network bridge name")
+check_option_word = _matching(_OPTION_WORD, "may contain only letters, digits and _ . + -")
+check_cpu_flags = _matching(_CPU_FLAGS, "must look like +aes;-pcid")
+check_boot_order = _matching(_BOOT_ORDER, "must look like cdn or order=scsi0;ide2;net0")
+check_mac = _matching(_MAC, "not a valid MAC address")
+check_pci_id = _matching(_PCI_ID, "not a valid PCI address, such as 0000:01:00.0")
+
+BridgeName = Annotated[str, AfterValidator(check_bridge)]
+OptionWord = Annotated[str, AfterValidator(check_option_word)]     # CPU type, NIC model, machine, …
+CpuFlags = Annotated[str, Field(max_length=500), AfterValidator(check_cpu_flags)]
+BootOrder = Annotated[str, Field(max_length=200), AfterValidator(check_boot_order)]
+MacAddress = Annotated[str, AfterValidator(check_mac)]
+PciId = Annotated[str, AfterValidator(check_pci_id)]
 StorageId = Annotated[str, Field(max_length=100), AfterValidator(check_storage_id)]
+StorageIdOrEmpty = Annotated[str, Field(max_length=100), AfterValidator(lambda v: check_storage_id(v) if v else v)]
 NodeName = Annotated[str, Field(max_length=63), AfterValidator(check_node_name)]
 FileName = Annotated[str, Field(max_length=200), AfterValidator(check_file_name)]
 VolumeName = Annotated[str, Field(max_length=310), AfterValidator(check_volume_name)]

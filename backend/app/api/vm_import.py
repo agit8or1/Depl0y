@@ -8,7 +8,7 @@ import asyncio
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Literal, Optional
 
 from app.api.auth import ensure_host_access, require_operator, user_has_host_access
@@ -19,7 +19,7 @@ from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.models.database import UserRole
 from app.services import disk_convert, disk_image
 from app.services import vm_import_service as svc
-from app.core.identifiers import NodeName, StorageId, VolumeName
+from app.core.identifiers import BridgeName, NodeName, StorageId, VolumeName
 from app.services.disk_convert import ConvertDiskRequest
 from sqlalchemy.orm import Session
 
@@ -185,7 +185,7 @@ class ImportDeployRequest(BaseModel):
     vm_name: Optional[str] = None
     cpu_cores: Optional[int] = None
     memory_mb: Optional[int] = None
-    network_bridge: Optional[str] = "vmbr0"
+    network_bridge: Optional[BridgeName] = "vmbr0"
     os_type: Optional[str] = None
     username: Optional[str] = "administrator"
     password: Optional[str] = ""
@@ -461,7 +461,7 @@ def detect_format(
 # ---------------------------------------------------------------------------
 
 class FromUrlRequest(BaseModel):
-    url: str
+    url: str = Field(max_length=2000, pattern=r"^[Hh][Tt][Tt][Pp][Ss]?://[^\s\\]+$")
     proxmox_host_id: int
     node: NodeName     # node name, e.g. "pve"
     storage: StorageId # Proxmox storage ID, e.g. "local-lvm"
@@ -474,7 +474,7 @@ class FromUrlRequest(BaseModel):
     cores: Optional[int] = 2
     memory: Optional[int] = 2048       # MB
     os_type: Optional[str] = "l26"
-    network_bridge: Optional[str] = "vmbr0"
+    network_bridge: Optional[BridgeName] = "vmbr0"
     disk_bus: Optional[Literal["scsi", "virtio", "sata", "ide"]] = "scsi"
 
 
@@ -632,7 +632,7 @@ async def _run_from_url_import(job_id: str, req: dict, host_id: int):
             fmt_hint = ",format=raw"
 
         disk_key = f"{bus}0"
-        import_volid = f"{storage}:0,import-from={storage}:{filename}{fmt_hint}"
+        import_volid = f"{storage}:0,import-from={storage}:import/{filename}{fmt_hint}"
 
         # 5. Create VM
         job["status"] = "deploying"
@@ -681,7 +681,7 @@ class OvfDisk(BaseModel):
 
 class OvfNic(BaseModel):
     name: str = ""
-    bridge: str = "vmbr0"
+    bridge: BridgeName = "vmbr0"
 
 
 class FromOvfRequest(BaseModel):
@@ -698,7 +698,7 @@ class FromOvfRequest(BaseModel):
     node: NodeName
     storage: StorageId
     vmid: Optional[int] = None
-    network_bridge: str = "vmbr0"
+    network_bridge: BridgeName = "vmbr0"
 
 
 @router.post("/from-ovf", status_code=status.HTTP_201_CREATED)

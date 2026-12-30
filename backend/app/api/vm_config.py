@@ -1,13 +1,18 @@
 """VM configuration, lifecycle, snapshots, clone, migrate — Proxmox-native control plane"""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
-from typing import Optional, List, Any, Dict
+from pydantic import BaseModel, Field
+from typing import Annotated, Any, Dict, List, Literal, Optional
 from app.core.database import get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error, error_message, error_brief
 from app.models import ProxmoxHost
-from app.api.auth import ensure_host_access, ensure_hosts_access, get_current_user, require_operator, scope_to_hosts
+from app.core import guest_options
+from app.core.guest_options import check_options
+from app.core.identifiers import (
+    BridgeName, MacAddress, OptionWord, PciId, StorageId, StorageIdOrEmpty,
+)
+from app.api.auth import ensure_host_access, ensure_hosts_access, get_current_user, require_admin, require_operator, scope_to_hosts
 from app.services.proxmox import ProxmoxService
 from app.services.task_tracker import task_tracker
 from app.core.cache import pve_cache
@@ -35,6 +40,12 @@ def _pve(svc: ProxmoxService):
 
 
 # ── Pydantic models ───────────────────────────────────────────────────────────
+
+DiskBus = Literal["scsi", "virtio", "ide", "sata"]
+DiskFormat = Literal["qcow2", "raw", "vmdk"]
+DriveKey = Annotated[str, Field(pattern=r"^(?:(?:scsi|virtio|ide|sata|unused)\d{1,3}|efidisk0|tpmstate0)$")]
+NetKey = Annotated[str, Field(pattern=r"^net\d{1,2}$")]
+
 
 class ConfigUpdate(BaseModel):
     # Core identity / description
@@ -93,7 +104,7 @@ class CloneRequest(BaseModel):
     newid: int
     name: str
     full: bool = True
-    storage: Optional[str] = None
+    storage: Optional[StorageIdOrEmpty] = None
     target: Optional[str] = None  # target node
 
 class MigrateRequest(BaseModel):
@@ -116,31 +127,31 @@ class CloudInitConfig(BaseModel):
     ciupgrade: Optional[bool] = None
 
 class DiskAdd(BaseModel):
-    storage: str
-    size: int  # GB
-    bus: str = "scsi"  # scsi, virtio, ide, sata
-    format: str = "qcow2"
+    storage: StorageId
+    size: int = Field(gt=0, le=1048576)  # GB
+    bus: DiskBus = "scsi"
+    format: DiskFormat = "qcow2"
     ssd: bool = False
     discard: bool = False
-    cache: str = ""  # none, writeback, writethrough, directsync, unsafe
+    cache: Literal["", "none", "writeback", "writethrough", "directsync", "unsafe"] = ""
     backup: bool = True
     iothread: bool = False
     replicate: bool = True
 
 class DiskMove(BaseModel):
-    storage: str
-    disk: str
-    format: Optional[str] = None
+    storage: StorageId
+    disk: DriveKey
+    format: Optional[DiskFormat] = None
     delete_source: bool = False
 
 class DiskResize(BaseModel):
-    size: str  # e.g. "+10G" or "50G"
+    size: str = Field(pattern=r"^\+?\d{1,9}(\.\d{1,3})?[KMGT]?$")  # e.g. "+10G" or "50G"
 
 class NICAdd(BaseModel):
-    bridge: str
-    model: str = "virtio"
-    vlan: Optional[int] = None
-    mac: Optional[str] = None
+    bridge: Annotated[BridgeName, Field(min_length=1)]
+    model: OptionWord = "virtio"
+    vlan: Optional[Annotated[int, Field(ge=0, le=4094)]] = None
+    mac: Optional[MacAddress] = None
     firewall: bool = False
     rate: Optional[float] = None        # MB/s rate limit
     link_down: bool = False             # disconnect the NIC
@@ -148,10 +159,10 @@ class NICAdd(BaseModel):
 
 
 class NICUpdate(BaseModel):
-    bridge: str
-    model: str = "virtio"
-    vlan: Optional[int] = None
-    mac: Optional[str] = None
+    bridge: Annotated[BridgeName, Field(min_length=1)]
+    model: OptionWord = "virtio"
+    vlan: Optional[Annotated[int, Field(ge=0, le=4094)]] = None
+    mac: Optional[MacAddress] = None
     firewall: bool = False
     rate: Optional[float] = None
     link_down: bool = False
@@ -210,6 +221,7 @@ def update_vm_config(host_id: int, node: str, vmid: int, update: ConfigUpdate,
     payload: Dict[str, Any] = {}
     for k, v in raw.items():
         payload[_HYPHEN_KEYS.get(k, k)] = v
+    payload = check_options(payload, guest_options.VM, current_user)
     try:
         _pve(_svc(host)).nodes(node).qemu(vmid).config.put(**payload)
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -728,7 +740,7 @@ def add_disk(host_id: int, node: str, vmid: int, req: DiskAdd,
 
 
 @router.put("/{host_id}/{node}/{vmid}/disk/{disk_key}/resize")
-def resize_disk(host_id: int, node: str, vmid: int, disk_key: str, req: DiskResize,
+def resize_disk(host_id: int, node: str, vmid: int, disk_key: DriveKey, req: DiskResize,
                 db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
     try:
@@ -740,7 +752,7 @@ def resize_disk(host_id: int, node: str, vmid: int, disk_key: str, req: DiskResi
 
 
 @router.delete("/{host_id}/{node}/{vmid}/disk/{disk_key}")
-def detach_disk(host_id: int, node: str, vmid: int, disk_key: str,
+def detach_disk(host_id: int, node: str, vmid: int, disk_key: DriveKey,
                 delete: bool = False,
                 db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Detach a disk from a VM config. Optionally delete the volume."""
@@ -802,8 +814,8 @@ def list_unused_disks(host_id: int, node: str, vmid: int,
 
 @router.post("/{host_id}/{node}/{vmid}/reattach-disk")
 def reattach_disk(host_id: int, node: str, vmid: int,
-                  unused_key: str,
-                  bus: str = "scsi",
+                  unused_key: Annotated[str, Query(pattern=r"^unused\d{1,3}$")],
+                  bus: DiskBus = "scsi",
                   db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Reattach an unused disk to a bus slot."""
     host = _get_host(host_id, db)
@@ -873,7 +885,7 @@ def add_nic(host_id: int, node: str, vmid: int, req: NICAdd,
 
 
 @router.put("/{host_id}/{node}/{vmid}/network/{net_key}")
-def update_nic(host_id: int, node: str, vmid: int, net_key: str, req: NICUpdate,
+def update_nic(host_id: int, node: str, vmid: int, net_key: NetKey, req: NICUpdate,
                db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Update an existing NIC configuration."""
     host = _get_host(host_id, db)
@@ -889,7 +901,7 @@ def update_nic(host_id: int, node: str, vmid: int, net_key: str, req: NICUpdate,
 
 
 @router.delete("/{host_id}/{node}/{vmid}/network/{net_key}")
-def remove_nic(host_id: int, node: str, vmid: int, net_key: str,
+def remove_nic(host_id: int, node: str, vmid: int, net_key: NetKey,
                db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
     try:
@@ -970,6 +982,7 @@ def get_vm_firewall_options(host_id: int, node: str, vmid: int, db: Session = De
 def set_vm_firewall_options(host_id: int, node: str, vmid: int, options: dict,
                             db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    options = check_options(options, guest_options.FIREWALL_OPTIONS, current_user)
     try:
         _pve(_svc(host)).nodes(node).qemu(vmid).firewall.options.put(**options)
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -1046,6 +1059,7 @@ def update_cloudinit_config(host_id: int, node: str, vmid: int,
         payload["ciupgrade"] = int(cfg.ciupgrade)
     if not payload:
         raise HTTPException(status_code=400, detail="Nothing to update")
+    payload = check_options(payload, guest_options.VM, current_user)
     try:
         pve.nodes(node).qemu(vmid).config.put(**payload)
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -1375,18 +1389,18 @@ def remove_vm_tag(host_id: int, node: str, vmid: int, tag: str,
 # ── PCI passthrough management ────────────────────────────────────────────────
 
 class PCIAdd(BaseModel):
-    pciid: str                          # e.g. "0000:01:00.0"
+    pciid: Annotated[PciId, Field(min_length=1)]   # e.g. "0000:01:00.0"
     pcie: bool = True
     x_vga: bool = False
     rombar: bool = True
-    mdev: Optional[str] = None          # mediated device type (vGPU)
+    mdev: Optional[OptionWord] = None   # mediated device type (vGPU)
 
 
 @router.post("/{host_id}/{node}/{vmid}/pci")
 def add_pci_device(host_id: int, node: str, vmid: int, req: PCIAdd,
                    db: Session = Depends(get_db),
-                   current_user=Depends(require_operator)):
-    """Add a PCI passthrough device to a VM (hostpciN=...)."""
+                   current_user=Depends(require_admin)):
+    """Add a PCI passthrough device to a VM (hostpciN=...). Administrators only: it is the node's hardware."""
     host = _get_host(host_id, db)
     pve = _pve(_svc(host))
     try:
@@ -1436,7 +1450,8 @@ def remove_pci_device(host_id: int, node: str, vmid: int, index: int,
 # ── USB passthrough management ────────────────────────────────────────────────
 
 class USBAdd(BaseModel):
-    host: str                           # "vendorid:productid" or "spice" or port number
+    # "vendorid:productid", "bus-port" or "spice"
+    host: str = Field(pattern=r"^(?:spice|[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}|\d{1,3}-\d{1,3}(?:\.\d{1,3})*)$")
     usb3: bool = False
 
 
@@ -1444,8 +1459,12 @@ class USBAdd(BaseModel):
 def add_usb_device(host_id: int, node: str, vmid: int, req: USBAdd,
                    db: Session = Depends(get_db),
                    current_user=Depends(require_operator)):
-    """Add a USB passthrough device to a VM (usbN=host:{vendor}:{product})."""
+    """Add a USB device to a VM. Devices of the node are for administrators; "spice" is for everyone."""
     host = _get_host(host_id, db)
+    val = f"host={req.host}"
+    if req.usb3:
+        val += ",usb3=1"
+    check_options({"usb0": val}, guest_options.VM, current_user)
     pve = _pve(_svc(host))
     try:
         cfg = pve.nodes(node).qemu(vmid).config.get()
@@ -1453,9 +1472,6 @@ def add_usb_device(host_id: int, node: str, vmid: int, req: USBAdd,
         while f"usb{idx}" in cfg:
             idx += 1
         usb_key = f"usb{idx}"
-        val = f"host={req.host}"
-        if req.usb3:
-            val += ",usb3=1"
         pve.nodes(node).qemu(vmid).config.put(**{usb_key: val})
         pve_cache.clear_prefix(f"pve:{host_id}:")
         return {"success": True, "key": usb_key, "value": val}
@@ -1487,15 +1503,16 @@ def remove_usb_device(host_id: int, node: str, vmid: int, index: int,
 # ── Serial port management ────────────────────────────────────────────────────
 
 class SerialAdd(BaseModel):
-    type: str = "socket"                # "socket" or a host device path e.g. /dev/ttyS0
+    type: str = Field("socket", pattern=r"^(?:socket|/dev/[A-Za-z0-9_./-]{1,100})$")  # "socket" or a host device path e.g. /dev/ttyS0
 
 
 @router.post("/{host_id}/{node}/{vmid}/serial")
 def add_serial_port(host_id: int, node: str, vmid: int, req: SerialAdd,
                     db: Session = Depends(get_db),
                     current_user=Depends(require_operator)):
-    """Add a serial port to a VM (serialN=socket|device)."""
+    """Add a serial port to a VM. A device of the node is for administrators; "socket" is for everyone."""
     host = _get_host(host_id, db)
+    check_options({"serial0": req.type}, guest_options.VM, current_user)
     pve = _pve(_svc(host))
     try:
         cfg = pve.nodes(node).qemu(vmid).config.get()
@@ -1534,8 +1551,8 @@ def remove_serial_port(host_id: int, node: str, vmid: int, index: int,
 # ── TPM / EFI disk add & remove (Proxmox special disks) ──────────────────────
 
 class TpmAdd(BaseModel):
-    storage: str
-    version: str = "v2.0"  # "v1.2" or "v2.0"
+    storage: StorageId
+    version: Literal["v1.2", "v2.0"] = "v2.0"
 
 
 @router.post("/{host_id}/{node}/{vmid}/tpm")
@@ -1579,9 +1596,9 @@ def remove_tpm(host_id: int, node: str, vmid: int,
 
 
 class EfiDiskAdd(BaseModel):
-    storage: str
+    storage: StorageId
     pre_enrolled_keys: bool = True   # efitype=4m,pre-enrolled-keys=1 (default for Secure Boot)
-    efitype: str = "4m"              # "4m" or "2m"
+    efitype: Literal["4m", "2m"] = "4m"
 
 
 @router.post("/{host_id}/{node}/{vmid}/efidisk")
@@ -1626,9 +1643,9 @@ def remove_efidisk(host_id: int, node: str, vmid: int,
 # ── One-click VM Backup ──────────────────────────────────────────────────────
 
 class VmBackupRequest(BaseModel):
-    storage: str
-    mode: str = "snapshot"          # snapshot | suspend | stop
-    compress: str = "zstd"          # 0 | 1 | gzip | lzo | zstd
+    storage: StorageId
+    mode: Literal["snapshot", "suspend", "stop"] = "snapshot"
+    compress: Literal["0", "1", "gzip", "lzo", "zstd"] = "zstd"
     protected: bool = False
     notes_template: Optional[str] = None
     remove: Optional[int] = None    # remove older dumps over this count
@@ -1654,6 +1671,7 @@ def backup_vm_now(host_id: int, node: str, vmid: int, req: VmBackupRequest,
         payload["remove"] = int(req.remove)
     if req.mailnotification:
         payload["mailnotification"] = req.mailnotification
+    payload = check_options(payload, guest_options.BACKUP, current_user)     # "remove" is for administrators
     try:
         upid = _pve(_svc(host)).nodes(node).vzdump.post(**payload)
         task_tracker.register(

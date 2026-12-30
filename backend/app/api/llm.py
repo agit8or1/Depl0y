@@ -1,4 +1,5 @@
 """LLM Deployment API routes"""
+import asyncio
 import logging
 import re
 import shlex
@@ -9,6 +10,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import ensure_host_access, get_current_user, require_operator, scope_to_hosts
+from app.core.guest_options import is_admin
+from app.core.identifiers import BridgeName, OptionWord, PciId, StorageIdOrEmpty
 from app.core.errors import api_error, error_message, error_brief
 from app.core.database import get_db
 from app.core.security import encrypt_data
@@ -866,7 +869,7 @@ class LLMDeployRequest(BaseModel):
     # Hardware
     gpu_enabled: bool = False
     gpu_type: Optional[str] = None       # nvidia, amd
-    gpu_device_id: Optional[str] = None  # Proxmox PCI device ID
+    gpu_device_id: Optional[PciId] = None  # Proxmox PCI device ID
 
     # OS
     os_variant: str = "ubuntu2404"
@@ -875,15 +878,15 @@ class LLMDeployRequest(BaseModel):
     # Infrastructure
     proxmox_host_id: int
     node_id: int
-    storage: Optional[str] = None
-    network_bridge: Optional[str] = None
+    storage: Optional[StorageIdOrEmpty] = None
+    network_bridge: Optional[BridgeName] = None
 
     # VM identity & resources
     vm_name: str
     hostname: str
     cpu_sockets: int = 1
     cpu_cores: int
-    cpu_type: str = "host"
+    cpu_type: OptionWord = "host"
     memory: int    # MB
     disk_size: int  # GB
 
@@ -996,6 +999,12 @@ async def deploy_llm(
     _node = db.query(ProxmoxNode).filter(ProxmoxNode.id == deploy_data.node_id).first()
     if _node is None or _node.host_id != deploy_data.proxmox_host_id:
         raise HTTPException(status_code=400, detail="node_id does not belong to proxmox_host_id")
+
+    if deploy_data.gpu_enabled and deploy_data.gpu_device_id and not is_admin(current_user):
+        # Operators may pass through the GPUs the wizard offers, not any device of the node
+        offered = await asyncio.to_thread(get_gpu_devices, deploy_data.proxmox_host_id, deploy_data.node_id, db, current_user)
+        if deploy_data.gpu_device_id not in {d["id"] for d in offered["devices"]}:
+            raise HTTPException(status_code=403, detail="That device is not one of the node's GPUs")
 
     # --- Validate the engine/model/UI/GPU/OS combination against the catalog ---
     problem = validate_llm_selection(

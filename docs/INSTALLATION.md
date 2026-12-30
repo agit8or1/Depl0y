@@ -29,11 +29,19 @@ the in-app updater, `deploy.sh` and the Dockerfiles all use it.
 
 ---
 
+If a verified source package lacks prebuilt frontend assets, both fresh installs
+and upgrades use npm ci with development dependencies and lifecycle scripts
+disabled. A missing or inconsistent lockfile stops the build.
+
 ## About the Docker Compose path
 
 This file previously documented a Docker Compose deployment backed by MariaDB,
 driven by `scripts/setup.sh` and `docker-compose.yml`. Both files are still in
 the tree, but that path is **not the supported one and is not routinely tested**.
+The experimental setup script requires Docker and either the Compose plugin or
+standalone docker-compose to be provisioned and verified by the administrator
+before setup. It does not download or install these tools.
+
 It also diverges from what `install.sh` produces:
 
 | | `install.sh` (supported) | `docker-compose.yml` |

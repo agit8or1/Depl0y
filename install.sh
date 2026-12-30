@@ -414,7 +414,7 @@ if [ "$UPGRADE_MODE" = true ]; then
     else
         echo "⚠️  Pre-built frontend not found, building from source..."
         cd "$SRC/frontend"
-        npm install --silent
+        npm ci --include=dev --ignore-scripts
         npm run build
         mkdir -p /opt/depl0y/frontend/dist
         chmod 755 /opt/depl0y/frontend
@@ -436,7 +436,7 @@ else
     else
         echo "   Building frontend from source (this may take 3-5 minutes)..."
         cd "$SRC/frontend"
-        npm install
+        npm ci --include=dev --ignore-scripts
         npm run build
         mkdir -p /opt/depl0y/frontend/dist
         chmod 755 /opt/depl0y/frontend

@@ -52,6 +52,50 @@ class InstallerWorkdir(unittest.TestCase):
     def test_shell_syntax(self):
         subprocess.run(["bash", "-n", str(SCRIPT)], check=True)
 
+    def test_source_builds_require_the_lockfile(self):
+        builds = re.findall(r'cd "\$SRC/frontend"\n\s*([^\n]+)\n\s*npm run build', self.code)
+        self.assertEqual(builds, ["npm ci --include=dev --ignore-scripts"] * 2)
+        self.assertNotRegex(self.code, r"(?m)^\s*npm (?:install|i)\b")
+
+    def test_container_setup_requires_local_tools(self):
+        path = SCRIPT.parent / "scripts" / "setup.sh"
+        subprocess.run(["bash", "-n", str(path)], check=True)
+        setup = path.read_text()
+        self.assertNotRegex(setup, r"\b(?:curl|wget)\b|releases/latest")
+        probe = setup.split("# Check local container tools\n", 1)[1].split("# Generate secrets", 1)[0]
+        with tempfile.TemporaryDirectory() as empty:
+            for commands, expected in [
+                ("", None),
+                ("docker() { return 1; }", None),
+                ("docker() { return 0; }", "docker compose"),
+                ("docker() { return 1; }; docker-compose() { return 0; }", "docker-compose"),
+            ]:
+                shell = f'PATH={empty}\n{commands}\n{probe}\necho "${{compose[*]}}"'
+                result = subprocess.run(["bash", "-ec", shell], capture_output=True, text=True)
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
+
+    def test_admin_data_is_not_interpolated_into_python(self):
+        setup = (SCRIPT.parent / "scripts" / "setup.sh").read_text()
+        program = setup.split("admin_script=$(cat <<'PYTHON'\n", 1)[1].split("\nPYTHON", 1)[0]
+        compile(program, "<admin setup>", "exec")
+        self.assertNotIn("$ADMIN_", program)
+        self.assertIn(r"sys.stdin.buffer.read().decode('utf-8').split('\0')", program)
+        send = setup.split("\nPYTHON\n)\n", 1)[1].split("unset ADMIN_PASSWORD", 1)[0]
+        self.assertIn('exec -T backend python3 -c "$admin_script"', send)
+        values = ["admin' name", "user@example.test", 'spaces " \\ $ and é']
+        harness = """
+compose=(capture)
+capture() { [[ "$#" == 6 && "$6" == "constant" ]] || exit 1; cat; }
+admin_script=constant
+ADMIN_USER=$1 ADMIN_EMAIL=$2 ADMIN_PASSWORD=$3
+"""
+        result = subprocess.run(["bash", "-ec", harness + send, "test", *values], capture_output=True, check=True)
+        self.assertEqual(result.stdout, "\0".join(values).encode())
+
 
 if __name__ == "__main__":
     unittest.main()

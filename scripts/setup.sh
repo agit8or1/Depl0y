@@ -29,26 +29,21 @@ fi
 echo "Detected OS: $OS $VERSION"
 echo ""
 
-# Install Docker and Docker Compose
-echo "Installing Docker and Docker Compose..."
-if ! command -v docker &> /dev/null; then
-    curl -fsSL https://get.docker.com | sh
-    systemctl enable docker
-    systemctl start docker
-    echo "Docker installed successfully"
-else
-    echo "Docker is already installed"
+# Check local container tools
+# This script runs as root. Do not bootstrap the runtime from a network script
+# or a mutable release URL.
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Install Docker from a trusted package source before running setup." >&2
+    exit 1
 fi
-
-if ! command -v docker-compose &> /dev/null; then
-    curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-    chmod +x /usr/local/bin/docker-compose
-    echo "Docker Compose installed successfully"
+if docker compose version >/dev/null 2>&1; then
+    compose=(docker compose)
+elif command -v docker-compose >/dev/null 2>&1 && docker-compose version >/dev/null 2>&1; then
+    compose=(docker-compose)
 else
-    echo "Docker Compose is already installed"
+    echo "Install Docker Compose from a trusted package source before running setup." >&2
+    exit 1
 fi
-
-echo ""
 
 # Generate secrets
 echo "Generating secure secrets..."
@@ -88,7 +83,7 @@ echo ""
 
 # Build and start containers
 echo "Building and starting Docker containers..."
-docker-compose up -d --build
+"${compose[@]}" up -d --build
 
 echo ""
 echo "Waiting for services to start..."
@@ -96,57 +91,66 @@ sleep 10
 
 # Run database migrations
 echo "Running database migrations..."
-docker-compose exec -T backend alembic upgrade head || echo "Note: Alembic migrations may need to be configured"
+"${compose[@]}" exec -T backend alembic upgrade head || echo "Note: Alembic migrations may need to be configured"
 
 # Create default admin user
+unset ADMIN_USER ADMIN_EMAIL ADMIN_PASSWORD
 echo ""
 echo "Creating default admin user..."
-read -p "Enter admin username (default: admin): " ADMIN_USER
+IFS= read -rp "Enter admin username (default: admin): " ADMIN_USER
 ADMIN_USER=${ADMIN_USER:-admin}
 
-read -p "Enter admin email: " ADMIN_EMAIL
+IFS= read -rp "Enter admin email: " ADMIN_EMAIL
 while [ -z "$ADMIN_EMAIL" ]; do
     echo "Email cannot be empty"
-    read -p "Enter admin email: " ADMIN_EMAIL
+    IFS= read -rp "Enter admin email: " ADMIN_EMAIL
 done
 
-read -sp "Enter admin password: " ADMIN_PASSWORD
+IFS= read -rsp "Enter admin password: " ADMIN_PASSWORD
 echo ""
 while [ ${#ADMIN_PASSWORD} -lt 8 ]; do
     echo "Password must be at least 8 characters"
-    read -sp "Enter admin password: " ADMIN_PASSWORD
+    IFS= read -rsp "Enter admin password: " ADMIN_PASSWORD
     echo ""
 done
 
 # Create admin user via Python script
-docker-compose exec -T backend python3 << EOF
+# Keep credentials out of Python source, environment variables and argv.
+admin_script=$(cat <<'PYTHON'
+import sys
 from app.core.database import SessionLocal
 from app.models import User, UserRole
 from app.core.security import get_password_hash
 
+username, email, password = sys.stdin.buffer.read().decode('utf-8').split('\0')
 db = SessionLocal()
 try:
     # Check if user exists
-    existing_user = db.query(User).filter(User.username == "$ADMIN_USER").first()
+    existing_user = db.query(User).filter(User.username == username).first()
     if existing_user:
-        print("User '$ADMIN_USER' already exists")
+        print("User already exists")
     else:
         # Create admin user
         admin = User(
-            username="$ADMIN_USER",
-            email="$ADMIN_EMAIL",
-            hashed_password=get_password_hash("$ADMIN_PASSWORD"),
+            username=username,
+            email=email,
+            hashed_password=get_password_hash(password),
             role=UserRole.ADMIN,
             is_active=True
         )
         db.add(admin)
         db.commit()
         print("Admin user created successfully")
-except Exception as e:
-    print(f"Error creating admin user: {e}")
+except Exception:
+    db.rollback()
+    sys.exit("Error creating admin user")
 finally:
     db.close()
-EOF
+PYTHON
+)
+printf '%s\0%s\0%s' "$ADMIN_USER" "$ADMIN_EMAIL" "$ADMIN_PASSWORD" |
+    "${compose[@]}" exec -T backend python3 -c "$admin_script"
+unset ADMIN_PASSWORD
 
 echo ""
 echo "========================================="
@@ -164,12 +168,12 @@ echo ""
 echo "Important: Change the default admin password after first login!"
 echo ""
 echo "To view logs:"
-echo "  docker-compose logs -f"
+echo "  ${compose[*]} logs -f"
 echo ""
 echo "To stop Depl0y:"
-echo "  docker-compose down"
+echo "  ${compose[*]} down"
 echo ""
 echo "To start Depl0y:"
-echo "  docker-compose up -d"
+echo "  ${compose[*]} up -d"
 echo ""
 echo "========================================="

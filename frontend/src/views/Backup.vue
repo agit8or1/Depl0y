@@ -765,6 +765,7 @@ import api from '@/services/api'
 import { useToast } from 'vue-toastification'
 import RestoreWizard from '@/components/RestoreWizard.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import { csvRow } from '@/utils/csv'
 
 export default {
   name: 'Backup',
@@ -1277,7 +1278,7 @@ export default {
         t.user || '',
         t.upid || ''
       ])
-      const csv = [header, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
+      const csv = [header, ...rows].map(csvRow).join('\n')
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')

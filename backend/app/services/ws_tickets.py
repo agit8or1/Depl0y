@@ -33,6 +33,7 @@ class _Entry:
     token_version: int
     target: Target
     expires: float
+    vnc: Optional[Tuple[str, int]] = None   # (Proxmox VNC ticket, port), kind "vm" only
 
 
 _lock = threading.Lock()
@@ -48,7 +49,7 @@ def _prune(now: float) -> None:
         del _tickets[k]
 
 
-def issue(user_id: int, token_version: int, target: Target) -> str:
+def issue(user_id: int, token_version: int, target: Target, vnc: Optional[Tuple[str, int]] = None) -> str:
     ticket = secrets.token_urlsafe(32)
     now = time.monotonic()
     with _lock:
@@ -57,12 +58,12 @@ def issue(user_id: int, token_version: int, target: Target) -> str:
             # Drop the oldest rather than refuse service.
             oldest = min(_tickets, key=lambda k: _tickets[k].expires)
             del _tickets[oldest]
-        _tickets[_digest(ticket)] = _Entry(user_id, token_version, target, now + TICKET_TTL)
+        _tickets[_digest(ticket)] = _Entry(user_id, token_version, target, now + TICKET_TTL, vnc)
     return ticket
 
 
-def consume(ticket: Optional[str], target: Target) -> Optional[Tuple[int, int]]:
-    """Redeem *ticket* for *target*. Returns (user_id, token_version) or None.
+def consume(ticket: Optional[str], target: Target) -> Optional[_Entry]:
+    """Redeem *ticket* for *target*. Returns its entry or None.
 
     The ticket is removed even when the target does not match, so a ticket
     can never be tried twice."""
@@ -72,7 +73,7 @@ def consume(ticket: Optional[str], target: Target) -> Optional[Tuple[int, int]]:
         entry = _tickets.pop(_digest(ticket), None)
     if entry is None or entry.expires <= time.monotonic() or entry.target != target:
         return None
-    return entry.user_id, entry.token_version
+    return entry
 
 
 def clear() -> None:

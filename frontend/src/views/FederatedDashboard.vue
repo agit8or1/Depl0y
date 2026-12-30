@@ -428,6 +428,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
 import L from 'leaflet'
+import { escapeHtml } from '@/utils/searchSnippet'
 import 'leaflet/dist/leaflet.css'
 
 // Preset map coordinates (x, y in 900x450 viewBox) for hosts without lat/lon
@@ -912,7 +913,7 @@ export default {
         })
         const marker = L.marker([lat, lng], { icon })
           .addTo(leafletMap)
-          .bindPopup(`<b>${host.host_name}</b><br>${host.api_url || ''}<br>Status: ${host.status}`)
+          .bindPopup(`<b>${escapeHtml(host.host_name)}</b><br>${escapeHtml(host.api_url || '')}<br>Status: ${escapeHtml(host.status)}`)
         leafletMarkers.push(marker)
       })
 

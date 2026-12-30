@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useToast } from 'vue-toastification'
 import { getAccessToken, setAccessToken, clearAccessToken } from './tokens'
+import { detailText } from '@/utils/apiError'
 
 const toast = useToast()
 
@@ -112,11 +113,10 @@ api.interceptors.response.use(
     if (status === 422) {
       const detail = error.response.data?.detail
       if (Array.isArray(detail) && detail.length > 0) {
-        const fieldErrors = detail.map(err => {
-          const field = err.loc?.slice(1).join('.') || err.loc?.join('.') || 'field'
-          return `${field}: ${err.msg}`
-        })
-        toast.error('Validation error: ' + fieldErrors.join(' | '))
+        toast.error('Validation error: ' + detailText(detail))
+        // Views show `detail` as text; the list stays available for forms that need the fields
+        error.response.data.errors = detail
+        error.response.data.detail = detailText(detail)
       } else if (typeof detail === 'string' && detail) {
         toast.error(detail)
       } else {
@@ -179,7 +179,7 @@ export default {
     // The server revokes the session named by the httpOnly cookie and clears it.
     logout: () => {
       clearAccessToken()
-      return axios.post('/api/v1/auth/logout', {}, { timeout: REQUEST_TIMEOUT_MS }).catch(() => {})
+      return axios.post('/api/v1/auth/logout', {}, { timeout: REQUEST_TIMEOUT_MS })
     },
     getMe: () => api.get('/auth/me'),
     setupTOTP: () => api.post('/auth/totp/setup'),

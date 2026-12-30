@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import api, { refreshAccessToken } from '@/services/api'
 import { setAccessToken, takeLegacyRefreshToken } from '@/services/tokens'
 import { useToast } from 'vue-toastification'
+import { errorText } from '@/utils/apiError'
 
 const toast = useToast()
 
@@ -39,7 +40,7 @@ export const useAuthStore = defineStore('auth', {
         toast.success('Login successful')
         return { success: true }
       } catch (error) {
-        const errorDetail = error.response?.data?.detail || 'Login failed'
+        const errorDetail = errorText(error, 'Login failed')
         toast.error(errorDetail)
         return { success: false, error: errorDetail }
       } finally {
@@ -57,7 +58,7 @@ export const useAuthStore = defineStore('auth', {
         toast.success('Login successful')
         return { success: true }
       } catch (error) {
-        const errorDetail = error.response?.data?.detail || '2FA verification failed'
+        const errorDetail = errorText(error, '2FA verification failed')
         toast.error(errorDetail)
         return { success: false, error: errorDetail }
       } finally {
@@ -75,11 +76,16 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    logout() {
-      api.auth.logout()
+    async logout() {
       this.user = null
       this.isAuthenticated = false
-      toast.info('Logged out successfully')
+      try {
+        await api.auth.logout()
+        toast.info('Logged out successfully')
+      } catch (e) {
+        // The refresh cookie is httpOnly: only the server can end the session
+        toast.error('The server could not be reached to end your session. On a shared computer, sign in and log out again.')
+      }
     },
 
     // Called once per page load: trade the refresh cookie (or a pre-2.2.111

@@ -3413,6 +3413,7 @@ import { useAuthStore } from '@/store/auth'
 import { useToast } from 'vue-toastification'
 import { parseProxmoxDisk, parseProxmoxNIC, formatBytes, formatUptime, cpuPercent } from '@/utils/proxmox'
 import { copyToClipboard } from '@/utils/clipboard'
+import { renderMarkdown } from '@/utils/markdown'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Title, Filler)
 
@@ -3663,38 +3664,6 @@ const formatBytesPerSec = (bps) => {
   if (bps < 1024 ** 2) return `${(bps / 1024).toFixed(1)} KB/s`
   if (bps < 1024 ** 3) return `${(bps / 1024 ** 2).toFixed(1)} MB/s`
   return `${(bps / 1024 ** 3).toFixed(2)} GB/s`
-}
-
-// Simple regex-based Markdown renderer
-const renderMarkdown = (text) => {
-  if (!text) return ''
-  let html = text
-    // Escape HTML special chars first
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    // Headings
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    // Bold / italic
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    // Inline code
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    // Links
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    // Unordered list items
-    .replace(/^[-*] (.+)$/gm, '<li>$1</li>')
-    // Ordered list items
-    .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-    // Horizontal rule
-    .replace(/^---$/gm, '<hr/>')
-    // Wrap consecutive <li> runs in <ul>
-    .replace(/(<li>.*<\/li>(\n|$))+/g, (m) => `<ul>${m}</ul>`)
-    // Double newlines → paragraph breaks
-    .replace(/\n\n/g, '</p><p>')
-    // Single newlines inside paragraphs → <br>
-    .replace(/\n/g, '<br>')
-  return `<p>${html}</p>`
 }
 
 const renderedNotes = computed(() => {

@@ -465,6 +465,8 @@
 
 <script>
 import api from '@/services/api'
+import { csvRow } from '@/utils/csv'
+import { escapeHtml } from '@/utils/searchSnippet'
 
 export default {
   name: 'AuditLog',
@@ -794,7 +796,7 @@ export default {
         l.details ? JSON.stringify(l.details) : '',
       ])
       const csvContent = [headers, ...rows]
-        .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+        .map(csvRow)
         .join('\n')
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
@@ -902,7 +904,7 @@ export default {
             l.success != null ? l.success : '',
           ])
           const csv = [headers, ...rows]
-            .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+            .map(csvRow)
             .join('\n')
           const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
           const url = URL.createObjectURL(blob)
@@ -934,10 +936,10 @@ export default {
               <tbody>
                 ${logs.map((l, i) => `<tr style="background:${i % 2 === 0 ? '#0f172a' : '#1e293b'};color:#e2e8f0">
                   <td style="padding:5px 8px;white-space:nowrap">${new Date(l.created_at).toLocaleString()}</td>
-                  <td style="padding:5px 8px">${l.username || '—'}</td>
-                  <td style="padding:5px 8px"><span style="font-size:11px;font-weight:600">${l.action}</span></td>
-                  <td style="padding:5px 8px">${l.resource_type || ''}${l.resource_id ? ' #' + l.resource_id : ''}</td>
-                  <td style="padding:5px 8px;font-family:monospace;font-size:11px">${l.ip_address || '—'}</td>
+                  <td style="padding:5px 8px">${escapeHtml(l.username || '—')}</td>
+                  <td style="padding:5px 8px"><span style="font-size:11px;font-weight:600">${escapeHtml(l.action)}</span></td>
+                  <td style="padding:5px 8px">${escapeHtml(l.resource_type || '')}${l.resource_id ? ' #' + escapeHtml(l.resource_id) : ''}</td>
+                  <td style="padding:5px 8px;font-family:monospace;font-size:11px">${escapeHtml(l.ip_address || '—')}</td>
                   <td style="padding:5px 8px;color:${l.success === false ? '#f87171' : '#4ade80'}">${l.success === false ? 'FAILED' : 'OK'}</td>
                 </tr>`).join('')}
               </tbody>

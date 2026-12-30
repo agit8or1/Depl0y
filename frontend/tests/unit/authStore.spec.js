@@ -103,6 +103,18 @@ describe('logout and fetchUser', () => {
     expect(store.isAuthenticated).toBe(false)
   })
 
+  it('says so when the server could not end the session', async () => {
+    apiMock.auth.logout.mockRejectedValueOnce(new Error('network'))
+    toast.info.mockClear()
+    toast.error.mockClear()
+    const store = useAuthStore()
+    store.isAuthenticated = true
+    await store.logout()
+    expect(store.isAuthenticated).toBe(false)
+    expect(toast.info).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalled()
+  })
+
   it('a failing /auth/me logs the user out', async () => {
     apiMock.auth.getMe.mockRejectedValue(new Error('401'))
     const store = useAuthStore()

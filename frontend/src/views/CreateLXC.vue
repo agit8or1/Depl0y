@@ -1273,7 +1273,6 @@ export default {
 
       try {
         const payload = this.buildPayload()
-        console.log('Creating LXC with payload:', JSON.stringify(payload, null, 2))
         await api.pveNode.createLxc(this.selectedHostId, this.selectedNode, payload)
         this.progressStatus = 'done'
         this.progressMessage = `Container ${this.formData.hostname} (CT ${this.formData.vmid}) created successfully!`

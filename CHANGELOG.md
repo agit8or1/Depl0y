@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- `glob` 14.0.9 (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, both medium). Used by the frontend tests only, not shipped.
+- `glob` 15.0.8 (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, GHSA-ph72-6qx5-m2gq, all medium). Used by the frontend tests only, not shipped.
 
 ### Changed
 

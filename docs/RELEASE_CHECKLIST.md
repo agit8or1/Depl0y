@@ -12,7 +12,7 @@ A release is not published while any of these is unmet:
 - no unresolved critical vulnerability, and no high-severity one without a
   recorded, approved exception (see [TESTING.md](TESTING.md#exceptions));
 - no confirmed exposed credential (gitleaks, GitHub secret scanning);
-- every required test passes: backend on Python 3.11, 3.12 and 3.13, frontend,
+- every required test passes: backend on Python 3.11, 3.12, 3.13 and 3.15, frontend,
   updater and installer tests;
 - every enforced static check passes, with no new unexplained warnings or lint
   findings, and the code-quality debt metrics are at or below their baselines;

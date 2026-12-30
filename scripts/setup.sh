@@ -48,8 +48,9 @@ fi
 # Generate secrets
 echo "Generating secure secrets..."
 
+# .env holds the database passwords and the keys: readable by its owner only
 if [ ! -f .env ]; then
-    cp .env.example .env
+    install -m 0600 .env.example .env
 
     # Generate SECRET_KEY (64 character random string)
     SECRET_KEY=$(openssl rand -hex 32)
@@ -67,6 +68,7 @@ if [ ! -f .env ]; then
 
     echo ".env file created with secure random secrets"
 else
+    chmod 0600 .env
     echo ".env file already exists, skipping secret generation"
 fi
 
@@ -76,8 +78,8 @@ echo ""
 echo "Creating directories..."
 mkdir -p /var/lib/depl0y/{isos,cloud-init,ssh_keys}
 mkdir -p /var/log/depl0y
-chmod 755 /var/lib/depl0y
-chmod 755 /var/log/depl0y
+chmod 750 /var/lib/depl0y
+chmod 750 /var/log/depl0y
 
 echo ""
 

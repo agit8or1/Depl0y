@@ -214,7 +214,8 @@ else
     echo "✓ User 'depl0y' already exists"
 fi
 
-# If upgrading, stop the backend service and backup encryption keys
+# If upgrading, find the existing keys. The backend keeps running until the new release has
+# been downloaded and verified.
 if [ "$UPGRADE_MODE" = true ]; then
     echo "🔄 Preparing for upgrade..."
 
@@ -223,11 +224,6 @@ if [ "$UPGRADE_MODE" = true ]; then
     find /opt/depl0y/backend -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
     find /opt/depl0y/backend -type f -name "*.pyc" -delete 2>/dev/null || true
     echo "✓ Cache cleared"
-
-    if systemctl is-active --quiet depl0y-backend; then
-        systemctl stop depl0y-backend
-        echo "✓ Stopped backend service"
-    fi
 
     # Find the existing keys. /etc/depl0y/config.env is where they belong; older
     # installs kept them in the (world-readable) service unit instead.
@@ -250,7 +246,7 @@ if [ "$UPGRADE_MODE" = true ]; then
 
     if [ -n "$EXISTING_ENCRYPTION" ]; then
         echo "🔍 Found the existing encryption key, validating..."
-        if python3 -c "import sys; from cryptography.fernet import Fernet; Fernet(sys.argv[1].encode())" "$EXISTING_ENCRYPTION" 2>/dev/null; then
+        if python3 -I -c "import sys; from cryptography.fernet import Fernet; Fernet(sys.argv[1].encode())" "$EXISTING_ENCRYPTION" 2>/dev/null; then
             echo "✓ Existing encryption key is valid and will be preserved"
             KEYS_VALID=true
         else
@@ -339,14 +335,74 @@ if [ -n "$INSTALLED_VERSION" ] && [ "$INSTALLED_VERSION" != "$DEPL0Y_VERSION" ] 
     exit 1
 fi
 
+# A database without its key would lose every stored credential. This also covers an
+# install whose service unit was removed, which is not detected as an upgrade above.
+DB_FILE=/var/lib/depl0y/db/depl0y.db
+if [ -s "$DB_FILE" ] && [ "$UPGRADE_MODE" = false ] && [ -f "$ENV_FILE" ]; then
+    EXISTING_SECRET=$(sed -n 's/^SECRET_KEY=["'"'"']\{0,1\}\([^"'"'"']*\).*/\1/p' "$ENV_FILE" | tail -1)
+    EXISTING_ENCRYPTION=$(sed -n 's/^ENCRYPTION_KEY=["'"'"']\{0,1\}\([^"'"'"']*\).*/\1/p' "$ENV_FILE" | tail -1)
+    if python3 -I -c "import sys; from cryptography.fernet import Fernet; Fernet(sys.argv[1].encode())" "$EXISTING_ENCRYPTION" 2>/dev/null; then
+        KEYS_VALID=true
+    fi
+fi
+if [ -s "$DB_FILE" ] && [ "${KEYS_VALID:-false}" != true ] && [ "${DEPL0Y_NEW_KEYS:-}" != yes ]; then
+    echo "❌ Found a database but no valid ENCRYPTION_KEY in $ENV_FILE. Nothing was changed." >&2
+    echo "   Restore that file from a backup. To continue without the stored Proxmox, BMC and" >&2
+    echo "   other credentials instead, run: sudo DEPL0Y_NEW_KEYS=yes bash install.sh" >&2
+    exit 1
+fi
+
+# run_as USER CMD...: the owner of a directory writes to it, not root. Root copying into a
+# directory another account controls would follow links that account placed there.
+run_as() { local user=$1; shift; runuser -u "$user" -- env HOME=/opt/depl0y "$@"; }
+# The release is world-readable below $WORK, which nobody else can list.
+chmod 0711 "$WORK"
+chmod -R a+rX,go-w "$SRC"
+
+if systemctl is-active --quiet depl0y-backend; then
+    systemctl stop depl0y-backend
+    echo "✓ Stopped backend service"
+fi
+
+# Back up an existing install: code, database and keys
+if [ -d /opt/depl0y/backend/app ] || [ -s "$DB_FILE" ]; then
+    BACKUP="/var/backups/depl0y/install-$(date +%Y%m%d-%H%M%S)"
+    echo "💾 Backing up to $BACKUP..."
+    install -d -m 0700 -o depl0y -g depl0y /var/backups/depl0y
+    run_as depl0y mkdir -m 0700 "$BACKUP"
+    if [ -d /opt/depl0y/backend/app ]; then
+        run_as depl0y tar -C /opt/depl0y --exclude venv --exclude __pycache__ -cf "$BACKUP/backend.tar" backend
+    fi
+    if [ -s "$DB_FILE" ]; then
+        run_as depl0y python3 -I -c 'import sqlite3, sys
+source = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+target = sqlite3.connect(sys.argv[2])
+with target:
+    source.backup(target)' "$DB_FILE" "$BACKUP/depl0y.db"
+        run_as depl0y chmod 0600 "$BACKUP/depl0y.db"
+    fi
+    if [ -f "$ENV_FILE" ] && [ ! -L "$ENV_FILE" ]; then
+        run_as depl0y install -m 0600 "$ENV_FILE" "$BACKUP/config.env"
+    fi
+    echo "✓ Backed up"
+fi
+
+for dir in /opt/depl0y /opt/depl0y/backend /opt/depl0y/scripts /opt/depl0y/docs /opt/depl0y/frontend /opt/depl0y/frontend/dist; do
+    if [ -L "$dir" ]; then
+        echo "❌ $dir is a symbolic link; refusing to install through it." >&2
+        exit 1
+    fi
+done
+
 # Install backend
 echo ""
 echo "🔧 Installing backend..."
 mkdir -p /opt/depl0y
+chown depl0y:depl0y /opt/depl0y
 chmod 755 /opt/depl0y  # Allow nginx to traverse
-cp -R backend /opt/depl0y/
-chown -R depl0y:depl0y /opt/depl0y/backend
-chmod -R 755 /opt/depl0y/backend
+run_as depl0y cp -R "$SRC/backend" /opt/depl0y/
+run_as depl0y find /opt/depl0y/backend -path /opt/depl0y/backend/venv -prune -o ! -type l -user depl0y -exec chmod u=rwX,go=rX {} +
+if [ -f /opt/depl0y/backend/.env ]; then run_as depl0y chmod 0600 /opt/depl0y/backend/.env; fi
 
 # Create Python virtual environment
 echo "🐍 Setting up Python environment..."
@@ -373,9 +429,10 @@ fi
 echo "   Using $BACKEND_PY ($("$BACKEND_PY" -V 2>&1))"
 cd /opt/depl0y/backend
 # A venv from an older install may run Python 3.10, which cannot install the lockfile.
-if [ -x venv/bin/python ] && ! py_ok venv/bin/python; then
-    echo "   Existing venv runs $(venv/bin/python -V 2>&1); rebuilding it with $("$BACKEND_PY" -V 2>&1)..."
-    rm -rf venv
+# The venv belongs to depl0y, so root never runs its Python.
+if [ -x venv/bin/python ] && ! run_as depl0y venv/bin/python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    echo "   The existing venv is older than Python 3.11; rebuilding it with $("$BACKEND_PY" -V 2>&1)..."
+    run_as depl0y rm -rf venv
 fi
 sudo -u depl0y "$BACKEND_PY" -m venv venv
 sudo -u depl0y venv/bin/pip install --upgrade pip -q
@@ -389,9 +446,10 @@ echo "✓ Backend installed"
 echo ""
 echo "📜 Installing scripts..."
 if [ -d "$SRC/scripts" ]; then
-    mkdir -p /opt/depl0y/scripts
-    cp -R "$SRC"/scripts/* /opt/depl0y/scripts/
-    chmod -R 755 /opt/depl0y/scripts
+    # Copies for reference; root runs only the verified files in $SRC and /usr/local/sbin
+    if [ -d /opt/depl0y/scripts ]; then chown -hR depl0y:depl0y /opt/depl0y/scripts; fi
+    run_as depl0y mkdir -p /opt/depl0y/scripts
+    run_as depl0y cp -R "$SRC"/scripts/. /opt/depl0y/scripts/
     echo "✓ Scripts installed"
 else
     echo "⚠️  No scripts directory found in package"
@@ -400,49 +458,41 @@ fi
 # Install frontend
 echo ""
 echo "🎨 Installing frontend..."
+# nginx serves these files; www-data owns them and does the copying
+install_frontend() {
+    install -d -m 0755 -o depl0y -g depl0y /opt/depl0y/frontend
+    install -d -m 0755 -o www-data -g www-data /opt/depl0y/frontend/dist
+    chown -hR www-data:www-data /opt/depl0y/frontend/dist
+    chmod -R a+rX "$1"
+    run_as www-data cp -R "$1/." /opt/depl0y/frontend/dist/
+}
 
 if [ "$UPGRADE_MODE" = true ]; then
     # During upgrade, use pre-built frontend from package (much faster!)
     echo "   Using pre-built frontend from package..."
     if [ -d "$SRC/frontend/dist" ]; then
-        mkdir -p /opt/depl0y/frontend/dist
-        chmod 755 /opt/depl0y/frontend
-        cp -R "$SRC"/frontend/dist/* /opt/depl0y/frontend/dist/
-        chown -R www-data:www-data /opt/depl0y/frontend/dist
-        chmod -R 755 /opt/depl0y/frontend/dist
+        install_frontend "$SRC/frontend/dist"
         echo "✓ Frontend installed (pre-built)"
     else
         echo "⚠️  Pre-built frontend not found, building from source..."
         cd "$SRC/frontend"
         npm ci --include=dev --ignore-scripts
         npm run build
-        mkdir -p /opt/depl0y/frontend/dist
-        chmod 755 /opt/depl0y/frontend
-        cp -R dist/* /opt/depl0y/frontend/dist/
-        chown -R www-data:www-data /opt/depl0y/frontend/dist
-        chmod -R 755 /opt/depl0y/frontend/dist
+        install_frontend "$SRC/frontend/dist"
         echo "✓ Frontend installed (built from source)"
     fi
 else
     # Fresh install - try to use pre-built frontend first
     if [ -d "$SRC/frontend/dist" ]; then
         echo "   Using pre-built frontend from package..."
-        mkdir -p /opt/depl0y/frontend/dist
-        chmod 755 /opt/depl0y/frontend
-        cp -R "$SRC"/frontend/dist/* /opt/depl0y/frontend/dist/
-        chown -R www-data:www-data /opt/depl0y/frontend/dist
-        chmod -R 755 /opt/depl0y/frontend/dist
+        install_frontend "$SRC/frontend/dist"
         echo "✓ Frontend installed (pre-built)"
     else
         echo "   Building frontend from source (this may take 3-5 minutes)..."
         cd "$SRC/frontend"
         npm ci --include=dev --ignore-scripts
         npm run build
-        mkdir -p /opt/depl0y/frontend/dist
-        chmod 755 /opt/depl0y/frontend
-        cp -R dist/* /opt/depl0y/frontend/dist/
-        chown -R www-data:www-data /opt/depl0y/frontend/dist
-        chmod -R 755 /opt/depl0y/frontend/dist
+        install_frontend "$SRC/frontend/dist"
         echo "✓ Frontend installed (built from source)"
     fi
 fi
@@ -450,14 +500,14 @@ fi
 # Create database directory
 echo ""
 echo "💾 Setting up database..."
-mkdir -p /var/lib/depl0y/db
-mkdir -p /var/lib/depl0y/cloud-images
-mkdir -p /var/lib/depl0y/isos
-mkdir -p /var/lib/depl0y/ssh_keys
-mkdir -p /var/log/depl0y
-chown -R depl0y:depl0y /var/lib/depl0y
-chown -R depl0y:depl0y /var/log/depl0y
-chmod -R 755 /var/lib/depl0y
+# Password hashes, 2FA secrets and VM passwords live here: closed to other accounts at the
+# top, whatever the modes below. Files keep the modes the backend gave them.
+for dir in /var/lib/depl0y /var/log/depl0y; do
+    install -d -m 0750 -o depl0y -g depl0y "$dir"
+    chown -hR depl0y:depl0y "$dir"
+done
+run_as depl0y mkdir -p /var/lib/depl0y/{db,cloud-images,isos,ssh_keys}
+run_as depl0y chmod 0700 /var/lib/depl0y/db /var/lib/depl0y/ssh_keys
 
 echo "✓ Database directories created"
 
@@ -465,23 +515,25 @@ echo "✓ Database directories created"
 echo ""
 echo "📚 Installing documentation..."
 if [ -d "$SRC/docs" ]; then
-    mkdir -p /opt/depl0y/docs
-    cp -R "$SRC"/docs/* /opt/depl0y/docs/
-    chown -R depl0y:depl0y /opt/depl0y/docs
+    if [ -d /opt/depl0y/docs ]; then chown -hR depl0y:depl0y /opt/depl0y/docs; fi
+    run_as depl0y mkdir -p /opt/depl0y/docs
+    run_as depl0y cp -R "$SRC"/docs/. /opt/depl0y/docs/
     echo "✓ Documentation installed"
 fi
 
-# Generate or reuse encryption keys
+# Generate or reuse encryption keys. -I and a neutral directory: root's Python must not
+# import modules from a directory the service user can write to.
+cd /
 echo ""
-if [ "$UPGRADE_MODE" = true ] && [ "$KEYS_VALID" = true ]; then
+if [ "${KEYS_VALID:-false}" = true ]; then
     echo "🔐 Reusing existing encryption keys..."
-    SECRET_KEY="${EXISTING_SECRET:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')}"
+    SECRET_KEY="${EXISTING_SECRET:-$(python3 -I -c 'import secrets; print(secrets.token_urlsafe(32))')}"
     ENCRYPTION_KEY="$EXISTING_ENCRYPTION"
     echo "✓ Existing encryption key preserved"
 else
     echo "🔐 Generating new encryption keys..."
-    SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
-    ENCRYPTION_KEY=$(python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')
+    SECRET_KEY=$(python3 -I -c 'import secrets; print(secrets.token_urlsafe(32))')
+    ENCRYPTION_KEY=$(python3 -I -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')
     echo "✓ New encryption keys generated"
 
     if [ "$UPGRADE_MODE" = true ]; then
@@ -563,7 +615,16 @@ echo "🌐 Configuring nginx..."
 # The site config ships in the release as nginx-depl0y.conf (security headers, console
 # WebSocket proxy). /usr/local/sbin/depl0y-update keeps /etc/nginx/sites-available/depl0y.conf
 # current on later updates, so install it under that name.
-install -m 0644 -o root -g root "$SRC/nginx-depl0y.conf" /etc/nginx/sites-available/depl0y.conf
+SITE=/etc/nginx/sites-available/depl0y.conf
+if [ -f "$SITE" ] && [ ! -L "$SITE" ]; then cp -p "$SITE" "$SITE.previous"; fi
+if [ -f "$SITE" ] && grep -qE '^[[:space:]]*(ssl_certificate|listen[^;]*(443|ssl))' "$SITE"; then
+    # Replacing it would switch the panel back to plain http
+    install -m 0644 -o root -g root "$SRC/nginx-depl0y.conf" "$SITE.new"
+    echo "⚠️  Kept your TLS configuration in $SITE."
+    echo "   The version shipped with this release is $SITE.new; merge it by hand."
+else
+    install -m 0644 -o root -g root "$SRC/nginx-depl0y.conf" "$SITE"
+fi
 ln -sfn /etc/nginx/sites-available/depl0y.conf /etc/nginx/sites-enabled/depl0y.conf
 # Earlier installs enabled a generated sites-available/depl0y instead; two enabled
 # default_server sites would not load. The old file stays in sites-available.
@@ -682,20 +743,37 @@ if [[ $SETUP_PROXMOX =~ ^[Yy]$ ]]; then
         echo "✓ SSH keys already exist"
     fi
     
-    # Copy SSH key to Proxmox
-    echo "📤 Copying SSH key to Proxmox..."
-    sudo -u depl0y sshpass -p "$PROXMOX_PASSWORD" ssh-copy-id -o StrictHostKeyChecking=no "${PROXMOX_USER}@${PROXMOX_HOST}" 2>/dev/null || {
-        echo "⚠️  Failed to copy SSH key. You may need to do this manually later."
-    }
-    
+    # The host key is shown and confirmed once, then every connection below requires it.
+    PVE_KNOWN_HOSTS=$(run_as depl0y mktemp /opt/depl0y/.ssh/known_hosts.setup.XXXXXX)
+    ssh-keyscan -T 10 -- "$PROXMOX_HOST" 2>/dev/null | run_as depl0y tee "$PVE_KNOWN_HOSTS" >/dev/null || true
+    PVE_SSH_OPTS=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PVE_KNOWN_HOSTS" -o ConnectTimeout=10)
+    echo "🔎 $PROXMOX_HOST presents these SSH host keys:"
+    run_as depl0y ssh-keygen -lf "$PVE_KNOWN_HOSTS" || true
+    echo "   Compare them with: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub (on the Proxmox host)"
+    read -r -p "Do they match? (y/N): " HOST_KEY_OK < /dev/tty || HOST_KEY_OK=N
+
+    # Copy SSH key to Proxmox. The password goes to sshpass in the environment: on a command
+    # line it would show in the process list and in sudo's log.
+    if [[ $HOST_KEY_OK =~ ^[Yy]$ ]]; then
+        echo "📤 Copying SSH key to Proxmox..."
+        SSHPASS="$PROXMOX_PASSWORD" run_as depl0y sshpass -e ssh-copy-id -i /opt/depl0y/.ssh/id_rsa.pub \
+            "${PVE_SSH_OPTS[@]}" "${PROXMOX_USER}@${PROXMOX_HOST}" 2>/dev/null || {
+            echo "⚠️  Failed to copy SSH key. You may need to do this manually later."
+        }
+    else
+        echo "⚠️  Host key not confirmed; the password was not sent."
+        run_as depl0y truncate -s 0 "$PVE_KNOWN_HOSTS"
+    fi
+    unset PROXMOX_PASSWORD
+
     # Test SSH connection
-    if sudo -u depl0y ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no "${PROXMOX_USER}@${PROXMOX_HOST}" "echo SSH_OK" 2>/dev/null | grep -q "SSH_OK"; then
+    if run_as depl0y ssh -o BatchMode=yes "${PVE_SSH_OPTS[@]}" "${PROXMOX_USER}@${PROXMOX_HOST}" "echo SSH_OK" 2>/dev/null | grep -q "SSH_OK"; then
         echo "✓ SSH connection verified"
         
         # Setup cloud images
         echo ""
         echo "☁️  Setting up cloud images..."
-        sudo -u depl0y ssh -o StrictHostKeyChecking=no "${PROXMOX_USER}@${PROXMOX_HOST}" 'bash -s' << 'CLOUDEOF'
+        run_as depl0y ssh -o BatchMode=yes "${PVE_SSH_OPTS[@]}" "${PROXMOX_USER}@${PROXMOX_HOST}" 'bash -s' << 'CLOUDEOF'
 # Check if cloud-init is available
 if ! which cloud-init >/dev/null 2>&1; then
     apt-get update -qq
@@ -712,7 +790,7 @@ CLOUDEOF
         # Setup inter-node SSH for cluster
         echo ""
         echo "🔗 Setting up inter-node SSH for cluster..."
-        sudo -u depl0y ssh -o StrictHostKeyChecking=no "${PROXMOX_USER}@${PROXMOX_HOST}" 'bash -s' << 'SSHEOF'
+        run_as depl0y ssh -o BatchMode=yes "${PVE_SSH_OPTS[@]}" "${PROXMOX_USER}@${PROXMOX_HOST}" 'bash -s' << 'SSHEOF'
 # Get cluster nodes
 NODES=$(pvesh get /cluster/status --output-format json 2>/dev/null | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | grep -v "^$" || echo "")
 
@@ -728,7 +806,9 @@ if [ -n "$NODES" ]; then
     for node in $NODES; do
         if [ "$node" != "$(hostname)" ]; then
             echo "   Setting up SSH to $node..."
-            ssh-copy-id -o StrictHostKeyChecking=no "root@$node" 2>/dev/null || true
+            # Checked against the cluster's own record of the node's host key
+            ssh-copy-id -o StrictHostKeyChecking=yes -o "HostKeyAlias=$node" \
+                -o "UserKnownHostsFile=/etc/pve/nodes/$node/ssh_known_hosts" "root@$node" 2>/dev/null || true
         fi
     done
     
@@ -743,6 +823,7 @@ SSHEOF
     else
         echo "⚠️  SSH connection failed. You can set this up later via Settings in the web interface."
     fi
+    run_as depl0y rm -f "$PVE_KNOWN_HOSTS"
 else
     echo ""
     echo "⏭️  Skipping Proxmox setup. You can configure this later via:"

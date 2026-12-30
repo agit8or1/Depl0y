@@ -27,8 +27,8 @@ if [ ! -x "$UPDATER" ] || ! sudo -n -l "$UPDATER" apply >/dev/null 2>&1; then
     else
         echo "❌ One-time manual step needed to finish this update."
         echo "   On the Depl0y server, as root, run:"
-        echo "     sudo bash $EXTRACT_DIR/scripts/install-updater.sh"
-        echo "   then click Update again."
+        echo "     download install.sh from the latest release and run it with sudo."
+        echo "   It installs the updater and keeps your data."
         exit 1
     fi
 fi

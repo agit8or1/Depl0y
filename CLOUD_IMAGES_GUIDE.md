@@ -57,93 +57,16 @@ Open Depl0y web UI and go to **Settings** page. Look for the "Cloud Image Setup"
 - **Green box (✅)**: Setup already complete! You're good to go.
 - **Yellow box (⚠️)**: Setup required. Continue to Step 2.
 
-### Step 2: Run the Setup Script
+### Step 2: Enable Cloud Images
 
-The setup script is already on your Depl0y server at `/tmp/enable_cloud_images.sh`.
+As an administrator, open **Settings → Cloud Image Setup → Enable Cloud Images Now**, enter the Proxmox root password and confirm.
 
-**⚠️ IMPORTANT: Run this script ON YOUR DEPL0Y SERVER (not on Proxmox!)**
+Depl0y creates an SSH key on its own server and installs it on Proxmox. The password is used once for that and is not
+stored. No script has to be run by hand.
 
-The script is located on your Depl0y server at `/tmp/enable_cloud_images.sh`. It will automatically connect to Proxmox to set up SSH access.
+### Step 3: Check
 
-**Method 1: Copy from Web UI (Recommended)**
-
-1. In the Settings page, click the **"Copy"** button next to the setup command
-2. SSH into your **Depl0y server** (the server where Depl0y is installed):
-   ```bash
-   ssh administrator@your-depl0y-server
-   # Or: ssh administrator@deploy
-   ```
-3. Paste and run the command:
-   ```bash
-   sudo /tmp/enable_cloud_images.sh
-   ```
-
-**Method 2: Manual Command**
-
-If you're already logged into your Depl0y server, just run:
-```bash
-sudo /tmp/enable_cloud_images.sh
-```
-
-**What Happens:**
-1. Script runs **on Depl0y server** (where you run the command)
-2. Generates SSH keys **on Depl0y server**
-3. Prompts you for **Proxmox root password**
-4. Uses SSH to copy the key **from Depl0y to Proxmox**
-5. Verifies connection works
-
-### Step 3: Enter Proxmox Password
-
-The script will prompt you:
-
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Please enter the ROOT PASSWORD for Proxmox server: pve.example.com
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Password:
-```
-
-**Enter your Proxmox root password** (the password will not be displayed as you type for security).
-
-### Step 4: Wait for Completion
-
-The script will:
-1. ✓ Check if `sshpass` is installed (installs if needed)
-2. ✓ Generate SSH key pair (if not exists)
-3. ✓ Copy SSH public key to Proxmox
-4. ✓ Verify SSH connection works
-
-You'll see:
-```
-╔════════════════════════════════════════════════════════════╗
-║                    ✅ SUCCESS!                             ║
-╚════════════════════════════════════════════════════════════╝
-
-Cloud images are now fully configured!
-
-🎉 What happens now:
-   • Go to the web UI and create a VM
-   • Select any cloud image (Ubuntu, Debian, etc.)
-   • Click 'Create VM'
-   • The system will automatically:
-     - Download the cloud image to Proxmox (first time only)
-     - Create a bootable template (first time only)
-     - Clone and deploy your VM with your credentials
-     - Start the VM ready to use!
-
-   First deployment per cloud image: ~5-10 minutes
-   All subsequent deployments: ~30 seconds
-
-✨ Everything is automatic from now on!
-```
-
-### Step 5: Verify in Web UI
-
-1. Go back to **Settings** page in Depl0y web UI
-2. Click **"Re-check Status"** button
-3. You should see a **green success box**: "Cloud Images Enabled! ✅"
-
-**Setup is complete!** You never have to do this again.
+The section turns green when Depl0y can reach Proxmox over SSH. Use **Re-check Status** if it does not.
 
 ---
 
@@ -450,19 +373,13 @@ The `qm importdisk` command does not have a Proxmox API endpoint. It can only be
 
 **Symptoms:**
 ```
-Error: SSH access not configured. Please run this ONE-TIME setup command:
-
-    sudo /tmp/enable_cloud_images.sh
-
-After that, cloud images will deploy automatically!
+SSH access to Proxmox is not configured. An administrator can set it up once in Settings → Cloud Image Setup.
 ```
 
 **Solution:**
-1. SSH to your Depl0y server
-2. Run: `sudo /tmp/enable_cloud_images.sh`
-3. Enter your Proxmox root password when prompted
-4. Wait for "✅ SUCCESS!" message
-5. Try creating the VM again
+1. Open **Settings → Cloud Image Setup → Enable Cloud Images Now** as an administrator
+2. Enter the Proxmox root password
+3. Try creating the VM again
 
 ### SSH Setup Script Fails
 
@@ -496,7 +413,7 @@ Restart SSH:
 sudo systemctl restart sshd
 ```
 
-Then run the setup script again.
+Then repeat the setup in Settings.
 
 **Solution 3: Manual SSH Key Setup**
 
@@ -642,7 +559,7 @@ ssh root@pve.example.com "qm destroy 9001"
 **Test SSH access:**
 ```bash
 sudo -u depl0y ssh -o BatchMode=yes -o ConnectTimeout=5 \
-  -o StrictHostKeyChecking=no root@pve.example.com "echo test"
+  -o StrictHostKeyChecking=yes root@pve.example.com "echo test"
 ```
 
 **If successful, you'll see:**
@@ -659,14 +576,14 @@ Permission denied (publickey,password).
 
 ## FAQ
 
-### Q: Do I need to run the setup script for every VM?
-**A:** No! The setup script is run **once** per Depl0y installation. After that, all cloud image deployments are automatic.
+### Q: Do I need to repeat the setup for every VM?
+**A:** No! The setup is done **once** per Depl0y installation. After that, all cloud image deployments are automatic.
 
-### Q: Do I need to run the setup script for each cloud image?
+### Q: Do I need to repeat the setup for each cloud image?
 **A:** No! One setup enables **all** cloud images. The first deployment of each cloud image type takes 5-10 minutes to create the template, then all subsequent deployments are 30 seconds.
 
 ### Q: What if I add a new Proxmox node?
-**A:** The SSH key is configured per Proxmox host, not per node. If you add a node to an existing cluster, no new setup is needed. If you add a completely new Proxmox host/cluster, you'll need to run the setup script once for that new host.
+**A:** The SSH key is configured per Proxmox host, not per node. If you add a node to an existing cluster, no new setup is needed. If you add a completely new Proxmox host/cluster, repeat the setup once for that new host.
 
 ### Q: Can I use cloud images and ISO images?
 **A:** Yes! Both installation methods work side-by-side. Use cloud images for quick deployments, ISOs for custom installations or distros without cloud images.
@@ -747,7 +664,7 @@ sudo -u depl0y sqlite3 /var/lib/depl0y/db/depl0y.db "SELECT id, name, filename, 
 ```
 
 ### File Locations
-- **Setup script**: `/tmp/enable_cloud_images.sh`
+- **Setup**: Settings → Cloud Image Setup
 - **Cloud image downloads**: `/var/lib/depl0y/cloud-images/`
 - **SSH keys**: `/opt/depl0y/.ssh/`
 - **Backend code**: `/opt/depl0y/backend/app/services/deployment.py`

@@ -157,8 +157,8 @@ def apply_update(current_user=Depends(require_admin)):
         raise HTTPException(
             status_code=500,
             detail=(
-                "The updater is not installed. On the Depl0y server run "
-                "'sudo bash /opt/depl0y/scripts/install-updater.sh' once, then try again."
+                "The updater is not installed. Download install.sh from the latest release and run it once "
+                "with sudo; it installs the updater and keeps your data."
             ),
         )
 

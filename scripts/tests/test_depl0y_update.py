@@ -193,6 +193,33 @@ class NginxTests(Base):
         self.run_update()
         self.assertEqual(self.calls.read_text(), "")
 
+    TLS = "server {\n    listen 443 ssl;\n    ssl_certificate /etc/x.pem;\n}\n"
+
+    def test_tls_site_is_kept(self):
+        """2.2.145 and earlier replaced it, which switched the panel back to plain http."""
+        avail = self.ngx / "sites-available/depl0y.conf"
+        avail.write_text(self.TLS)
+        os.symlink(avail, self.ngx / "sites-enabled/depl0y.conf")
+        for _ in range(2):
+            r = self.run_update()
+            self.assertEqual(avail.read_text(), self.TLS)
+            self.assertIn("is kept", r.stdout)
+        self.assertEqual((self.ngx / "sites-available/depl0y.conf.new").read_text(), "server { new }\n")
+        self.assertEqual(self.calls.read_text(), "")
+
+    def test_any_change_since_the_last_shipped_version_is_kept(self):
+        avail = self.ngx / "sites-available/depl0y.conf"
+        avail.write_text("server { old }\n")
+        os.symlink(avail, self.ngx / "sites-enabled/depl0y.conf")
+        self.run_update()                                      # records what was shipped
+        self.release.write_text("server { newer }\n")
+        self.run_update()
+        self.assertEqual(avail.read_text(), "server { newer }\n", "an untouched file is still updated")
+        avail.write_text("server { newer; allow 192.0.2.0/24; deny all; }\n")
+        self.release.write_text("server { newest }\n")
+        self.run_update()
+        self.assertIn("deny all", avail.read_text())
+
     def test_custom_site_left_alone(self):
         (self.ngx / "sites-available/custom").write_text("x")
         os.symlink(self.ngx / "sites-available/custom", self.ngx / "sites-enabled/depl0y")

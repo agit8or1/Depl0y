@@ -63,7 +63,7 @@ echo "📦 Exporting HEAD..."
 git archive --format=tar HEAD | tar -x -C "$TREE"
 
 echo "🎨 Building frontend..."
-(cd "$TREE/frontend" && npm ci --no-audit --no-fund --silent && npm run build --silent)
+(cd "$TREE/frontend" && npm ci --ignore-scripts --no-audit --no-fund --silent && npm run build --silent)
 rm -rf "$TREE/frontend/node_modules"
 [ -f "$TREE/frontend/dist/index.html" ] || die "frontend build produced no dist/index.html"
 

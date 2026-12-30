@@ -5,11 +5,27 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.2.141] - 2026-12-28
+## [2.2.141] - 2026-12-30 📦 Dependency updates and Python 3.15 image
 
-### Dependencies
+### Security
 
-- Refresh the backend dependency group while retaining the universal Python lock for supported platforms. Keep pip and setuptools pinned with hashes so that installs upgrade older copies in existing environments. Add a regression test for both tool pins.
+- **Known, accepted: Pillow CVE-2026-137940 (medium).** A crash in Pillow's `ImageMath` module affects every
+  release up to 13.0.0, the latest, so there is no fixed version to install. Depl0y does not use `ImageMath`, and a
+  test now fails if the backend starts to. The dependency audit accepts the advisory until 2027-01-28, then fails
+  again.
+
+### Changed
+
+- **The backend Docker image runs on Python 3.15** instead of 3.13, and CI now runs the backend tests on 3.15 as
+  well as 3.11, 3.12 and 3.13. Installs from `install.sh` keep using the distribution's Python.
+- **Backend dependencies:** FastAPI 0.168.5, Starlette 1.11.2, uvicorn 0.58.0, python-multipart 0.0.37, qrcode 8.3.1
+  (2FA QR codes), Markdown 3.11.5, APScheduler 3.11.4 and the OpenAI client 3.76.1 (used by AI reports).
+- **Frontend dependencies:** Vue 3.5.48, Vue Router 5.7.7, Pinia 4.1.1, axios 1.23.0, Chart.js 4.6.4,
+  DOMPurify 3.5.2, marked 18.4.5 and vis-network 10.3.19, plus the build and lint tools vite 8.4.6,
+  @vitejs/plugin-vue 6.1.2, eslint-plugin-vue 10.14.0 and globals 17.15.1.
+- **Install tools:** a new test checks that pip and setuptools stay pinned with hashes in the backend lockfile, so
+  updates also replace older copies in existing installs.
+- **CI:** Ruff 0.17.8.
 
 ## [2.2.140] - 2026-12-18 🔒 Screenshot demo proxy forwards only /api/v1
 

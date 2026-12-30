@@ -12,3 +12,7 @@ Read and follow, in this order:
    must not regress, and the recorded exceptions.
 4. [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md): what must pass before a release. Do not publish a
    release, deploy to production or change live credentials without the maintainer's authorization.
+
+## Security assurance
+
+Follow [MSZ-SDS v1.0](SECURITY-ASSURANCE.md) alongside existing project engineering requirements. Do not weaken security gates or accept findings without documented scope, compensating controls and expiry. Treat AI-generated changes as untrusted until reviewed and tested. Record commit-specific evidence and disclose limitations; never claim independent certification or binary provenance from a source-only scan.

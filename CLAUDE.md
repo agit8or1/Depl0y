@@ -79,3 +79,7 @@ follow it exactly.
   permissions they need.
 - Tests: `cd backend && python -m pytest -q tests`, `cd frontend && npm test && npm run build`,
   `python3 -m pytest -q scripts/tests`.
+
+## Security assurance
+
+Follow [MSZ-SDS v1.0](SECURITY-ASSURANCE.md) alongside existing project engineering requirements. Do not weaken security gates or accept findings without documented scope, compensating controls and expiry. Treat AI-generated changes as untrusted until reviewed and tested. Record commit-specific evidence and disclose limitations; never claim independent certification or binary provenance from a source-only scan.

@@ -411,3 +411,9 @@ commercial support for Depl0y**. Get in touch through
   <sub>Not affiliated with or endorsed by Proxmox Server Solutions GmbH, Dell or HPE.</sub><br>
   <sub>🐺 Supervised by Phil the Husky.</sub>
 </p>
+
+## Security assurance
+
+[![Security checks](https://github.com/agit8or1/Depl0y/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/agit8or1/Depl0y/actions/workflows/security.yml) [![Source security evidence](https://github.com/agit8or1/Depl0y/actions/workflows/msz-source-evidence.yml/badge.svg?branch=main)](https://github.com/agit8or1/Depl0y/actions/workflows/msz-source-evidence.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agit8or1/Depl0y/badge)](https://scorecard.dev/viewer/?uri=github.com/agit8or1/Depl0y)
+
+See the [secure development standard](SECURITY-ASSURANCE.md), [vulnerability disclosure policy](SECURITY.md), and [CI evidence](https://github.com/agit8or1/Depl0y/actions). Workflow badges report actual runs, not a guarantee of security or certification. Source SBOMs and attestations apply to their identified source snapshot, not separate release binaries.

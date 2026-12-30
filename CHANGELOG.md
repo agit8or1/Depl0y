@@ -5,6 +5,13 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.142] - 2026-12-30
+
+### Security and CI
+
+- Add the secure development baseline, a source inventory and checksums, and OpenSSF Scorecard. On main, attest the source archive and its inventory. These checks do not sign release binaries.
+- Update the frontend minimatch override to 11.0.31 for GHSA-p9q2-3w37-w9wr.
+
 ## [2.2.141] - 2026-12-30 📦 Dependency updates and Python 3.15 image
 
 ### Security

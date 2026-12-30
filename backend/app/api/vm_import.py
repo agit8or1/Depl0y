@@ -7,20 +7,34 @@ import shutil
 import subprocess
 import zipfile
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
-from pydantic import BaseModel
-from typing import Optional, List
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from pydantic import AfterValidator, BaseModel, Field
+from typing import Annotated, List, Literal, Optional
 
-from app.api.auth import ensure_host_access, require_operator
-from app.core.errors import api_error, error_message, error_brief
+from app.api.auth import ensure_host_access, require_operator, user_has_host_access
+from app.core.config import settings
+from app.core.errors import PublicError, api_error, error_brief
 from app.core.database import SessionLocal, get_db
 from app.services.vmid_reservations import release_vmid, reserve_vmid
+from app.models.database import UserRole
+from app.services import disk_convert
 from app.services import vm_import_service as svc
+from app.services.disk_convert import ConvertDiskRequest, NodeName, StorageId
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _own_job(job_id: str, user) -> dict:
+    """The import job, for the user who started it and for admins; 404 for anyone else."""
+    job = svc.get_import_job(job_id)
+    if not job or (user.role != UserRole.ADMIN and job.get("owner_id") != user.id):
+        raise HTTPException(status_code=404, detail="Import job not found")
+    return job
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +105,7 @@ async def vmware_prepare_import(
     Creates an import job and begins downloading VMDKs in the background.
     Poll /{job_id}/progress until status == 'parsed', then call /{job_id}/deploy.
     """
-    job_id = svc.create_import_job()
+    job_id = svc.create_import_job(current_user.id)
     import_dir = svc.new_import_dir(job_id)
 
     job = svc.get_import_job(job_id)
@@ -167,7 +181,7 @@ MAX_FILE_SIZE_BYTES = 200 * 1024 * 1024 * 1024  # 200 GB
 class ImportDeployRequest(BaseModel):
     proxmox_host_id: int
     node_id: int
-    storage: str
+    storage: StorageId
     vm_name: Optional[str] = None
     cpu_cores: Optional[int] = None
     memory_mb: Optional[int] = None
@@ -192,6 +206,7 @@ def list_imports(current_user=Depends(require_operator)):
             "error": j.get("error"),
         }
         for j in svc.list_import_jobs()
+        if current_user.role == UserRole.ADMIN or j.get("owner_id") == current_user.id
     ]
 
 
@@ -219,7 +234,7 @@ async def upload_import_file(
             detail=f"Unsupported file type '{ext}'. Supported: {', '.join(sorted(SUPPORTED_EXTENSIONS))}",
         )
 
-    job_id = svc.create_import_job()
+    job_id = svc.create_import_job(current_user.id)
     import_dir = svc.new_import_dir(job_id)
 
     job = svc.get_import_job(job_id)
@@ -338,9 +353,7 @@ async def deploy_import(
     _node = db.query(ProxmoxNode).filter(ProxmoxNode.id == request.node_id).first()
     if _node is None or _node.host_id != request.proxmox_host_id:
         raise HTTPException(status_code=400, detail="node_id does not belong to proxmox_host_id")
-    job = svc.get_import_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Import job not found")
+    job = _own_job(job_id, current_user)
 
     if job["status"] != "parsed":
         raise HTTPException(
@@ -361,9 +374,7 @@ async def deploy_import(
 @router.get("/{job_id}/progress")
 def get_import_progress(job_id: str, current_user=Depends(require_operator)):
     """Get progress of an import job."""
-    job = svc.get_import_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Import job not found")
+    job = _own_job(job_id, current_user)
 
     return {
         "job_id": job_id,
@@ -380,9 +391,7 @@ def get_import_progress(job_id: str, current_user=Depends(require_operator)):
 @router.delete("/{job_id}")
 def cancel_import(job_id: str, current_user=Depends(require_operator)):
     """Cancel or clean up an import job."""
-    job = svc.get_import_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Import job not found")
+    job = _own_job(job_id, current_user)
 
     if job["status"] in ("converting", "deploying", "queued"):
         raise HTTPException(
@@ -470,8 +479,8 @@ def detect_format(
 class FromUrlRequest(BaseModel):
     url: str
     proxmox_host_id: int
-    node: str          # node name, e.g. "pve"
-    storage: str       # Proxmox storage ID, e.g. "local-lvm"
+    node: NodeName     # node name, e.g. "pve"
+    storage: StorageId # Proxmox storage ID, e.g. "local-lvm"
     filename: Optional[str] = None      # override filename on Proxmox side
     checksum: Optional[str] = None
     checksum_algorithm: Optional[str] = None
@@ -482,7 +491,7 @@ class FromUrlRequest(BaseModel):
     memory: Optional[int] = 2048       # MB
     os_type: Optional[str] = "l26"
     network_bridge: Optional[str] = "vmbr0"
-    disk_bus: Optional[str] = "scsi"   # scsi|virtio|sata|ide
+    disk_bus: Optional[Literal["scsi", "virtio", "sata", "ide"]] = "scsi"
 
 
 @router.post("/from-url", status_code=status.HTTP_202_ACCEPTED)
@@ -513,7 +522,7 @@ async def import_from_url(
     if not host:
         raise HTTPException(status_code=404, detail="Proxmox host not found")
 
-    job_id = svc.create_import_job()
+    job_id = svc.create_import_job(current_user.id)
     job = svc.get_import_job(job_id)
     job["source_type"] = "url"
     job["status"] = "downloading"
@@ -678,12 +687,23 @@ async def _run_from_url_import(job_id: str, req: dict, host_id: int):
 # From-OVF import (client parses OVF XML, sends config, we create the VM)
 # ---------------------------------------------------------------------------
 
+def _check_volume_name(value: str) -> str:
+    """A volume name or ID goes into a comma-separated Proxmox disk option, where a comma
+    would start another option."""
+    if value and (not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+=:/-]*", value) or ".." in value):
+        raise ValueError("not a valid Proxmox volume name")
+    return value
+
+
+VolumeName = Annotated[str, Field(max_length=310), AfterValidator(_check_volume_name)]
+
+
 class OvfDisk(BaseModel):
     id: str = ""
     capacity_gb: int = 20
     file_ref: str = ""
-    filename: str = ""
-    volid: Optional[str] = None   # already-uploaded Proxmox volume ID
+    filename: VolumeName = ""
+    volid: Optional[VolumeName] = None   # already-uploaded Proxmox volume ID
 
 
 class OvfNic(BaseModel):
@@ -702,8 +722,8 @@ class FromOvfRequest(BaseModel):
     description: str = ""
     # Proxmox target
     proxmox_host_id: int
-    node: str
-    storage: str
+    node: NodeName
+    storage: StorageId
     vmid: Optional[int] = None
     network_bridge: str = "vmbr0"
 
@@ -792,101 +812,108 @@ def import_from_ovf(
 
 
 # ---------------------------------------------------------------------------
-# Convert-disk (runs qemu-img convert on the Proxmox node via SSH)
+# Convert-disk: see app/services/disk_convert.py
 # ---------------------------------------------------------------------------
 
-class ConvertDiskRequest(BaseModel):
-    proxmox_host_id: int
-    node: str
-    source_volid: str     # e.g. "local:iso/disk.vmdk"
-    target_storage: str   # e.g. "local-lvm"
-    target_format: str = "qcow2"   # qcow2|raw
-    target_filename: Optional[str] = None
+def _audit_context(request: Request) -> dict:
+    auth = request.scope.get("depl0y_auth") or {}
+    return {"auth": auth.get("method"), "api_key_id": auth.get("api_key_id"),
+            "ip_address": request.client.host if request.client else None}
 
 
-@router.post("/convert-disk", status_code=status.HTTP_202_ACCEPTED)
+def _audit_rejection(request: Request, user_id: Optional[int], host_id: Optional[int], details: dict) -> None:
+    context = _audit_context(request)
+    disk_convert.audit("disk_convert_rejected", user_id=user_id, host_id=host_id, success=False,
+                       ip_address=context.pop("ip_address"), details={**context, **details})
+
+
+class _AuditedRoute(APIRoute):
+    """Record requests that fail validation: which fields and why, never the values."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def audited(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                user_id = (request.scope.get("depl0y_auth") or {}).get("user_id")
+                if user_id is not None:
+                    names = {"body", "path", "query", *ConvertDiskRequest.model_fields}
+                    invalid = [{"field": ".".join(str(p) for p in e["loc"] if p in names), "type": e["type"]}
+                               for e in exc.errors()[:10]]
+                    _audit_rejection(request, user_id, None, {"reason": "invalid_request", "invalid": invalid})
+                raise
+        return audited
+
+
+convert_router = APIRouter(route_class=_AuditedRoute)
+
+
+@convert_router.post("/convert-disk", status_code=status.HTTP_202_ACCEPTED)
 def convert_disk(
     req: ConvertDiskRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user=Depends(require_operator),
 ):
     """
-    Trigger a disk format conversion on a Proxmox node via SSH.
-    Converts VMDK/VHD → qcow2 (or raw) using qemu-img, producing a new
-    volume in target_storage.
+    Convert a disk image (VMDK, VHD, VHDX, qcow2, raw) to qcow2 or raw on a Proxmox node.
+    The result is a new file in target_storage, which must be a file storage; the source
+    is not changed and an existing file is never replaced.
 
-    Returns: { command, note }  — the exact command executed, so the user
-    can also run it manually if SSH is not available.
+    Runs in the background. Returns the job; poll GET /convert-disk/{job_id} until its
+    status is completed, error or cancelled.
     """
-    ensure_host_access(current_user, req.proxmox_host_id, db)
     from app.models import ProxmoxHost
-    from app.services import vm_import_service as _svc
-
-    host = db.query(ProxmoxHost).filter(
-        ProxmoxHost.id == req.proxmox_host_id,
-        ProxmoxHost.is_active == True,
-    ).first()
-    if not host:
-        raise HTTPException(status_code=404, detail="Proxmox host not found")
-
-    # Resolve full source path from volid
-    # Volid format: "storage:path/file.vmdk"
-    parts = req.source_volid.split(":", 1)
-    if len(parts) != 2:
-        raise HTTPException(status_code=400, detail="source_volid must be 'storage:path/filename'")
-    src_storage, src_rel = parts
-
-    # Common storage roots on Proxmox
-    storage_roots = {
-        "local": "/var/lib/vz",
-        "local-lvm": "/dev/pve",
-    }
-    # Best-effort: guess /var/lib/vz or /mnt/pve/<storage>
-    if src_storage in storage_roots:
-        src_path = os.path.join(storage_roots[src_storage], src_rel)
-    else:
-        src_path = f"/mnt/pve/{src_storage}/{src_rel}"
-
-    _, src_ext = os.path.splitext(src_path.lower())
-    fmt_map = {".vmdk": "vmdk", ".vhd": "vpc", ".vhdx": "vhdx",
-               ".qcow2": "qcow2", ".raw": "raw", ".img": "raw"}
-    src_fmt = fmt_map.get(src_ext, "raw")
-
-    target_filename = req.target_filename or (
-        re.sub(r"\.[^.]+$", "", os.path.basename(src_path)) + f".{req.target_format}"
-    )
-    target_filename = re.sub(r"[^a-zA-Z0-9._-]", "_", target_filename)
-    dst_path = f"/var/lib/vz/images/{target_filename}"
-
-    cmd = (
-        f"qemu-img convert -p -f {src_fmt} -O {req.target_format} "
-        f"{src_path} {dst_path}"
-    )
-
+    from app.services.proxmox import ProxmoxService
     try:
-        result = _svc._ssh_run(host.hostname, cmd, timeout=3600)
-        if result.returncode == 0:
-            return {
-                "success": True,
-                "command": cmd,
-                "output": result.stdout[:500] if result.stdout else "",
-                "target_path": dst_path,
-                "note": (
-                    f"Conversion complete. The converted disk is at {dst_path} on node "
-                    f"{req.node}. Use the Disk Image tab to create a VM from it."
-                ),
-            }
-        else:
-            return {
-                "success": False,
-                "command": cmd,
-                "error": result.stderr[:500],
-                "note": "SSH conversion failed. You can run the command manually on the Proxmox node.",
-            }
-    except Exception as e:
-        return {
-            "success": False,
-            "command": cmd,
-            "error": error_message('Request failed: convert disk', e),
-            "note": "Could not reach Proxmox node via SSH. Run the command manually.",
-        }
+        ensure_host_access(current_user, req.proxmox_host_id, db)
+        host = db.query(ProxmoxHost).filter(
+            ProxmoxHost.id == req.proxmox_host_id,
+            ProxmoxHost.is_active == True,
+        ).first()
+        if not host:
+            raise PublicError("Proxmox host not found", 404)
+        if not settings.DISK_CONVERSION_ENABLED:
+            raise PublicError("Disk conversion is switched off on this server.", 503)
+        disk_convert.check_start_rate(current_user.id)
+        try:
+            pve = ProxmoxService(host).proxmox
+        except Exception as exc:
+            raise api_error(502, "Could not connect to Proxmox", exc) from exc
+        plan = disk_convert.plan_conversion(pve, host, req)
+        return disk_convert.start_job(plan, current_user.id, _audit_context(request)).public()
+    except HTTPException as exc:
+        _audit_rejection(request, current_user.id, req.proxmox_host_id, {
+            "reason": exc.detail, "node": req.node, "source_volid": req.source_volid,
+            "target_storage": req.target_storage, "format": req.target_format})
+        raise
+
+
+def _own_conversion(job_id: str, user, db: Session) -> disk_convert.ConversionJob:
+    """The conversion, for admins and for the user who started it while they still have the host."""
+    job = disk_convert.get_job(job_id)
+    if job is None or (user.role != UserRole.ADMIN and (
+            job.user_id != user.id or not user_has_host_access(user, job.plan.host_id, db))):
+        raise HTTPException(status_code=404, detail="Conversion job not found")
+    return job
+
+
+@convert_router.get("/convert-disk/{job_id}")
+def get_conversion(job_id: str, db: Session = Depends(get_db), current_user=Depends(require_operator)):
+    """Status and progress of a disk conversion."""
+    return _own_conversion(job_id, current_user, db).public()
+
+
+@convert_router.delete("/convert-disk/{job_id}", status_code=status.HTTP_202_ACCEPTED)
+def cancel_conversion(job_id: str, db: Session = Depends(get_db), current_user=Depends(require_operator)):
+    """Stop a running conversion. The node removes the unfinished file; the source is untouched."""
+    job = _own_conversion(job_id, current_user, db)
+    if not job.active:
+        raise HTTPException(status_code=409, detail="The conversion has already finished")
+    disk_convert.cancel_job(job)
+    return {"job_id": job.id, "message": "Cancelling the conversion"}
+
+
+router.include_router(convert_router)

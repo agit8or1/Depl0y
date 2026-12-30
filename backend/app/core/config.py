@@ -25,7 +25,7 @@ def get_app_version():
         # Fallback to hardcoded version if database query fails
         pass
 
-    return "2.2.145"
+    return "2.2.146"
 
 
 def _persistent_secret(env_name: str, filename: str, generate) -> str:
@@ -146,6 +146,9 @@ class Settings(BaseSettings):
     # Default VM settings
     DEFAULT_QEMU_AGENT_INSTALL: bool = True
     DEFAULT_LINUX_PARTITION_SCHEME: str = "single"  # single or custom
+
+    # False refuses every disk conversion (/vm-import/convert-disk) without affecting other imports.
+    DISK_CONVERSION_ENABLED: bool = True
 
     # Rate limiting
     RATE_LIMIT_ENABLED: bool = True

@@ -2,6 +2,7 @@
 import os
 import re
 import json
+import shlex
 import shutil
 import tarfile
 import zipfile
@@ -16,6 +17,9 @@ from defusedxml.ElementTree import parse as _safe_xml_parse
 from typing import Dict, Any, Optional, List
 
 from app.core.config import settings
+from app.core.logsafe import log_safe
+from app.core.errors import PublicError, error_brief
+from app.services.disk_convert import check_node_name, check_storage_id, node_storage
 
 logger = logging.getLogger(__name__)
 
@@ -37,10 +41,11 @@ def new_import_dir(job_id: str) -> str:
 _import_jobs: Dict[str, Dict[str, Any]] = {}
 
 
-def create_import_job() -> str:
+def create_import_job(owner_id: Optional[int] = None) -> str:
     job_id = str(uuid.uuid4())
     _import_jobs[job_id] = {
         "id": job_id,
+        "owner_id": owner_id,
         "status": "uploading",
         "progress": 0,
         "status_message": "Uploading file...",
@@ -406,16 +411,24 @@ def _ssh_run(host_addr: str, command: str, timeout: int = 120) -> subprocess.Com
 
 def _get_node_ip(host_addr: str, node_name: str) -> Optional[str]:
     """Try to discover a cluster node's IP address via corosync config."""
-    safe_node = re.sub(r"[^a-zA-Z0-9._-]", "", node_name)
-    cmd = (
-        f"grep -A3 'name: {safe_node}' /etc/pve/corosync.conf "
-        f"| grep ring0_addr | awk '{{print $2}}'"
-    )
+    name = shlex.quote(f"name: {check_node_name(node_name)}")
+    cmd = f"grep -A3 {name} /etc/pve/corosync.conf | grep ring0_addr | awk '{{print $2}}'"
     result = _ssh_run(host_addr, cmd, timeout=15)
     ip = result.stdout.strip()
     if ip and re.match(r"^\d{1,3}(\.\d{1,3}){3}$", ip):
         return ip
     return None
+
+
+def importdisk_command(vmid: int, import_path: str, storage: str) -> str:
+    """`qm importdisk` for a node's shell, each argument quoted."""
+    return shlex.join(["qm", "importdisk", str(int(vmid)), import_path, check_storage_id(storage)])
+
+
+def hop_command(node_name: str, node_ip: str, command: str) -> str:
+    """Run `command` on another cluster node from the API node. The command passes through
+    two shells, so it is quoted once more as a whole."""
+    return f"ssh {pve_hop_options(node_name)} {shlex.quote('root@' + node_ip)} {shlex.quote(command)}"
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +479,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
 
         disk_files = find_disk_files(import_dir)
         if not disk_files:
-            raise RuntimeError("No disk image files found in the uploaded archive.")
+            raise PublicError("No disk image files found in the uploaded archive.")
 
         primary_disk = disk_files[0]
         logger.info(f"Primary disk: {primary_disk}")
@@ -496,13 +509,13 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                 ProxmoxHost.id == deploy_req["proxmox_host_id"]
             ).first()
             if not host:
-                raise RuntimeError("Proxmox host not found")
+                raise PublicError("Proxmox host not found")
 
             node = db.query(ProxmoxNode).filter(
                 ProxmoxNode.id == deploy_req["node_id"]
             ).first()
             if not node:
-                raise RuntimeError("Proxmox node not found")
+                raise PublicError("Proxmox node not found")
 
             proxmox_svc = ProxmoxService(host)
 
@@ -540,6 +553,9 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                 if key in os_type_str:
                     db_os_type = val
                     break
+
+            # Before anything is created: the storage must exist and be usable on this node.
+            node_storage(proxmox_svc.proxmox, node.node_name, check_storage_id(storage))
 
             vmid = proxmox_svc.get_next_vmid()
             job["status_message"] = f"Creating VM {vm_name} (VMID {vmid})..."
@@ -599,7 +615,9 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                 auth=req_auth, headers=headers, verify=host.verify_ssl, timeout=7200,
             )
             if resp.status_code != 200:
-                raise RuntimeError(f"Disk upload failed ({resp.status_code}): {resp.text}")
+                logger.error("Disk upload for import %s failed (%s): %s", job_id, resp.status_code,
+                             log_safe(resp.text, 1000))
+                raise PublicError(f"Disk upload to Proxmox failed (HTTP {resp.status_code})", 502)
 
             job["progress"] = 75
             job["status_message"] = "Importing disk into VM..."
@@ -608,7 +626,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
             # Step 5: qm importdisk via SSH                                    #
             # ---------------------------------------------------------------- #
             import_path = f"/var/lib/vz/template/iso/{disk_filename}"
-            importdisk_cmd = f"qm importdisk {vmid} {import_path} {storage}"
+            importdisk_cmd = importdisk_command(vmid, import_path, storage)
 
             disk_imported = False
             ssh_result = await asyncio.to_thread(_ssh_run, ssh_address(host), importdisk_cmd, timeout=600)
@@ -623,7 +641,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
                 )
                 node_ip = await asyncio.to_thread(_get_node_ip, host.hostname, node.node_name)
                 if node_ip:
-                    hop_cmd = f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "{importdisk_cmd}"'
+                    hop_cmd = hop_command(node.node_name, node_ip, importdisk_cmd)
                     ssh_result2 = await asyncio.to_thread(_ssh_run, ssh_address(host), hop_cmd, timeout=600)
                     if ssh_result2.returncode == 0:
                         disk_imported = True
@@ -659,7 +677,7 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
 
                 # Cleanup ISO storage copy
                 try:
-                    await asyncio.to_thread(_ssh_run, ssh_address(host), f"rm -f {import_path}", timeout=30)
+                    await asyncio.to_thread(_ssh_run, ssh_address(host), shlex.join(["rm", "-f", import_path]), timeout=30)
                 except Exception:
                     pass
 
@@ -721,10 +739,10 @@ async def run_import_job(job_id: str, deploy_req: Dict, _db_factory) -> None:
         job["status_message"] = "Import interrupted: the server stopped before it finished"
         raise
     except Exception as e:
-        logger.error(f"Import job {job_id} failed: {e}", exc_info=True)
+        logger.error("Import job %s failed", job_id, exc_info=True)
         job["status"] = "error"
-        job["error"] = str(e)
-        job["status_message"] = f"Import failed: {str(e)}"
+        job["error"] = error_brief(e)
+        job["status_message"] = f"Import failed: {job['error']}"
     finally:
         # Always clean up temp files
         try:

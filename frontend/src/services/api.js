@@ -447,6 +447,8 @@ export default {
     fromOvf: (data) => api.post('/vm-import/from-ovf', data),
     detectFormat: (params) => api.get('/vm-import/detect-format', { params }),
     convertDisk: (data) => api.post('/vm-import/convert-disk', data),
+    getConversion: (jobId) => api.get(`/vm-import/convert-disk/${jobId}`),
+    cancelConversion: (jobId) => api.delete(`/vm-import/convert-disk/${jobId}`),
   },
 
   // VM Agent

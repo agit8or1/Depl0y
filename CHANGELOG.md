@@ -5,6 +5,39 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.146] - Unreleased
+
+### Security
+
+- **Command injection in disk conversion and disk import (CWE-78, high).** An operator, or an API key owned by one,
+  could run commands as root on a Proxmox node through `POST /vm-import/convert-disk`: the volume, format and storage
+  from the request became part of an SSH command line. The storage name in `POST /vm-import/{job_id}/deploy` had the
+  same flaw. Viewers and unauthenticated callers could not reach either route. Reported privately by
+  Ugur Celik (ucsurf, [@ucsurf](https://github.com/ucsurf)). Update as soon as you can.
+  - Requests now accept only well-formed Proxmox names, and only `qcow2` or `raw` as the target format.
+  - Node, storages and source disk are checked against what Proxmox reports before anything runs, and Depl0y's
+    Proxmox account must be allowed to write to the destination storage.
+  - The node runs one fixed program with separately quoted arguments. It opens the source read-only, refuses links
+    out of the storage and images that point at other files, and never replaces an existing file.
+  - Responses no longer contain commands, paths or SSH output.
+- Import and conversion jobs are visible only to the user who started them and to admins.
+- `/vm-import/from-url` and `/vm-import/from-ovf` refuse malformed node, storage and volume names, which could add
+  options to a Proxmox disk definition.
+- Conversions, refusals and cancellations are written to the audit log.
+
+### Fixed
+
+- Disk conversion ignored the chosen storage and always wrote to `/var/lib/vz/images` on the node serving the API. It
+  now runs on the chosen node and writes to the chosen storage, and finds disks in VM folders and ISO storage.
+
+### Changed
+
+- `POST /vm-import/convert-disk` starts a background job and returns its `job_id`. Follow it with
+  `GET /vm-import/convert-disk/{job_id}` and stop it with `DELETE`. The `command`, `output` and `target_path` fields are
+  gone; `success` and `note` remain. The destination must be a file storage: to put a disk on LVM, ZFS or Ceph RBD,
+  create the VM on that storage and Proxmox converts it. Linked clones and split VMDKs are refused.
+- `DISK_CONVERSION_ENABLED=false` in `/etc/depl0y/config.env` switches disk conversion off.
+
 ## [2.2.145] - 2026-12-30
 
 ### Security

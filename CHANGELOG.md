@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The node runs one fixed program with separately quoted arguments. It opens the source read-only, refuses links
     out of the storage and images that point at other files, and never replaces an existing file.
   - Responses no longer contain commands, paths or SSH output.
+- **Upgrading with `install.sh` reset the `admin` account (critical).** Every run of the installer over an existing
+  install set the `admin` password to `admin`, turned off its 2FA and re-enabled the account, or created that account if
+  it had been removed, even after choosing not to reset the password. Updates from the web interface and
+  `depl0y-update` were not affected. The installer now changes no account unless you type YES. **If you ever re-ran
+  `install.sh`, change the `admin` password, turn 2FA back on and review the user list and audit log.**
+- New installs get a random `admin` password, shown once by the installer, instead of `admin`.
 - Import and conversion jobs are visible only to the user who started them and to admins.
 - `/vm-import/from-url` and `/vm-import/from-ovf` refuse malformed node, storage and volume names, which could add
   options to a Proxmox disk definition.

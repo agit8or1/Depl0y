@@ -58,9 +58,9 @@ if [ -d "/opt/depl0y" ] && [ -f "/etc/systemd/system/depl0y-backend.service" ]; 
     echo ""
 
     # Ask if user wants to reset admin password
-    echo "⚠️  Do you want to reset the admin password to 'admin'?"
-    echo "   This will reset the 'admin' user credentials to default (admin/admin)"
-    echo "   and disable 2FA for the admin account."
+    echo "⚠️  Do you want to reset the password of the 'admin' user?"
+    echo "   This sets a new random password, shown at the end, and turns off 2FA"
+    echo "   for the admin account. Otherwise no account is changed."
     echo ""
     echo -n "   Type YES (all caps) to reset password, or press Enter to skip: "
     # Read from the terminal, not stdin: with `curl ... | sudo bash` stdin is this
@@ -604,17 +604,17 @@ else
     exit 1
 fi
 
-# Create default admin user
+# Create the first administrator. This does nothing when any user exists, so an upgrade
+# never changes a password, 2FA or a disabled account.
 echo ""
-echo "👤 Creating default admin user..."
+echo "👤 Checking the administrator account..."
 cd /opt/depl0y/backend
-if sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py; then
-    echo "✓ Default credentials: admin / admin"
-else
-    echo "❌ ERROR: Failed to create admin user!"
+if ! ADMIN_RESULT=$(sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py); then
+    echo "❌ ERROR: Failed to set up the administrator account!"
     echo "Check permissions and database connection."
     exit 1
 fi
+echo "$ADMIN_RESULT"
 
 # Initialize system settings in database
 echo ""
@@ -752,53 +752,13 @@ if [ "$RESET_PASSWORD" = true ]; then
     echo ""
     echo "🔐 Resetting admin password..."
 
-    # Use Python from venv to properly reset the password
-    sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 << 'EOF'
-import sqlite3
-import sys
-import bcrypt
-
-try:
-    # Connect to database
-    db_path = '/var/lib/depl0y/db/depl0y.db'
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-
-    # Hash the password using bcrypt (same as security.py)
-    password = 'admin'
-    salt = bcrypt.gensalt(rounds=12)
-    hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
-    hashed_password = hashed.decode('utf-8')
-
-    # Update admin user - reset password and disable 2FA
-    cursor.execute("""
-        UPDATE users
-        SET hashed_password = ?,
-            totp_enabled = 0,
-            totp_secret = NULL
-        WHERE username = 'admin'
-    """, (hashed_password,))
-
-    if cursor.rowcount > 0:
-        conn.commit()
-        print("✓ Admin password reset to 'admin'")
-        print("✓ 2FA disabled for admin account")
-    else:
-        print("⚠️  Admin user not found in database")
-        sys.exit(1)
-
-    conn.close()
-
-except Exception as e:
-    print(f"❌ Failed to reset password: {e}")
-    sys.exit(1)
-EOF
-
-    if [ $? -eq 0 ]; then
+    cd /opt/depl0y/backend
+    if RESET_RESULT=$(sudo -u depl0y /opt/depl0y/backend/venv/bin/python3 create_admin.py --reset); then
         echo "✓ Password reset complete"
     else
         echo "❌ Password reset failed - please check the error above"
     fi
+    cd /
     echo ""
 fi
 
@@ -835,9 +795,7 @@ if [ "$UPGRADE_MODE" = true ]; then
     echo ""
     if [ "$RESET_PASSWORD" = true ]; then
         echo "🔐 Password Reset:"
-        echo "   • Admin password has been reset to: admin"
-        echo "   • 2FA has been disabled for admin account"
-        echo "   • ⚠️  CHANGE PASSWORD IMMEDIATELY!"
+        echo "$RESET_RESULT"
         echo ""
     fi
     echo "📚 Note:"
@@ -856,11 +814,9 @@ else
     echo "📍 Access Depl0y at:"
     echo "   http://$IP"
     echo ""
-    echo "👤 Default Credentials:"
-    echo "   Username: admin"
-    echo "   Password: admin"
+    echo "👤 Administrator account:"
+    echo "$ADMIN_RESULT"
     echo "   🔐 2FA: Disabled (enable in Settings after login)"
-    echo "   ⚠️  CHANGE PASSWORD IMMEDIATELY AFTER FIRST LOGIN!"
     echo ""
     echo "✨ Features:"
     echo "   • High Availability wizard"

@@ -28,7 +28,6 @@ import os
 import re
 import shlex
 import socket
-import subprocess
 import tempfile
 import threading
 import time
@@ -50,7 +49,7 @@ KNOWN_HOSTS_FILE = os.getenv("DEPL0Y_SSH_KNOWN_HOSTS", "/var/lib/depl0y/ssh/know
 _VERIFIED_TTL = 60          # seconds a direct key check is reused for the same host
 _verified: dict = {}        # (host, port) -> monotonic time of last successful check
 _known_hosts_lock = threading.Lock()
-_NODE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$")
+_NODE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}\Z")
 
 
 class HostKeyError(paramiko.SSHException):
@@ -302,9 +301,8 @@ _KEYSCAN_ORDER = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "
 
 def _keyscan_via(jump: str, host: str, port: int) -> List[paramiko.PKey]:
     """Read host's keys with ssh-keyscan run on `jump` (itself verified first)."""
-    cmd = shlex.join(["ssh-keyscan", "-T", "5", "-p", str(port), "-t", "ed25519,ecdsa,rsa", host])
-    p = subprocess.run(["ssh", *openssh_options(jump), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
-                        f"root@{jump}", cmd], capture_output=True, text=True, timeout=30)
+    from app.services.execution import join, run_ssh     # it imports this module
+    p = run_ssh(jump, join(["ssh-keyscan", "-T", "5", "-p", str(port), "-t", "ed25519,ecdsa,rsa", "--", host]), timeout=30)
     keys = []
     for line in p.stdout.splitlines():
         parts = line.split()

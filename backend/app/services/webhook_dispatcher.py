@@ -120,7 +120,6 @@ class WebhookDispatcher:
             }
             if sig:
                 headers["X-Depl0y-Signature"] = f"sha256={sig}"
-                envelope["signature"] = f"sha256={sig}"
 
             status_code: Optional[int] = None
             success = False
@@ -129,7 +128,7 @@ class WebhookDispatcher:
                 async with httpx.AsyncClient() as client:
                     resp = await client.post(
                         hook["url"],
-                        content=json.dumps(envelope).encode(),
+                        content=body_bytes,         # exactly the bytes that were signed
                         headers=headers,
                         timeout=10,
                     )

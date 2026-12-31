@@ -34,15 +34,10 @@ Comprehensive 50+ page guide covering:
 
 ---
 
-### 3. Setup Script
-**Location:** `/tmp/enable_cloud_images.sh`
+### 3. Setup
+**Location:** Settings → Cloud Image Setup
 
-The automated setup script that configures SSH access to Proxmox. Run once to enable all cloud images.
-
-**How to run:**
-```bash
-sudo /tmp/enable_cloud_images.sh
-```
+Configures SSH access to Proxmox. An administrator runs it once in the web interface to enable all cloud images.
 
 **What it does:**
 - Checks if SSH is already configured
@@ -69,7 +64,7 @@ sudo /tmp/enable_cloud_images.sh
 ### For Administrators
 
 **"How do I set this up?"**
-→ Run `/tmp/enable_cloud_images.sh` (details in [CLOUD_IMAGES_QUICKSTART.md](../CLOUD_IMAGES_QUICKSTART.md))
+→ Use Settings → Cloud Image Setup (details in [CLOUD_IMAGES_QUICKSTART.md](../CLOUD_IMAGES_QUICKSTART.md))
 
 **"How does the architecture work?"**
 → See [Technical section in CLOUD_IMAGES_GUIDE.md](../CLOUD_IMAGES_GUIDE.md#how-it-works-technical)
@@ -111,7 +106,7 @@ from the catalogue on upgrade unless they are downloaded or used by a VM.
 
 ### Scenario 1: New User
 1. ✅ Read [CLOUD_IMAGES_QUICKSTART.md](../CLOUD_IMAGES_QUICKSTART.md)
-2. ✅ Run setup script: `sudo /tmp/enable_cloud_images.sh`
+2. ✅ Enable cloud images in Settings → Cloud Image Setup
 3. ✅ Create your first VM via web UI
 4. ✅ Bookmark [CLOUD_IMAGES_GUIDE.md](../CLOUD_IMAGES_GUIDE.md) for reference
 
@@ -131,9 +126,6 @@ from the catalogue on upgrade unless they are downloaded or used by a VM.
 
 ### Setup
 ```bash
-# Run one-time setup
-sudo /tmp/enable_cloud_images.sh
-
 # Verify SSH access
 sudo -u depl0y ssh root@pve.example.com "echo test"
 ```
@@ -172,7 +164,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 
 **Level 1: Basic Usage**
 - Read QUICKSTART
-- Run setup script
+- Enable cloud images in Settings
 - Create 1 VM with cloud image
 - ✅ You can now deploy VMs in 30 seconds!
 
@@ -207,7 +199,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 - ✅ All subsequent deployments are instant (enjoy!)
 
 ### For Administrators
-- ✅ Run setup script once during installation
+- ✅ Enable cloud images once in Settings
 - ✅ Ensure Proxmox has 5+ GB storage free
 - ✅ Monitor `/var/lib/depl0y/cloud-images/` size
 - ✅ Add setup to installation documentation
@@ -224,7 +216,6 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 
 ### System Resources
 - Backend logs: `sudo journalctl -u depl0y-backend`
-- Setup script: `/tmp/enable_cloud_images.sh`
 - Cloud images: `/var/lib/depl0y/cloud-images/`
 - SSH keys: `/opt/depl0y/.ssh/`
 

@@ -10,7 +10,9 @@ _install_tls_pinning()  # verify=False requests check the pinned certificate
 from sqlalchemy.orm import Session
 from app.models import ProxmoxHost, ProxmoxNode
 from app.core.security import decrypt_data
+import ipaddress
 import logging
+import socket
 
 logger = logging.getLogger(__name__)
 
@@ -865,8 +867,12 @@ class ProxmoxService:
                 for addr in iface.get('ip-addresses', []):
                     if addr.get('ip-address-type') == 'ipv4':
                         ip = addr.get('ip-address', '')
-                        # Skip loopback and link-local
-                        if ip and not ip.startswith('127.') and not ip.startswith('169.254.'):
+                        # The guest chooses this text: accept only a usable address
+                        try:
+                            parsed = ipaddress.IPv4Address(ip)
+                        except ValueError:
+                            continue
+                        if not (parsed.is_loopback or parsed.is_link_local or parsed.is_unspecified or parsed.is_multicast):
                             return ip
             return None
         except Exception:
@@ -1023,83 +1029,56 @@ def poll_proxmox_resources(db: Session, host_id: int) -> bool:
         return False
 
 
+def _resolved(hostname: str) -> set:
+    """The IP addresses a host entry points at; empty if the name does not resolve."""
+    try:
+        return {info[4][0] for info in socket.getaddrinfo(hostname, None)}
+    except OSError:
+        return set()
+
+
+def _cluster_members(pve) -> tuple:
+    """(cluster name, {(node name, node address)}); name is None for a single node."""
+    name, members = None, set()
+    for item in pve.cluster.status.get():
+        if item.get("type") == "cluster" and int(item.get("nodes", 0)) >= 2:
+            name = item.get("name")
+        elif item.get("type") == "node" and item.get("name") and item.get("ip"):
+            members.add((item["name"].lower(), item["ip"]))
+    return name, members
+
+
 def _auto_delete_if_joined_cluster(db: Session, host: ProxmoxHost, service: "ProxmoxService") -> None:
-    """
-    Two-direction check for redundant standalone host entries:
+    """Remove a standalone entry whose server is now a node of another registered cluster.
 
-    1. Cluster-side scan: after polling a cluster host, look for any other registered
-       hosts whose hostname appears as a node in this cluster. Delete those.
-    2. Self-check: if this host is itself in a multi-node cluster already tracked by
-       another depl0y host entry, delete this one.
-
-    This handles the case where a standalone node joins a cluster and can no longer
-    authenticate (TFA, etc.) — the cluster host can still detect and clean it up.
+    Deleting an entry also drops its credentials and nodes, so names are not enough: two sites
+    may both have a "pve1" or a cluster called "homelab". The addresses have to match.
     """
     try:
-        raw = service.proxmox.cluster.status.get()
+        cluster_name, members = _cluster_members(service.proxmox)
     except Exception:
         return  # Can't reach cluster API — skip
-
-    cluster_info = None
-    cluster_node_names = []
-    cluster_node_count = 0
-    for item in raw:
-        if item.get("type") == "cluster":
-            cluster_info = item
-            cluster_node_count = int(item.get("nodes", 0))
-        elif item.get("type") == "node":
-            name = item.get("name", "")
-            if name:
-                cluster_node_names.append(name.lower())
-
-    this_cluster_name = cluster_info.get("name", "") if cluster_info else ""
-
-    # ── Direction 1: cluster-side scan ────────────────────────────────────────
-    # If this is a multi-node cluster, find any OTHER registered hosts whose
-    # name or hostname resolves to a node already in this cluster.
-    if cluster_node_count >= 2 and this_cluster_name:
-        other_hosts = db.query(ProxmoxHost).filter(
-            ProxmoxHost.id != host.id,
-            ProxmoxHost.is_active == True,
-        ).all()
-        for other in other_hosts:
-            # Match by short hostname (strip domain)
-            other_short = other.hostname.split(".")[0].lower()
-            other_name_short = other.name.split(".")[0].lower()
-            if other_short in cluster_node_names or other_name_short in cluster_node_names:
-                logger.info(
-                    f"Cluster '{this_cluster_name}' (tracked by host '{host.name}' id={host.id}) "
-                    f"now contains node matching standalone host '{other.name}' (id={other.id}). "
-                    f"Auto-deleting redundant standalone entry."
-                )
-                db.delete(other)
-                db.commit()
-                return
-
-    # ── Direction 2: self-check ────────────────────────────────────────────────
-    # If this host is now in a cluster with 2+ nodes, look for another registered
-    # host that is in the same named cluster.
-    if not cluster_info or cluster_node_count < 2 or not this_cluster_name:
+    if not cluster_name or not members:
         return
+    others = db.query(ProxmoxHost).filter(ProxmoxHost.id != host.id, ProxmoxHost.is_active.is_(True)).all()
 
-    other_hosts = db.query(ProxmoxHost).filter(
-        ProxmoxHost.id != host.id,
-        ProxmoxHost.is_active == True,
-    ).all()
-
-    for other in other_hosts:
-        try:
-            other_service = ProxmoxService(other)
-            other_raw = other_service.proxmox.cluster.status.get()
-            for item in other_raw:
-                if item.get("type") == "cluster" and item.get("name") == this_cluster_name:
-                    logger.info(
-                        f"Host '{host.name}' (id={host.id}) has joined cluster '{this_cluster_name}' "
-                        f"already tracked by host '{other.name}' (id={other.id}). "
-                        f"Auto-deleting redundant standalone entry."
-                    )
-                    db.delete(host)
-                    db.commit()
-                    return
-        except Exception:
-            continue
+    # Another entry points at a node of this cluster. This also covers a node that can no
+    # longer be signed in to since it joined.
+    addresses = {ip for _, ip in members}
+    for other in others:
+        if _resolved(other.hostname) & addresses:
+            if _resolved(host.hostname) & _resolved(other.hostname):
+                continue        # both entries are the same address: not a joined node
+            try:
+                other_cluster, _ = _cluster_members(ProxmoxService(other).proxmox)
+            except Exception:
+                other_cluster = None
+            if other_cluster == cluster_name and other.id < host.id:
+                redundant, kept = host, other       # keep the entry that was there first
+            else:
+                redundant, kept = other, host
+            logger.warning(f"Host entry '{redundant.name}' (id={redundant.id}) is a node of cluster '{cluster_name}', "
+                           f"which entry '{kept.name}' (id={kept.id}) covers. Removing the redundant entry.")
+            db.delete(redundant)
+            db.commit()
+            return

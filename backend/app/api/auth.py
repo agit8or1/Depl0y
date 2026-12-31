@@ -140,6 +140,7 @@ def _store_refresh_token(
     token: str,
     ip_address: Optional[str],
     user_agent: Optional[str],
+    session_id: str,
     expires_delta_days: int = 30,
 ) -> RefreshToken:
     """Persist a refresh token hash to the database."""
@@ -149,6 +150,7 @@ def _store_refresh_token(
         token_hash=_hash_token(token),
         ip_address=ip_address,
         user_agent=user_agent[:500] if user_agent else None,
+        session_id=session_id,
         created_at=utcnow(),
         expires_at=expires_at,
         revoked=False,
@@ -172,6 +174,24 @@ def _revoke_refresh_token(db: Session, token: str) -> bool:
         db.commit()
         return True
     return False
+
+
+def _session_is_open(db: Session, session_id: str) -> bool:
+    return db.query(RefreshToken.id).filter(
+        RefreshToken.session_id == session_id,
+        RefreshToken.revoked == False,
+        RefreshToken.expires_at > utcnow(),
+    ).first() is not None
+
+
+def end_other_sessions(db: Session, user: User, keep: Optional[str]) -> None:
+    """Sign the user out everywhere except in the session `keep` (caller commits)."""
+    if not keep:
+        user.token_version = (user.token_version or 0) + 1
+    query = db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked == False)
+    for rt in query.all():
+        if not keep or rt.session_id != keep:
+            rt.revoked, rt.revoked_at = True, utcnow()
 
 
 def _validate_refresh_token(db: Session, token: str) -> Optional[RefreshToken]:
@@ -217,6 +237,10 @@ class TOTPSetupResponse(BaseModel):
     secret: str
     qr_code: str
     uri: str
+
+
+class TOTPSetupRequest(BaseModel):
+    code: Optional[str] = None     # needed when 2FA is already on
 
 
 class TOTPVerifyRequest(BaseModel):
@@ -522,7 +546,21 @@ def user_from_access_token(token: Optional[str], db: Session) -> Optional[User]:
     user_token_version = getattr(user, "token_version", 0) or 0
     if token_version < user_token_version:
         return None
+    # Tokens issued before 2.2.146 have no session; they end with their (short) lifetime
+    if payload.get("sid") and not _session_is_open(db, payload["sid"]):
+        return None
     return user
+
+
+async def require_sign_in(request: Request, current_user: User = Depends(get_current_user)) -> User:
+    """For changes to the account's own credentials: a signed-in person, not an API key."""
+    if request.headers.get("X-API-Key", "").startswith("dk_"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sign in to do this; an API key cannot")
+    return current_user
+
+
+def _current_session_id(token: Optional[str]) -> Optional[str]:
+    return ((decode_token(token) if token else None) or {}).get("sid")
 
 
 def _record_auth(request: Request, user: User, method: str, api_key_id: Optional[int] = None) -> None:
@@ -835,8 +873,9 @@ def _finalize_login(
     except (ValueError, TypeError):
         session_timeout_minutes = 480
 
+    session_id = secrets.token_urlsafe(32)
     access_token = create_access_token(
-        data={"sub": user.username, "tv": token_version},
+        data={"sub": user.username, "tv": token_version, "sid": session_id},
         expires_delta=timedelta(minutes=session_timeout_minutes),
     )
     refresh_token_value = create_refresh_token(data={"sub": user.username, "tv": token_version})
@@ -849,6 +888,7 @@ def _finalize_login(
         token=refresh_token_value,
         ip_address=ip_address,
         user_agent=user_agent,
+        session_id=session_id,
         expires_delta_days=getattr(settings, "REFRESH_TOKEN_EXPIRE_DAYS", 30),
     )
 
@@ -1217,15 +1257,13 @@ async def refresh_token(
             detail="Refresh token has been revoked or expired",
         )
 
-    # Revoke the old token (rotation)
-    _revoke_refresh_token(db, token_value)
-
     # Issue new pair
     client_ip = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent", "")
     tv = user_token_version
 
-    access_token = create_access_token(data={"sub": user.username, "tv": tv})
+    session_id = rt.session_id or secrets.token_urlsafe(32)
+    access_token = create_access_token(data={"sub": user.username, "tv": tv, "sid": session_id})
     new_refresh_token_value = create_refresh_token(data={"sub": user.username, "tv": tv})
 
     from app.core.config import settings
@@ -1235,8 +1273,12 @@ async def refresh_token(
         token=new_refresh_token_value,
         ip_address=client_ip,
         user_agent=user_agent,
+        session_id=session_id,
         expires_delta_days=getattr(settings, "REFRESH_TOKEN_EXPIRE_DAYS", 30),
     )
+
+    # Rotation: the new token exists first, so the session is never without one
+    _revoke_refresh_token(db, token_value)
 
     _set_refresh_cookie(response, request, new_refresh_token_value)
     return {
@@ -1293,7 +1335,7 @@ async def list_sessions(
 @router.delete("/sessions/{session_id}")
 async def revoke_session(
     session_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """Revoke a specific session by ID (must belong to current user)."""
@@ -1328,7 +1370,8 @@ class PasswordChangeRequest(BaseModel):
 @router.patch("/me/password")
 async def change_own_password(
     data: PasswordChangeRequest,
-    current_user: User = Depends(get_current_user),
+    token: Optional[str] = Depends(oauth2_scheme),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """Change current user's password"""
@@ -1345,6 +1388,7 @@ async def change_own_password(
 
     current_user.hashed_password = get_password_hash(data.new_password)
     current_user.updated_at = utcnow()
+    end_other_sessions(db, current_user, keep=_current_session_id(token))
     db.commit()
 
     # Audit log: password change
@@ -1361,17 +1405,26 @@ async def change_own_password(
     except Exception:
         pass
 
-    return {"message": "Password changed"}
+    return {"message": "Password changed. Your other sessions have been signed out."}
 
 
 # ── TOTP 2FA ──────────────────────────────────────────────────────────────────
 
 @router.post("/totp/setup", response_model=TOTPSetupResponse)
-async def setup_totp(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+async def setup_totp(
+    data: Optional[TOTPSetupRequest] = None,
+    current_user: User = Depends(require_sign_in),
+    db: Session = Depends(get_db),
+):
     """
     Generate a new TOTP secret and return it with a QR code URI.
-    The secret is stored temporarily (totp_enabled remains False until /totp/verify succeeds).
+
+    The secret takes effect when /totp/verify succeeds. Until then nothing changes: with 2FA
+    already on, the current secret stays in force and a current code is needed to start.
     """
+    if current_user.totp_enabled and not (data and data.code and verify_totp_code(current_user.totp_secret, data.code)):
+        raise HTTPException(status_code=400, detail="2FA is already on. Enter a current code to set up a new device")
+
     secret = generate_totp_secret()
     uri = generate_totp_uri(secret, current_user.username)
 
@@ -1385,8 +1438,7 @@ async def setup_totp(current_user: User = Depends(get_current_user), db: Session
     qr_code_base64 = base64.b64encode(buffer.getvalue()).decode()
 
     # Store secret (not yet enabled) — frontend must call /totp/verify to activate
-    current_user.totp_secret = secret
-    current_user.totp_enabled = False
+    current_user.totp_pending_secret = secret
     db.commit()
 
     return {
@@ -1399,20 +1451,22 @@ async def setup_totp(current_user: User = Depends(get_current_user), db: Session
 @router.post("/totp/verify")
 async def verify_totp(
     request: TOTPVerifyRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """
     Verify the TOTP code against the pending secret and enable 2FA.
     Returns backup codes on first enable (one-time display).
     """
-    if not current_user.totp_secret:
+    if not current_user.totp_pending_secret:
         raise HTTPException(status_code=400, detail="TOTP not set up. Call /totp/setup first.")
 
-    if not verify_totp_code(current_user.totp_secret, request.code):
+    if not verify_totp_code(current_user.totp_pending_secret, request.code):
         raise HTTPException(status_code=400, detail="Invalid TOTP code")
 
     # Enable 2FA
+    current_user.totp_secret = current_user.totp_pending_secret
+    current_user.totp_pending_secret = None
     current_user.totp_enabled = True
     db.commit()
 
@@ -1453,7 +1507,7 @@ async def verify_totp(
 @router.post("/totp/disable")
 async def disable_totp(
     request: TOTPDisableRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """
@@ -1489,6 +1543,7 @@ async def disable_totp(
     # Disable TOTP and clean up
     current_user.totp_enabled = False
     current_user.totp_secret = None
+    current_user.totp_pending_secret = None
     db.query(TotpBackupCode).filter(TotpBackupCode.user_id == current_user.id).delete()
     db.commit()
 
@@ -1512,7 +1567,7 @@ async def disable_totp(
 @router.post("/totp/backup-codes", response_model=BackupCodesResponse)
 async def regenerate_backup_codes(
     request: TOTPVerifyRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """
@@ -1607,7 +1662,7 @@ async def list_api_keys(
 @router.post("/api-keys", response_model=ApiKeyCreateResponse)
 async def create_api_key(
     data: ApiKeyCreateRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """Create a new API key. The full key is returned only once."""
@@ -1658,7 +1713,7 @@ async def create_api_key(
 @router.delete("/api-keys/{key_id}")
 async def revoke_api_key(
     key_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_sign_in),
     db: Session = Depends(get_db),
 ):
     """Revoke (deactivate) an API key"""

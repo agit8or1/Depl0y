@@ -10,6 +10,7 @@ from app.models import (
     ISOImage,
     OSType,
 )
+from app.core.identifiers import check_file_name, check_node_name, check_storage_id, check_vmid
 from app.core.timeutil import utcnow
 from app.services.proxmox import ProxmoxService
 from app.services.cloudinit import (
@@ -18,30 +19,38 @@ from app.services.cloudinit import (
 )
 from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.core.security import decrypt_data
+import json
 import logging
+import subprocess  # nosec B404 - only for TimeoutExpired; execution.py runs the commands
 from app.services.host_ssh import ssh_address
-from app.services.ssh_trust import openssh_options, pve_hop_options
+from app.services import disk_image, execution
+from app.services.cloud_images import download_cloud_image
+from app.services.execution import shell
 import re
+import threading
 import time
-import shlex
+from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
-
-_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9.\-_]{1,253}$")
-_NODE_NAME_RE = re.compile(r"^[A-Za-z0-9\-_]{1,63}$")
-_STORAGE_RE = re.compile(r"^[A-Za-z0-9\-_.]{1,64}$")
-_FILENAME_RE = re.compile(r"^[A-Za-z0-9._\-]{1,255}$")
-_IP_RE = re.compile(r"^[0-9a-fA-F:.]{1,45}$")
+LOCK_ATTEMPTS = 20
+LOCK_WAIT = 15           # seconds between attempts: five minutes in all
+TEMPLATE_MARKER = "Depl0y cloud image template"
+_template_locks = defaultdict(threading.Lock)   # (host id, node, image id): one build at a time
 
 
-def _safe(value: str, pattern: re.Pattern, label: str) -> str:
-    """Validate a value against a strict regex and return it; raise if invalid.
-    Use for inputs that will be interpolated into shell strings — if it fails
-    here we refuse to run the command rather than escape it."""
-    if not isinstance(value, str) or not pattern.match(value):
-        raise ValueError(f"invalid {label}: {value!r}")
-    return value
+def _template_name(cloud_image) -> str:
+    """The image's name as a DNS name, which Proxmox requires."""
+    name = re.sub(r"[^a-z0-9.-]+", "-", cloud_image.name.lower())
+    return re.sub(r"-+", "-", name).strip("-.")[:63].rstrip("-.") or f"cloud-image-{cloud_image.id}"
+
+
+def _public_reason(exc: Exception) -> str:
+    """What the VM page shows. A failed command's output can hold paths and addresses, so
+    it stays in the log."""
+    if isinstance(exc, (execution.CommandFailed, subprocess.TimeoutExpired)):
+        return "A command on the Proxmox host failed or timed out; details are in the Depl0y server log"
+    return str(exc)
 
 
 class DeploymentService:
@@ -51,195 +60,25 @@ class DeploymentService:
         self.db = db
         self._reserved_vmids = []   # VMIDs this deploy holds until it ends
 
-    def _clear_vm_locks(self, proxmox, node, vmid, host):
+    def _retry_while_locked(self, operation_func, attempts: int = LOCK_ATTEMPTS):
+        """Run a Proxmox call, waiting while another task holds the guest's lock.
+
+        The lock is never removed here: it belongs to a clone, backup or migration that is
+        still running, and working on the disks next to it damages the guest.
         """
-        Proactively clear any locks on a VM before operations using SSH as root
-
-        Args:
-            proxmox: ProxmoxService instance
-            node: ProxmoxNode instance
-            vmid: VM ID to clear locks from
-            host: ProxmoxHost instance
-        """
-        import subprocess
-
-        try:
-            # Check if VM has a lock attribute
-            vm_config = proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.get()
-            if 'lock' in vm_config:
-                lock_type = vm_config['lock']
-                logger.warning(f"VM {vmid} has '{lock_type}' lock, removing it via SSH as root...")
-
-                try:
-                    # SECURITY: Validate inputs to prevent command injection
-                    import re
-                    import shlex
-
-                    # Validate hostname, node name, and VMID format
-                    if not re.match(r'^[a-zA-Z0-9._-]+$', host.hostname):
-                        logger.error("Invalid hostname format, skipping lock removal")
-                        return
-                    if not re.match(r'^[a-zA-Z0-9._-]+$', node.node_name):
-                        logger.error("Invalid node name format, skipping lock removal")
-                        return
-                    if not isinstance(vmid, int) or vmid < 100:
-                        logger.error("Invalid VMID, skipping lock removal")
-                        return
-
-                    # Get node IP from corosync.conf using safe command execution
-                    safe_node_name = shlex.quote(node.node_name)
-                    get_ip_cmd = f"grep -A3 'name: {safe_node_name}' /etc/pve/corosync.conf | grep ring0_addr | awk '{{print $2}}'"
-                    ip_result = subprocess.run(
-                        ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}', get_ip_cmd],
-                        capture_output=True,
-                        text=True,
-                        timeout=10
-                    )
-
-                    if ip_result.returncode == 0 and ip_result.stdout.strip():
-                        node_ip = ip_result.stdout.strip()
-
-                        # Validate IP address format
-                        if not re.match(r'^[0-9.]+$', node_ip):
-                            logger.error(f"Invalid IP address format: {node_ip}")
-                            return
-
-                        # Remove lock directly from config file via SSH
-                        # Use qm unlock command which requires root privileges
-                        unlock_result = subprocess.run(
-                            ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}',
-                             f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "qm unlock {vmid}"'],
-                            capture_output=True,
-                            text=True,
-                            timeout=10
-                        )
-
-                        if unlock_result.returncode == 0:
-                            logger.info(f"Successfully removed '{lock_type}' lock from VM {vmid} using qm unlock")
-
-                            # Wait for lock to be fully released
-                            time.sleep(2)
-
-                            # Verify lock was removed
-                            vm_config_after = proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.get()
-                            if 'lock' not in vm_config_after:
-                                logger.info(f"Verified lock removed from VM {vmid}")
-                            else:
-                                logger.warning(f"Lock still present on VM {vmid} after qm unlock")
-                        else:
-                            logger.error(f"Failed to unlock VM {vmid} via SSH: {unlock_result.stderr}")
-                    else:
-                        logger.error("Failed to get node IP for lock removal")
-
-                except Exception as lock_err:
-                    logger.error(f"Failed to remove lock from VM {vmid}: {lock_err}")
-        except Exception as e:
-            # If VM doesn't exist or other error, just log and continue
-            logger.debug(f"Could not check/clear locks on VM {vmid}: {e}")
-
-    def _retry_with_lock_cleanup(self, operation_func, host, node, proxmox=None, vmid=None, max_retries=2):
-        """
-        Retry an operation with automatic stale lock cleanup
-
-        Args:
-            operation_func: Function to execute (should raise exception on lock error)
-            host: ProxmoxHost instance
-            node: ProxmoxNode instance
-            proxmox: ProxmoxService instance (optional, needed for VM lock removal)
-            vmid: VM ID (optional, needed for VM lock removal)
-            max_retries: Maximum number of retry attempts
-
-        Returns:
-            Result of operation_func
-        """
-        import subprocess
-        import re
-
-        # Proactively clear any VM locks before starting
-        if proxmox and vmid:
-            self._clear_vm_locks(proxmox, node, vmid, host)
-
-        for attempt in range(max_retries):
+        for attempt in range(1, attempts + 1):
             try:
                 return operation_func()
             except Exception as e:
-                error_msg = str(e)
-
-                # Check for VM lock error (e.g., "VM is locked (clone)")
-                if "VM is locked" in error_msg and attempt < max_retries - 1:
-                    if proxmox and vmid:
-                        logger.warning(f"VM {vmid} is locked, removing lock via SSH...")
-                        # Use SSH-based lock removal since API requires root
-                        self._clear_vm_locks(proxmox, node, vmid, host)
-                        time.sleep(2)
-                        continue
-
-                # Check for file lock error (e.g., "can't lock file '/var/lock/qemu-server/lock-XXX.conf'")
-                if "can't lock file" in error_msg and attempt < max_retries - 1:
-                    # Extract VMID from lock error
-                    lock_match = re.search(r'lock-(\d+)\.conf', error_msg)
-                    if lock_match:
-                        locked_vmid = lock_match.group(1)
-                        logger.warning(f"Stale lock file detected for VM {locked_vmid} during operation, removing it...")
-
-                        # SECURITY: Validate inputs to prevent command injection
-                        import shlex
-
-                        # Validate hostname and node name format
-                        if not re.match(r'^[a-zA-Z0-9._-]+$', host.hostname):
-                            logger.error("Invalid hostname format, skipping lock cleanup")
-                            raise
-                        if not re.match(r'^[a-zA-Z0-9._-]+$', node.node_name):
-                            logger.error("Invalid node name format, skipping lock cleanup")
-                            raise
-                        # Validate locked_vmid is digits only
-                        if not locked_vmid.isdigit():
-                            logger.error(f"Invalid VMID format: {locked_vmid}")
-                            raise
-
-                        # Get node IP from corosync.conf using safe command execution
-                        safe_node_name = shlex.quote(node.node_name)
-                        get_ip_cmd = f"grep -A3 'name: {safe_node_name}' /etc/pve/corosync.conf | grep ring0_addr | awk '{{print $2}}'"
-                        ip_result = subprocess.run(
-                            ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}', get_ip_cmd],
-                            capture_output=True,
-                            text=True,
-                            timeout=10
-                        )
-
-                        if ip_result.returncode == 0 and ip_result.stdout.strip():
-                            node_ip = ip_result.stdout.strip()
-
-                            # Validate IP address format
-                            if not re.match(r'^[0-9.]+$', node_ip):
-                                logger.error(f"Invalid IP address format: {node_ip}")
-                                raise
-
-                            # Remove stale lock file
-                            cleanup_result = subprocess.run(
-                                ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}',
-                                 f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "rm -f /var/lock/qemu-server/lock-{locked_vmid}.conf"'],
-                                capture_output=True,
-                                text=True,
-                                timeout=10
-                            )
-
-                            if cleanup_result.returncode == 0:
-                                logger.info(f"Successfully removed stale lock file for VM {locked_vmid}, retrying operation...")
-
-                                # Also clear VM lock attribute after removing lock file
-                                if proxmox and vmid:
-                                    self._clear_vm_locks(proxmox, node, vmid, host)
-
-                                time.sleep(2)
-                                continue
-                            else:
-                                logger.error(f"Failed to remove lock file: {cleanup_result.stderr}")
-                        else:
-                            logger.error("Failed to get node IP for lock cleanup")
-
-                # If not a lock error, or retry failed, re-raise
-                raise
+                message = str(e)
+                if "is locked" not in message and "can't lock file" not in message:
+                    raise
+                if attempt == attempts:
+                    raise RuntimeError(
+                        "The VM or its template stayed locked by another Proxmox task. Try again when that task "
+                        "has finished.") from e
+                logger.info(f"Guest is locked by another task, waiting (attempt {attempt}/{attempts})")
+                time.sleep(LOCK_WAIT)
 
     def _ensure_virtio_iso(
         self,
@@ -539,7 +378,7 @@ class DeploymentService:
             logger.error(f"Failed to deploy VM: {e}")
             if vm:
                 vm.status = VMStatus.ERROR
-                vm.error_message = str(e)
+                vm.error_message = _public_reason(e)
                 self.db.commit()
             return False
 
@@ -683,7 +522,7 @@ class DeploymentService:
             logger.error(f"Failed to deploy Windows VM: {e}")
             if vm:
                 vm.status = VMStatus.ERROR
-                vm.error_message = str(e)
+                vm.error_message = _public_reason(e)
                 self.db.commit()
             return False
 
@@ -764,121 +603,49 @@ class DeploymentService:
                     raise
                 logger.warning(f"Could not validate storage (continuing anyway): {e}")
 
-            # FULLY AUTOMATED TEMPLATE-BASED APPROACH
-            # Automatically creates templates as needed, then clones instantly
-            import subprocess
-
-            # Make template VMID node-specific to avoid conflicts
-            # Node 1: 9001-9099, Node 2: 9101-9199, Node 3: 9201-9299, etc.
-            node_offset = (node.id - 1) * 100
-            template_vmid = 9000 + node_offset + cloud_image.id
-
-            logger.info(f"Using template VMID {template_vmid} for cloud image {cloud_image.id} on node {node.node_name} (node_id={node.id})")
-
-            # Check if template exists ANYWHERE in the cluster
-            template_exists = False
-            template_node = None
-
-            # Get all nodes in cluster
-            from app.models import ProxmoxNode
-            all_nodes = self.db.query(ProxmoxNode).filter(ProxmoxNode.host_id == host.id).all()
-
-            # Check each node for ANY VM with this VMID (not just templates)
-            for check_node in all_nodes:
-                try:
-                    # Try to get the VM config - this will raise exception if VM doesn't exist
-                    vm_config = proxmox.proxmox.nodes(check_node.node_name).qemu(template_vmid).config.get()
-
-                    # VM exists on this node!
-                    is_template = vm_config.get('template', 0) == 1
-                    logger.info(f"Found VM {template_vmid} on node {check_node.node_name}, is_template={is_template}")
-
-                    if check_node.node_name == node.node_name:
-                        # VM is on correct node
-                        if is_template:
-                            # Perfect - it's already a template on the correct node!
-                            template_exists = True
-                            template_node = check_node.node_name
-                            logger.info(f"Found existing template {template_vmid} on correct node {template_node}")
-                            break
-                        else:
-                            # VM exists but is not a template - delete and recreate
-                            logger.warning(f"VM {template_vmid} exists on correct node {check_node.node_name} but is NOT a template, deleting it...")
-                            try:
-                                proxmox.proxmox.nodes(check_node.node_name).qemu(template_vmid).delete()
-                                logger.info(f"Deleted non-template VM {template_vmid} from {check_node.node_name}")
-                                time.sleep(3)  # Wait for deletion to complete
-                            except Exception as del_err:
-                                logger.error(f"Failed to delete non-template VM: {del_err}")
-                    else:
-                        # VM/template is on WRONG node - delete it to enforce node-specific VMID scheme
-                        logger.warning(f"Found VM {template_vmid} on WRONG node {check_node.node_name} (expected {node.node_name}), deleting it...")
-                        try:
-                            proxmox.proxmox.nodes(check_node.node_name).qemu(template_vmid).delete()
-                            logger.info(f"Deleted misplaced VM {template_vmid} from {check_node.node_name}")
-                            time.sleep(3)  # Wait for deletion to complete
-                        except Exception as del_err:
-                            logger.error(f"Failed to delete misplaced VM: {del_err}")
-                            raise Exception(f"Cannot proceed: VM {template_vmid} exists on wrong node {check_node.node_name} and could not be deleted: {del_err}")
-                except Exception as e:
-                    # VM doesn't exist on this node (or other error), continue checking
-                    error_msg = str(e)
-                    if "does not exist" not in error_msg.lower() and "not found" not in error_msg.lower():
-                        logger.debug(f"Error checking node {check_node.node_name} for VM {template_vmid}: {e}")
-                    continue
-
-            if not template_exists:
-                logger.info(f"Template {template_vmid} does not exist on any node in cluster, will create on {node.node_name}")
-
-            # Create template automatically if needed
-            if not template_exists:
-                vm.status_message = "Setting up cloud image (first time - takes ~5 min)..."
-                self.db.commit()
-                logger.info(f"Template {template_vmid} not found, creating automatically...")
-
-                try:
-                    # Create template using automated process
-                    self._create_cloud_template_automated(
-                        host=host,
-                        node=node,
-                        template_vmid=template_vmid,
-                        cloud_image=cloud_image,
-                        storage=storage
-                    )
-                    logger.info(f"Template {template_vmid} created successfully")
-
-                except Exception as e:
-                    error_msg = str(e)
-                    logger.error(f"Failed to create template: {error_msg}")
-
-                    if "Permission denied" in error_msg or "Host key verification failed" in error_msg:
-                        raise Exception(
-                            "SSH access to Proxmox is not configured. An administrator can set it up once in "
-                            "Settings → Cloud Image Setup (Enable Cloud Images Now); after that, cloud images "
-                            "deploy automatically."
+            # Templates are created on first use, then cloned
+            with _template_locks[(host.id, node.node_name, cloud_image.id)]:
+                template_vmid = self._find_template(proxmox, node, cloud_image)
+                if template_vmid is None:
+                    vm.status_message = "Setting up cloud image (first time - takes ~5 min)..."
+                    self.db.commit()
+                    template_vmid = reserve_vmid(proxmox.proxmox)
+                    self._reserved_vmids.append(template_vmid)
+                    logger.info(f"Creating template {template_vmid} for cloud image {cloud_image.id} on {node.node_name}")
+                    try:
+                        self._create_cloud_template_automated(
+                            host=host,
+                            node=node,
+                            template_vmid=template_vmid,
+                            cloud_image=cloud_image,
+                            storage=storage
                         )
-                    else:
-                        raise Exception(f"Failed to create cloud image template: {error_msg}")
+                    except Exception as e:
+                        logger.error(f"Failed to create template: {e}")
+                        if "Permission denied" in str(e) or "Host key verification failed" in str(e):
+                            raise RuntimeError(
+                                "SSH access to Proxmox is not configured. An administrator can set it up once in "
+                                "Settings → Cloud Image Setup (Enable Cloud Images Now); after that, cloud images "
+                                "deploy automatically."
+                            ) from e
+                        raise
 
             # Clone template to create VM (pure API - instant!)
             vm.status_message = "Cloning cloud image template..."
             self.db.commit()
 
-            # Clone from the node where the template actually exists
-            source_node = template_node if template_node else node.node_name
+            source_node = node.node_name
             logger.info(f"Cloning template {template_vmid} from node {source_node} to create VM {vmid} on node {node.node_name}")
 
-            # Use retry helper with automatic lock cleanup
-            clone_result = self._retry_with_lock_cleanup(
+            # Waits while another task holds the lock
+            clone_result = self._retry_while_locked(
                 lambda: proxmox.proxmox.nodes(source_node).qemu(template_vmid).clone.post(
                     newid=vmid,
                     name=vm.name,
                     full=1,  # Full clone
                     target=node.node_name,  # Clone to target node
                     storage=storage
-                ),
-                host=host,
-                node=node
+                )
             )
             logger.info(f"Clone initiated: {clone_result}")
 
@@ -1085,28 +852,20 @@ class DeploymentService:
                 config_update.update(extra_vm_config)
                 logger.info(f"Applying extra VM config before first start: {sorted(extra_vm_config)}")
 
-            # Use retry helper with automatic lock cleanup
-            self._retry_with_lock_cleanup(
-                lambda: proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.put(**config_update),
-                host=host,
-                node=node,
-                proxmox=proxmox,
-                vmid=vmid
+            # Waits while another task holds the lock
+            self._retry_while_locked(
+                lambda: proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.put(**config_update)
             )
 
             # Resize disk if needed
             if vm.disk_size > 10:
                 logger.info(f"Resizing disk to {vm.disk_size}GB")
                 try:
-                    self._retry_with_lock_cleanup(
+                    self._retry_while_locked(
                         lambda: proxmox.proxmox.nodes(node.node_name).qemu(vmid).resize.put(
                             disk='scsi0',
                             size=f'+{vm.disk_size - 10}G'
-                        ),
-                        host=host,
-                        node=node,
-                        proxmox=proxmox,
-                        vmid=vmid
+                        )
                     )
                     time.sleep(2)
                 except Exception as e:
@@ -1147,101 +906,23 @@ class DeploymentService:
 
             # Create custom cloud-init user-data snippet to install packages and enable SSH password auth
             logger.info(f"Creating cloud-init user-data snippet for VM {vmid}")
-            temp_file = None
             try:
-                import subprocess
-                import tempfile
-                import os
+                # user_data (user, packages, SSH configuration) was built before cloning. It holds
+                # the VM's password, so it goes over stdin and the file is readable by root only.
+                snippet_name = f"cloud-init-{check_vmid(vmid)}{deploy_snippet_extension(os_family)}"
+                execution.run_on_cluster_node(
+                    ssh_address(host), node.node_name,
+                    shell("umask 077 && mkdir -p -m 755 /var/lib/vz/snippets && cat > {path} && chmod 600 {path}",
+                          path=f"/var/lib/vz/snippets/{snippet_name}"),
+                    stdin=user_data, timeout=60, check=True)
 
-                # user_data (user, packages, SSH configuration) was built before cloning.
-                snippet_ext = deploy_snippet_extension(os_family)
-
-                # Create temporary file
-                with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix=snippet_ext) as f:
-                    f.write(user_data)
-                    temp_file = f.name
-
-                # Get node IP - SECURITY FIX: Remove shell=True
-                # Build safe command as argument list
-                safe_node_name = shlex.quote(node.node_name)
-                remote_cmd = f"grep -A3 'name: {safe_node_name}' /etc/pve/corosync.conf | grep ring0_addr | awk '{{print $2}}'"
-                ip_result = subprocess.run(
-                    ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}', remote_cmd],
-                    capture_output=True,
-                    text=True,
-                    timeout=10
+                # Note: Snippets must be on directory-based storage (local), not LVM
+                proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.put(
+                    cicustom=f"user=local:snippets/{snippet_name}"
                 )
-
-                if ip_result.returncode == 0 and ip_result.stdout.strip():
-                    node_ip = ip_result.stdout.strip()
-
-                    # Create snippets directory on target node
-                    # SECURITY FIX: Remove shell=True
-                    snippet_name = f"cloud-init-{vmid}{snippet_ext}"
-                    snippet_path = f"/var/lib/vz/snippets/{snippet_name}"
-                    mkdir_result = subprocess.run(
-                        ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}',
-                         f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "mkdir -p /var/lib/vz/snippets"'],
-                        capture_output=True,
-                        text=True,
-                        timeout=10
-                    )
-
-                    if mkdir_result.returncode != 0:
-                        logger.error(f"Failed to create snippets directory: {mkdir_result.stderr}")
-                        raise Exception(f"Failed to create snippets directory: {mkdir_result.stderr}")
-
-                    # Upload the snippet through the API node to the target node, with
-                    # both hops' host keys verified (ProxyJump would skip the jump host).
-                    with open(temp_file, 'rb') as snippet_in:
-                        scp_result = subprocess.run(
-                            ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}',
-                             f'ssh {pve_hop_options(node.node_name)} root@{node_ip} '
-                             f'{shlex.quote("cat > " + snippet_path)}'],
-                            stdin=snippet_in,
-                            capture_output=True,
-                            timeout=30
-                        )
-
-                    if scp_result.returncode != 0:
-                        logger.error(f"Failed to upload snippet file: {scp_result.stderr}")
-                        raise Exception(f"Failed to upload snippet file: {scp_result.stderr}")
-
-                    logger.info(f"Uploaded cloud-init snippet to {node_ip}:{snippet_path}")
-
-                    # Verify the file exists
-                    # SECURITY FIX: Remove shell=True
-                    verify_result = subprocess.run(
-                        ['ssh', *openssh_options(ssh_address(host)), f'root@{ssh_address(host)}',
-                         f'ssh {pve_hop_options(node.node_name)} root@{node_ip} "test -f {snippet_path} && echo EXISTS"'],
-                        capture_output=True,
-                        text=True,
-                        timeout=10
-                    )
-
-                    if "EXISTS" not in verify_result.stdout:
-                        logger.error(f"Snippet file verification failed - file does not exist at {snippet_path}")
-                        raise Exception(f"Snippet file not found at {snippet_path}")
-
-                    logger.info(f"Verified snippet file exists at {snippet_path}")
-
-                    # Apply the custom user-data snippet
-                    # Note: Snippets must be on directory-based storage (local), not LVM
-                    proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.put(
-                        cicustom=f"user=local:snippets/{snippet_name}"
-                    )
-                    logger.info(f"Applied custom cloud-init user-data for VM {vmid}")
-                else:
-                    logger.error(f"Failed to get node IP for {node.node_name}")
-                    raise Exception(f"Failed to get node IP for {node.node_name}")
-
+                logger.info(f"Applied custom cloud-init user-data for VM {vmid}")
             except Exception as e:
                 logger.warning(f"Could not create custom cloud-init snippet: {e}")
-            finally:
-                # The snippet holds the VM's user-data (including its password); it was
-                # only removed on success before, so a failed upload left it in /tmp.
-                if temp_file and os.path.exists(temp_file):
-                    os.unlink(temp_file)
 
             # IMPORTANT: Regenerate cloud-init drive after configuration so the
             # new user/password/ssh-key/network-config actually land on the VM.
@@ -1256,20 +937,18 @@ class DeploymentService:
             logger.info(f"Regenerating cloud-init drive for VM {vmid}")
             try:
                 # 1) Detach the existing cloud-init drive
-                self._retry_with_lock_cleanup(
+                self._retry_while_locked(
                     lambda: proxmox.proxmox.nodes(node.node_name).qemu(vmid).unlink.put(
                         idlist="ide2", force=1
-                    ),
-                    host=host, node=node, proxmox=proxmox, vmid=vmid,
+                    )
                 )
                 time.sleep(0.5)
                 # 2) Re-attach — this generates a fresh cloud-init drive that
                 # picks up the cicustom snippet we just uploaded.
-                self._retry_with_lock_cleanup(
+                self._retry_while_locked(
                     lambda: proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.put(
                         ide2=f"{storage}:cloudinit"
-                    ),
-                    host=host, node=node, proxmox=proxmox, vmid=vmid,
+                    )
                 )
                 time.sleep(1)
                 logger.info(f"Cloud-init drive regenerated for VM {vmid}")
@@ -1309,471 +988,116 @@ class DeploymentService:
             logger.error(f"Failed to deploy VM from cloud image: {e}", exc_info=True)
             vm.status = VMStatus.ERROR
             vm.status_message = "Deployment failed"
-            vm.error_message = str(e)
+            vm.error_message = _public_reason(e)
             self.db.commit()
             return False
+
+    @staticmethod
+    def _find_template(proxmox, node, cloud_image) -> Optional[int]:
+        """The VMID of Depl0y's template for this image on this node, or None.
+
+        Templates carry a marker with the image ID. Those made by 2.2.146 and earlier have none;
+        they are recognised by their fixed VMID together with their name. Any other guest is
+        left alone, whatever its VMID.
+        """
+        legacy_vmid = 9000 + (node.id - 1) * 100 + cloud_image.id
+        marker = re.compile(re.escape(f"{TEMPLATE_MARKER} {cloud_image.id}") + r"(?!\d)")
+        for guest in proxmox.proxmox.cluster.resources.get(type="vm"):
+            if not guest.get("template") or guest.get("type") != "qemu" or guest.get("node") != node.node_name:
+                continue
+            if guest.get("name") != _template_name(cloud_image):
+                continue
+            vmid = int(guest["vmid"])
+            config = proxmox.proxmox.nodes(node.node_name).qemu(vmid).config.get()
+            if marker.search(config.get("description") or "") or vmid == legacy_vmid:
+                return vmid
+        return None
 
     def _create_cloud_template_automated(self, host, node, template_vmid, cloud_image, storage):
         """
         Automatically create a cloud image template on Proxmox via SSH
         This runs automatically when needed - no manual steps required
         """
-        import subprocess
-
-        # Refuse to run if any value fails the strict format check; every
-        # interpolation below is then trivially injection-free.
-        hostname = _safe(ssh_address(host), _HOSTNAME_RE, "host.hostname")
-        target_node = _safe(node.node_name, _NODE_NAME_RE, "node.node_name")
-        storage = _safe(str(storage), _STORAGE_RE, "storage")
-        cloud_filename = _safe(cloud_image.filename, _FILENAME_RE, "cloud_image.filename")
-        template_vmid = int(template_vmid)  # raises TypeError if non-numeric
+        address = ssh_address(host)
+        target_node = check_node_name(node.node_name)
+        storage = check_storage_id(str(storage))
+        cloud_filename = check_file_name(cloud_image.filename)
+        template_vmid = check_vmid(int(template_vmid))
 
         logger.info(f"Creating cloud image template {template_vmid} on node {target_node} automatically...")
+        image_path = download_cloud_image(cloud_image, self.db)
 
-        # Download cloud image if needed
-        cloud_image_path = cloud_image.storage_path or f"/var/lib/depl0y/cloud-images/{cloud_filename}"
+        node_ip = execution.cluster_node_ip(address, target_node)
 
-        if not cloud_image.is_downloaded:
-            logger.info(f"Downloading {cloud_image.name} from {cloud_image.download_url}")
-            import os
-            os.makedirs(os.path.dirname(cloud_image_path), exist_ok=True)
+        def on_target(command, *, timeout=60, **kw):
+            """Run on the node that holds the VM; qm needs its local configuration."""
+            if node_ip:
+                command = execution.on_node(target_node, node_ip, command)
+            return execution.run_ssh(address, command, timeout=timeout, **kw)
 
-            # SECURITY FIX: Remove shell=True - use argument list
-            result = subprocess.run(
-                ['wget', '-q', '-O', cloud_image_path, cloud_image.download_url],
-                capture_output=True,
-                timeout=300
-            )
-            if result.returncode != 0:
-                stderr_msg = result.stderr.decode() if result.stderr else "Unknown error"
-                raise Exception(f"Failed to download cloud image: {stderr_msg}")
-
-            cloud_image.is_downloaded = True
-            cloud_image.download_status = 'completed'
-            cloud_image.download_progress = 100
-            self.db.commit()
-            logger.info(f"Downloaded to {cloud_image_path}")
-
-        # SSH to cluster host and execute commands that target the specific node
-        # Use pvesh or qm commands directly on cluster host with node parameter
-        ssh_host = f"root@{hostname}"
-        # Remote scripts are passed to ssh as a single argument, so no local shell is involved.
-        ssh_cmd = ["ssh", *openssh_options(hostname), "-o", "BatchMode=yes", ssh_host]
-        logger.info(f"SSH target: {ssh_host}, will create template on node: {target_node}")
-
-        # Step 1: Create VM (delete first if it exists but isn't a template)
-        logger.info(f"Creating VM {template_vmid} on Proxmox...")
-
-        # All commands executed via SSH to cluster host
-        # Commands target specific node using -node parameter or pvesh
-
-        # Check if VM exists - if it's already a template, we're done
-        # Use pvesh to check if template exists on the target node
-        check_template = f'pvesh get /nodes/{target_node}/qemu/{template_vmid}/status/current >/dev/null 2>&1 && pvesh get /nodes/{target_node}/qemu/{template_vmid}/config | grep -q "^template: 1"'
-        check_result = subprocess.run(ssh_cmd + [check_template], capture_output=True)
-        if check_result.returncode == 0:
-            logger.info(f"Template {template_vmid} already exists on {target_node}, skipping creation")
-            return
-
-        # Delete if VM exists but isn't a template
-        cleanup_script = f"""
-if pvesh get /nodes/{target_node}/qemu/{template_vmid}/status/current >/dev/null 2>&1; then
-  echo VM {template_vmid} exists but is not a template, deleting...
-  pvesh delete /nodes/{target_node}/qemu/{template_vmid} --purge=1 || true
-fi
-"""
-        subprocess.run(ssh_cmd + [cleanup_script], capture_output=True)
-
-        # Create new VM on specific node using pvesh
-        # Sanitize cloud image name to be DNS-compliant
-        import re
-        safe_name = re.sub(r'[^\w\.-]', '-', cloud_image.name.lower())  # Replace special chars
-        safe_name = re.sub(r'-+', '-', safe_name)  # Remove consecutive hyphens
-        safe_name = safe_name.strip('-')  # Remove leading/trailing hyphens
-        logger.info(f"Sanitized cloud image name: '{cloud_image.name}' -> '{safe_name}'")
-
-        create_vm_script = f"""
-pvesh create /nodes/{target_node}/qemu \\
-  -vmid {template_vmid} \\
-  -name {safe_name} \\
-  -memory 2048 \\
-  -cores 2 \\
-  -net0 virtio,bridge=vmbr0 \\
-  -vga qxl \\
-  -ostype l26 \\
-  -scsihw virtio-scsi-pci \\
-  -agent enabled=1
-"""
-        result = subprocess.run(ssh_cmd + [create_vm_script], capture_output=True)
-        if result.returncode != 0:
-            raise Exception(f"Failed to create VM on {target_node}: {result.stderr.decode()}")
-
-        # Step 2: Upload cloud image to the cluster host
-        # In a Proxmox cluster, storage is typically shared or accessible via the cluster
-        # We upload to the cluster host and execute commands there that target the specific node
-        logger.info("Uploading cloud image to cluster host...")
-        # cloud_image_path is derived from a validated filename; no interpolation risk.
-        result = subprocess.run(
-            [
-                "scp",
-                *openssh_options(hostname),
-                "-o", "BatchMode=yes",
-                cloud_image_path,
-                f"{ssh_host}:/tmp/{cloud_filename}",
-            ],
-            capture_output=True,
-        )
-        if result.returncode != 0:
-            raise Exception(f"Failed to upload to cluster host: {result.stderr.decode()}")
-
-        # Step 3: Get node IP address from corosync config
-        # SECURITY FIX: Remove shell=True
-        logger.info(f"Getting IP address for node {target_node}...")
-        safe_target_node = shlex.quote(target_node)
-        remote_cmd = f"grep -A3 'name: {safe_target_node}' /etc/pve/corosync.conf | grep ring0_addr | awk '{{print $2}}'"
-        ip_result = subprocess.run(
-            ['ssh', *openssh_options(hostname), '-o', 'BatchMode=yes',
-             ssh_host, remote_cmd],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-        if ip_result.returncode != 0 or not ip_result.stdout.strip():
-            raise Exception(f"Failed to get IP for node {target_node}")
-
-        node_ip = _safe(ip_result.stdout.strip(), _IP_RE, "corosync node_ip")
-        logger.info(f"Node {target_node} IP: {node_ip}")
-
-        # Step 4: Import disk and configure on specific node
-        # qm importdisk MUST run on the node where the VM exists
-        logger.info(f"Importing disk and configuring template on {target_node}...")
-
-        # Use node IP for SSH instead of hostname; hops are checked against the
-        # cluster's own record of the target node's host key.
-        hop = pve_hop_options(target_node)
-        import_script = f"""
-set -e  # Exit on any error
-
-# Copy image file to target node
-echo "Copying cloud image to target node {target_node}..."
-scp {hop} /tmp/{cloud_filename} root@{node_ip}:/tmp/{cloud_filename}
-echo "Cloud image copied successfully"
-
-# Run qm importdisk ON the target node (needs local VM config)
-# This outputs: "Successfully imported disk as unused0"
-echo "Importing disk to storage {storage}..."
-IMPORT_OUTPUT=$(ssh {hop} root@{node_ip} "qm importdisk {template_vmid} /tmp/{cloud_filename} {storage} --format qcow2 2>&1")
-echo "$IMPORT_OUTPUT"
-
-# Verify disk was imported
-echo "Verifying disk import..."
-CONFIG=$(ssh {hop} root@{node_ip} "qm config {template_vmid}")
-echo "Current VM config after import:"
-echo "$CONFIG"
-
-# Extract the unused0 disk path - it should be in format: storage:vm-VMID-disk-0
-DISK_PATH=$(ssh {hop} root@{node_ip} "qm config {template_vmid} | grep unused0 | awk '{{print \\$2}}'")
-echo "Detected disk path from unused0: [$DISK_PATH]"
-
-if [ -z "$DISK_PATH" ]; then
-    echo "ERROR: Could not detect disk path from unused0"
-    exit 1
-fi
-
-# Attach the imported disk to scsi0
-echo "Attaching disk to scsi0..."
-ssh {hop} root@{node_ip} "qm set {template_vmid} --scsi0 \\"$DISK_PATH\\" 2>&1"
-echo "Disk attached to scsi0"
-
-# Verify disk attachment
-echo "Verifying disk attachment..."
-VERIFY_CONFIG=$(ssh {hop} root@{node_ip} "qm config {template_vmid} | grep scsi0")
-echo "scsi0 configuration: $VERIFY_CONFIG"
-
-# Configure boot order and cloud-init using pvesh on cluster host
-echo "Configuring boot order to boot from scsi0..."
-pvesh set /nodes/{target_node}/qemu/{template_vmid}/config -boot order=scsi0
-echo "Boot order set to scsi0"
-
-echo "Configuring cloud-init drive..."
-pvesh set /nodes/{target_node}/qemu/{template_vmid}/config -ide2 {storage}:cloudinit
-echo "Cloud-init drive configured"
-
-# Verify final configuration before converting to template
-echo "Final verification before template conversion..."
-FINAL_CONFIG=$(ssh {hop} root@{node_ip} "qm config {template_vmid}")
-echo "Final VM configuration:"
-echo "$FINAL_CONFIG"
-
-# Check that scsi0 exists in final config
-if ! echo "$FINAL_CONFIG" | grep -q "^scsi0:"; then
-    echo "ERROR: scsi0 disk not found in final configuration!"
-    exit 1
-fi
-echo "✓ scsi0 disk verified in configuration"
-
-# Cleanup and convert to template
-echo "Cleaning up temporary files..."
-ssh {hop} root@{node_ip} "rm -f /tmp/{cloud_filename}"
-rm -f /tmp/{cloud_filename}
-
-echo "Converting VM to template..."
-pvesh create /nodes/{target_node}/qemu/{template_vmid}/template
-
-echo "✓ Template {template_vmid} creation complete!"
-"""
-        result = subprocess.run(ssh_cmd + [import_script], capture_output=True, timeout=300, text=True)
-
-        # Log the full output for debugging
-        if result.stdout:
-            logger.info(f"Template creation output:\n{result.stdout}")
-        if result.stderr:
-            logger.warning(f"Template creation warnings:\n{result.stderr}")
-
-        if result.returncode != 0:
-            error_details = f"Return code: {result.returncode}\nStdout: {result.stdout}\nStderr: {result.stderr}"
-            logger.error(f"Failed to import disk on {target_node}: {error_details}")
-            raise Exception(f"Failed to import disk on {target_node}: {result.stderr}")
-
+        # qm create refuses a VMID that is in use, so an existing guest is never touched
+        on_target(shell("qm create {vmid} --name {name} --memory 2048 --cores 2 --net0 virtio,bridge=vmbr0 "
+                        "--vga qxl --ostype l26 --scsihw virtio-scsi-pci --agent enabled=1 --description {marker}",
+                        vmid=template_vmid, name=_template_name(cloud_image),
+                        marker=f"{TEMPLATE_MARKER} {cloud_image.id}"), timeout=120, check=True)
+        try:
+            self._fill_template(on_target, template_vmid, image_path, cloud_filename, storage, target_node)
+        except Exception:
+            # Created by this call a moment ago, so it is ours to remove
+            try:
+                on_target(shell("qm destroy {vmid} --purge 1", vmid=template_vmid), timeout=300, check=True)
+            except Exception as e:
+                logger.warning(f"Could not remove the unfinished template {template_vmid}: {e}")
+            raise
         logger.info(f"Template {template_vmid} created successfully on node {target_node}!")
 
-    def _ensure_ssh_access(self, host) -> bool:
-        """
-        Ensure SSH key access is configured for the Proxmox host
-        Automatically attempts to configure if not already set up
+    @staticmethod
+    def _fill_template(on_target, template_vmid, image_path, cloud_filename, storage, target_node):
+        """Import the image into the new VM, attach it and convert the VM to a template."""
 
-        Args:
-            host: ProxmoxHost model instance
-
-        Returns:
-            True if SSH access is configured, False otherwise
-        """
-        import subprocess
-
-        ssh_pub_key_path = "/opt/depl0y/.ssh/id_rsa.pub"
-
-        # Check if SSH key already works
+        # A private directory on the node: a fixed name in /tmp could be prepared by someone else
+        workdir = on_target(shell("mktemp -d /var/tmp/depl0y-template.XXXXXXXXXX"), check=True).stdout.strip()
+        # On the node, a private directory that mktemp just made; this only checks its answer
+        if not re.fullmatch(r"/var/tmp/depl0y-template\.[A-Za-z0-9]{10}", workdir):  # nosec B108
+            raise RuntimeError("the node returned an unexpected work directory")
         try:
-            logger.info(f"Checking SSH access to {host.hostname}...")
-            result = subprocess.run(
-                [
-                    'ssh', *openssh_options(ssh_address(host)),
-                    '-o', 'BatchMode=yes',
-                    '-o', 'ConnectTimeout=5',
-                    f'root@{ssh_address(host)}',
-                    'echo', 'SSH_KEY_CONFIGURED'
-                ],
-                capture_output=True,
-                timeout=10
-            )
+            remote_image = f"{workdir}/{cloud_filename}"
+            logger.info(f"Uploading cloud image to {target_node}...")
+            with open(image_path, "rb") as image:
+                on_target(shell("cat > {path}", path=remote_image), stdin_file=image, timeout=3600, check=True)
+            # qm reads the image as root, so it must not name other files of the node
+            info = on_target(shell("qemu-img info --output=json {path}", path=remote_image), timeout=120, check=True)
+            disk_image.check_info(json.loads(info.stdout), remote_image)
+            logger.info(f"Importing disk to storage {storage}...")
+            on_target(shell("qm importdisk {vmid} {path} {storage} --format qcow2",
+                            vmid=template_vmid, path=remote_image, storage=storage), timeout=1800, check=True)
+        finally:
+            try:
+                on_target(shell("rm -rf -- {path}", path=workdir))
+            except Exception as e:
+                logger.warning(f"Could not remove {workdir} on {target_node}: {e}")
 
-            if result.returncode == 0 and b'SSH_KEY_CONFIGURED' in result.stdout:
-                logger.info(f"✓ SSH key already configured for {host.hostname}")
-                return True
+        # qm lists the imported disk as "unused0: <storage>:<volume>"
+        config = on_target(shell("qm config {vmid}", vmid=template_vmid), check=True)
+        disk = re.search(r"^unused0: (\S+)$", config.stdout, re.MULTILINE)
+        if not disk:
+            raise RuntimeError(f"the imported disk is missing from VM {template_vmid}")
+        on_target(shell("qm set {vmid} --scsi0 {disk} --boot order=scsi0 --ide2 {cloudinit}", vmid=template_vmid,
+                        disk=disk.group(1), cloudinit=f"{storage}:cloudinit"), timeout=120, check=True)
+        config = on_target(shell("qm config {vmid}", vmid=template_vmid), check=True)
+        if not re.search(r"^scsi0: ", config.stdout, re.MULTILINE):
+            raise RuntimeError(f"the disk was not attached to VM {template_vmid}")
+        on_target(shell("qm template {vmid}", vmid=template_vmid), timeout=300, check=True)
 
-            logger.info(f"SSH key not yet configured for {host.hostname}")
-
-        except Exception as e:
-            logger.debug(f"SSH key check failed: {e}")
-
-        # Try to configure SSH key automatically using password
-        if not host.password:
-            logger.warning(f"No password stored for Proxmox host {host.hostname}. Cannot automatically configure SSH.")
-            logger.info(f"To enable automatic SSH setup, please add the root password for {host.hostname} in the Proxmox Hosts settings.")
-            return False
-
-        logger.info(f"Attempting automatic SSH key setup for {host.hostname}...")
-
+    @staticmethod
+    def _remove_snippets(host, node_name: str, vmid: int) -> None:
+        """The deleted VM's cloud-init files hold its password. Best effort."""
+        paths = [f"/var/lib/vz/snippets/cloud-init-{check_vmid(int(vmid))}{ext}" for ext in (".yml", ".ign")]
         try:
-            # Read the public key
-            with open(ssh_pub_key_path, 'r') as f:
-                public_key = f.read().strip()
-
-            # Use sshpass to copy the key
-            result = subprocess.run(
-                [
-                    'sshpass', '-p', host.password,
-                    'ssh-copy-id',
-                    *openssh_options(ssh_address(host)),
-                    '-i', ssh_pub_key_path,
-                    f'root@{ssh_address(host)}'
-                ],
-                capture_output=True,
-                timeout=30
-            )
-
-            if result.returncode == 0:
-                logger.info(f"✓ SSH key automatically configured for {host.hostname}")
-                return True
-            else:
-                stderr = result.stderr.decode() if result.stderr else ""
-                logger.warning(f"Failed to copy SSH key: {stderr}")
-
-                # Try alternative method - direct SSH command
-                ssh_command = f"mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '{public_key}' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
-
-                result = subprocess.run(
-                    [
-                        'sshpass', '-p', host.password,
-                        'ssh',
-                        *openssh_options(ssh_address(host)),
-                        f'root@{ssh_address(host)}',
-                        ssh_command
-                    ],
-                    capture_output=True,
-                    timeout=30
-                )
-
-                if result.returncode == 0:
-                    logger.info(f"✓ SSH key automatically configured for {host.hostname} (alternative method)")
-                    return True
-
+            execution.run_on_cluster_node(ssh_address(host), node_name, shell("rm -f -- {yml} {ign}", yml=paths[0], ign=paths[1]),
+                                          timeout=30, check=True)
         except Exception as e:
-            logger.error(f"Failed to automatically configure SSH: {e}")
-
-        # Provide helpful error message
-        if not host.password:
-            logger.error(f"Could not configure SSH for {host.hostname}: No password stored")
-            logger.info("To enable cloud image support, you must either:")
-            logger.info("1. Add the Proxmox root password in Settings > Proxmox Hosts > Edit Host")
-            logger.info("2. OR manually configure SSH key by running on this server:")
-            logger.info(f"   cat /opt/depl0y/.ssh/id_rsa.pub | ssh root@{ssh_address(host)} 'cat >> ~/.ssh/authorized_keys'")
-        else:
-            logger.warning(f"Could not automatically configure SSH for {host.hostname}")
-
-        return False
-
-    def _create_cloud_template_auto(
-        self,
-        proxmox: ProxmoxService,
-        node_name: str,
-        host_hostname: str,
-        template_vmid: int,
-        cloud_image,
-        storage: str
-    ) -> None:
-        """
-        Automatically create a cloud image template via SSH
-
-        This method:
-        1. Downloads the cloud image file from the internet to Proxmox
-        2. Creates a VM template with the cloud image
-        3. Configures it for cloud-init
-
-        Args:
-            proxmox: ProxmoxService instance
-            node_name: Name of the Proxmox node
-            host_hostname: Hostname/IP of the Proxmox host
-            template_vmid: VMID to use for the template
-            cloud_image: CloudImage model instance
-            storage: Storage pool to use
-        """
-        import subprocess
-
-        logger.info(f"Creating cloud template {template_vmid} for {cloud_image.name} via SSH")
-
-        # Map cloud image names to their download URLs
-        cloud_image_urls = {
-            "Ubuntu 24.04 LTS": "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img",
-            "Ubuntu 22.04 LTS": "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img",
-            "Ubuntu 20.04 LTS": "https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-amd64.img",
-            "Debian 12": "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2",
-            "Debian 11": "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-amd64.qcow2",
-        }
-
-        image_url = cloud_image_urls.get(cloud_image.name)
-        if not image_url:
-            raise Exception(f"Unknown cloud image: {cloud_image.name}")
-
-        # Construct the SSH command to create the template
-        # Sanitize name to be DNS-compliant
-        import re
-        template_name = re.sub(r'[^\w\.-]', '-', cloud_image.name.lower())
-        template_name = re.sub(r'-+', '-', template_name)  # Remove consecutive hyphens
-        template_name = template_name.strip('-')  # Remove leading/trailing hyphens
-        image_filename = image_url.split('/')[-1]
-
-        # Create a script that will be executed on the Proxmox host
-        script = f"""#!/bin/bash
-set -e
-
-echo "Creating cloud image template {template_vmid} for {cloud_image.name}"
-
-# Check if template already exists
-if qm status {template_vmid} &>/dev/null 2>&1; then
-    echo "Template {template_vmid} already exists"
-    exit 0
-fi
-
-# Download cloud image to Proxmox
-cd /var/lib/vz/template/iso
-if [ ! -f "{image_filename}" ]; then
-    echo "Downloading cloud image..."
-    wget -q --show-progress "{image_url}" -O {image_filename}
-fi
-
-# Create VM
-echo "Creating VM {template_vmid}..."
-qm create {template_vmid} \\
-    --name "{template_name}" \\
-    --memory 2048 \\
-    --cores 2 \\
-    --net0 virtio,bridge=vmbr0 \\
-    --scsihw virtio-scsi-pci
-
-# Import disk
-echo "Importing disk..."
-qm importdisk {template_vmid} {image_filename} {storage}
-
-# Configure VM
-echo "Configuring VM..."
-qm set {template_vmid} --scsi0 {storage}:vm-{template_vmid}-disk-0
-qm set {template_vmid} --ide2 {storage}:cloudinit
-qm set {template_vmid} --boot order=scsi0
-qm set {template_vmid} --serial0 socket --vga serial0
-qm set {template_vmid} --agent enabled=1
-
-# Convert to template
-echo "Converting to template..."
-qm template {template_vmid}
-
-echo "Template {template_vmid} created successfully"
-"""
-
-        try:
-            # Execute the script via SSH
-            ssh_command = [
-                'ssh',
-                *openssh_options(host_hostname),
-                '-o', 'BatchMode=yes',
-                '-o', 'ConnectTimeout=10',
-                f'root@{host_hostname}',
-                'bash', '-s'
-            ]
-
-            # Run as depl0y user
-            result = subprocess.run(
-                ['sudo', '-u', 'depl0y'] + ssh_command,
-                input=script.encode(),
-                capture_output=True,
-                timeout=600  # 10 minute timeout
-            )
-
-            if result.returncode != 0:
-                stderr = result.stderr.decode()
-                stdout = result.stdout.decode()
-                logger.error(f"SSH command failed: {stderr}")
-                logger.error(f"stdout: {stdout}")
-                raise Exception(f"Failed to create template via SSH: {stderr}")
-
-            logger.info(f"Template {template_vmid} created successfully")
-            logger.info(result.stdout.decode())
-
-        except subprocess.TimeoutExpired:
-            raise Exception("Template creation timed out after 10 minutes")
-        except Exception as e:
-            logger.error(f"Error creating template: {e}")
-            raise
+            logger.warning(f"Could not remove the cloud-init files of VM {vmid}: {e}")
 
     def delete_vm(self, vm_id: int) -> bool:
         """Delete a VM"""
@@ -1811,6 +1135,7 @@ echo "Template {template_vmid} created successfully"
                         logger.info(f"Destroying VM {vm.vmid} on {res['node']}")
                         wait_task(pve, res["node"], api.delete(purge=1, **{"destroy-unreferenced-disks": 1}),
                                   timeout=900)
+                        self._remove_snippets(host, res["node"], vm.vmid)
 
             # Delete from database (only reached once the guest is really gone)
             self.db.delete(vm)
@@ -1822,161 +1147,3 @@ echo "Template {template_vmid} created successfully"
         except Exception as e:
             logger.error(f"Failed to delete VM: {e}")
             return False
-
-    def _create_cloud_template(
-        self,
-        proxmox: ProxmoxService,
-        node_name: str,
-        template_vmid: int,
-        cloud_image,
-        storage: str
-    ) -> None:
-        """
-        Automatically create a cloud image template on a Proxmox node
-
-        Args:
-            proxmox: ProxmoxService instance
-            node_name: Name of the Proxmox node
-            template_vmid: VMID to use for the template
-            cloud_image: CloudImage model instance
-            storage: Storage pool to use
-        """
-        import subprocess
-
-        logger.info(f"Creating cloud template {template_vmid} for {cloud_image.name}")
-
-        # Step 1: Download cloud image if not already downloaded
-        if not cloud_image.is_downloaded or not cloud_image.storage_path:
-            logger.info(f"Downloading cloud image {cloud_image.name}")
-            from app.services.cloud_images import download_cloud_image_task
-            download_cloud_image_task(cloud_image.id, self.db)
-
-            # Wait for download to complete
-            max_wait = 1800  # 30 minutes max
-            waited = 0
-            while not cloud_image.is_downloaded and waited < max_wait:
-                time.sleep(5)
-                waited += 5
-                self.db.refresh(cloud_image)
-
-            if not cloud_image.is_downloaded:
-                raise Exception(f"Cloud image download timed out after {max_wait} seconds")
-
-        logger.info(f"Cloud image available at: {cloud_image.storage_path}")
-
-        # Step 2: Upload image to Proxmox node and create template via SSH
-        # We need to use SSH to run qm importdisk command
-        from app.models import ProxmoxHost
-        host = self.db.query(ProxmoxHost).filter(
-            ProxmoxHost.id == proxmox.host.id
-        ).first()
-
-        if not host:
-            raise Exception("Proxmox host not found")
-
-        try:
-            # Use subprocess to SSH and create the template
-            # This assumes SSH key authentication is configured
-
-            # Sanitize cloud image name to be DNS-compliant
-            import re
-            template_name = re.sub(r'[^\w\.-]', '-', cloud_image.name.lower())
-            template_name = re.sub(r'-+', '-', template_name)  # Remove consecutive hyphens
-            template_name = template_name.strip('-')  # Remove leading/trailing hyphens
-
-            # Create a temporary script to run on Proxmox
-            script_content = f"""#!/bin/bash
-set -e
-
-# Upload cloud image to Proxmox
-TEMP_IMG="/tmp/cloud-image-{template_vmid}.img"
-
-# Check if template already exists
-if qm status {template_vmid} &>/dev/null; then
-    echo "Template {template_vmid} already exists"
-    exit 0
-fi
-
-# Create VM shell
-qm create {template_vmid} \\
-    --name "{template_name}" \\
-    --memory 2048 \\
-    --cores 2 \\
-    --net0 virtio,bridge=vmbr0 \\
-    --scsihw virtio-scsi-pci
-
-# Import the disk (we'll upload the image file first)
-qm importdisk {template_vmid} "$TEMP_IMG" {storage}
-
-# Attach the disk
-qm set {template_vmid} --scsi0 {storage}:vm-{template_vmid}-disk-0
-
-# Add cloud-init drive
-qm set {template_vmid} --ide2 {storage}:cloudinit
-
-# Set boot order
-qm set {template_vmid} --boot order=scsi0
-
-# Enable serial console
-qm set {template_vmid} --serial0 socket --vga serial0
-
-# Enable QEMU guest agent
-qm set {template_vmid} --agent enabled=1
-
-# Convert to template
-qm template {template_vmid}
-
-# Clean up
-rm -f "$TEMP_IMG"
-
-echo "Template {template_vmid} created successfully"
-"""
-
-            # Upload the cloud image file to Proxmox
-            logger.info(f"Uploading cloud image to Proxmox node {node_name}")
-
-            # Use scp to copy the file
-            subprocess.run(
-                [
-                    "scp",
-                    *openssh_options(ssh_address(host)),
-                    cloud_image.storage_path,
-                    f"root@{ssh_address(host)}:/tmp/cloud-image-{template_vmid}.img"
-                ],
-                check=True,
-                capture_output=True,
-                timeout=600  # 10 minute timeout for upload
-            )
-
-            logger.info("Cloud image uploaded, creating template via SSH")
-
-            # Run the script via SSH
-            result = subprocess.run(
-                [
-                    "ssh",
-                    *openssh_options(ssh_address(host)),
-                    f"root@{ssh_address(host)}",
-                    script_content
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=300  # 5 minute timeout
-            )
-
-            logger.info(f"Template creation output: {result.stdout}")
-
-            if result.returncode != 0:
-                raise Exception(f"Failed to create template: {result.stderr}")
-
-            logger.info(f"Successfully created template {template_vmid}")
-
-        except subprocess.TimeoutExpired as e:
-            raise Exception(f"Template creation timed out: {e}")
-        except subprocess.CalledProcessError as e:
-            error_msg = f"SSH command failed: {e.stderr if e.stderr else str(e)}"
-            logger.error(error_msg)
-            raise Exception(error_msg)
-        except Exception as e:
-            logger.error(f"Failed to create cloud template via SSH: {e}")
-            raise

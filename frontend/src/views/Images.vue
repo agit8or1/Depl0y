@@ -508,7 +508,7 @@
               {{ checkingTemplates ? '🔄 Checking...' : '🔍 Check Templates' }}
             </button>
             <button @click="openSetupModal" class="btn btn-outline">⚙️ Setup Templates</button>
-            <button @click="showCloudAddModal = true" class="btn btn-primary">+ Add Cloud Image</button>
+            <button v-if="isAdmin" @click="showCloudAddModal = true" class="btn btn-primary">+ Add Cloud Image</button>
           </div>
         </div>
 
@@ -599,7 +599,7 @@
                     >
                       Del Local
                     </button>
-                    <button @click="editImage(image)" class="btn btn-outline btn-sm">Edit</button>
+                    <button v-if="isAdmin" @click="editImage(image)" class="btn btn-outline btn-sm">Edit</button>
                     <button v-if="isAdmin" @click="deleteImage(image.id)" class="btn btn-danger btn-sm">Delete</button>
                   </div>
                 </td>

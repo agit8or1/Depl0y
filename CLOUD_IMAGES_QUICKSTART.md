@@ -15,47 +15,14 @@ Go to **Settings** → Look for **"Cloud Image Setup"** section
 - **Green box (✅)**: Already configured! Skip to "Using Cloud Images" below.
 - **Yellow box (⚠️)**: Setup needed. Continue to Step 2.
 
-### Step 2: Run Setup Script
+### Step 2: Enable Cloud Images
 
-**IMPORTANT:** Run this script **ON YOUR DEPL0Y SERVER** (not on Proxmox!)
+As an administrator, open **Settings → Cloud Image Setup → Enable Cloud Images Now** and enter the Proxmox root password. It is used once
+to install Depl0y's SSH key on Proxmox and is not stored.
 
-**Option A: Copy from Web UI**
-1. Click the **"Copy"** button in Settings page
-2. SSH to your **Depl0y server** (hostname: `deploy`)
-3. Paste and run the command
+### Step 3: Check
 
-**Option B: Manual Command**
-
-SSH to your **Depl0y server** and run:
-
-```bash
-sudo /tmp/enable_cloud_images.sh
-```
-
-**If you're already logged into the Depl0y server:**
-Just run the command directly - no need to SSH anywhere!
-
-### Step 3: Enter Password
-
-When prompted, enter your **Proxmox root password**:
-
-```
-Password: [your-proxmox-root-password]
-```
-
-(Password won't be displayed as you type - this is normal)
-
-### Step 4: Done!
-
-You'll see:
-
-```
-✅ SUCCESS!
-
-Cloud images are now fully configured!
-```
-
-Go back to **Settings** in web UI and click **"Re-check Status"** to verify.
+The section turns green. If not, click **Re-check Status**.
 
 ---
 
@@ -93,10 +60,7 @@ Go back to **Settings** in web UI and click **"Re-check Status"** to verify.
 
 ### Error: "SSH access not configured"
 
-**Fix:** Run the setup script again:
-```bash
-sudo /tmp/enable_cloud_images.sh
-```
+**Fix:** Repeat **Settings → Cloud Image Setup → Enable Cloud Images Now**.
 
 ### Setup script fails with "Permission denied"
 

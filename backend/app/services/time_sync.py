@@ -155,7 +155,7 @@ def _looks_like_hostname(s: str) -> bool:
     if any(t in low for t in _BAD_SRV_TOKENS):
         return False
     # Must contain at least one letter or digit, and only valid hostname chars
-    return bool(re.match(r"^[A-Za-z0-9][A-Za-z0-9.\-_:]*$", s))
+    return bool(re.match(r"^[A-Za-z0-9][A-Za-z0-9.\-_:]*\Z", s))
 
 
 def _parse_chrony_sources(raw: str) -> List[str]:

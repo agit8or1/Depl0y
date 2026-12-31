@@ -1647,8 +1647,9 @@ export default {
       } catch (e) {
         console.error(e)
         if (e.response?.data?.detail) {
-          if (Array.isArray(e.response.data.detail)) {
-            e.response.data.detail.map(err => `${err.loc[err.loc.length - 1]}: ${err.msg}`).forEach(m => toast.error(m))
+          const fields = e.response.data.errors || e.response.data.detail
+          if (Array.isArray(fields)) {
+            fields.map(err => `${err.loc[err.loc.length - 1]}: ${err.msg}`).forEach(m => toast.error(m))
           } else {
             toast.error(`Error: ${e.response.data.detail}`)
           }

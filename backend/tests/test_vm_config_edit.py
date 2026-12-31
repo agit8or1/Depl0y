@@ -209,7 +209,8 @@ WRITES = [
 @pytest.mark.parametrize("method,suffix,body", WRITES)
 def test_viewer_cannot_change_config(client, pve, method, suffix, body):
     r = client.request(method, VM + suffix, headers=hdr("viewer"), json=body)
-    assert r.status_code == 403 and r.json()["detail"] == "Operator privileges required"
+    assert r.status_code == 403
+    assert r.json()["detail"] == ("Admin" if (method, suffix) == ("POST", "/pci") else "Operator") + " privileges required"
     assert pve._calls == []
 
 
@@ -360,7 +361,7 @@ def test_nic_proxmox_error(client, pve):
 
 def test_add_pci_device(client, pve):
     pve.reply("GET", "nodes/pve-a/qemu/101/config", {"hostpci0": "0000:02:00.0"})
-    r = client.post(f"{VM}/pci", headers=hdr(), json={
+    r = client.post(f"{VM}/pci", headers=hdr("admin"), json={
         "pciid": "0000:01:00.0", "mdev": "nvidia-63", "x_vga": True, "rombar": False})
     val = "0000:01:00.0,mdev=nvidia-63,pcie=1,x-vga=1,rombar=0"
     assert r.json() == {"success": True, "key": "hostpci1", "value": val}
@@ -369,7 +370,7 @@ def test_add_pci_device(client, pve):
 
 def test_add_pci_plain(client, pve):
     pve.reply("GET", "nodes/pve-a/qemu/101/config", {})
-    client.post(f"{VM}/pci", headers=hdr(), json={"pciid": "0000:01:00.0", "pcie": False})
+    client.post(f"{VM}/pci", headers=hdr("admin"), json={"pciid": "0000:01:00.0", "pcie": False})
     assert pve.writes() == [("PUT", "nodes/pve-a/qemu/101/config", {"hostpci0": "0000:01:00.0"})]
 
 
@@ -388,7 +389,7 @@ def test_remove_absent_device_is_404_without_write(client, pve, kind, key):
 
 def test_add_and_remove_usb(client, pve):
     pve.reply("GET", "nodes/pve-a/qemu/101/config", {"usb0": "host=1-1"})
-    r = client.post(f"{VM}/usb", headers=hdr(), json={"host": "046d:c52b", "usb3": True})
+    r = client.post(f"{VM}/usb", headers=hdr("admin"), json={"host": "046d:c52b", "usb3": True})
     assert r.json() == {"success": True, "key": "usb1", "value": "host=046d:c52b,usb3=1"}
     client.delete(f"{VM}/usb/0", headers=hdr())
     assert pve.writes() == [("PUT", "nodes/pve-a/qemu/101/config", {"usb1": "host=046d:c52b,usb3=1"}),

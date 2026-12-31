@@ -155,6 +155,15 @@ if [ -f /etc/sudoers.d/depl0y ]; then
     echo "✓ Removed /etc/sudoers.d/depl0y"
 fi
 
+# Backups and the encryption key are kept: they are the only way back
+for kept in /var/backups/depl0y /etc/depl0y; do
+    if [ -d "$kept" ]; then
+        chown -hR root:root "$kept"   # the depl0y account is removed below
+        chmod 0700 "$kept"
+        KEPT="${KEPT:-} $kept"
+    fi
+done
+
 # Remove the updater and its state
 rm -f /usr/local/sbin/depl0y-update
 rm -rf /var/lib/depl0y-update /var/log/depl0y-update
@@ -204,9 +213,13 @@ echo "║              ✅ UNINSTALL COMPLETE                        ║"
 echo "║                                                          ║"
 echo "╚══════════════════════════════════════════════════════════╝"
 echo ""
-echo "Depl0y has been completely removed from your system."
+echo "Depl0y has been removed from your system."
 echo ""
 echo "The following were NOT automatically removed (remove manually if needed):"
+if [ -n "${KEPT:-}" ]; then
+    echo "  • Backups and the encryption key, which contain credentials:$KEPT"
+    echo "    Delete them when you no longer need them: sudo rm -rf$KEPT"
+fi
 echo "  • System packages: python3, nodejs, npm, nginx, sqlite3"
 echo "  • (These may be used by other applications)"
 echo ""

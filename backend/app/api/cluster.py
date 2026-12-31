@@ -6,6 +6,8 @@ from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.errors import api_error, error_brief
 from app.models import ProxmoxHost
+from app.core import guest_options
+from app.core.guest_options import check_options
 from app.api.auth import get_current_user, require_operator, require_admin
 from app.services.proxmox import ProxmoxService
 from app.services import node_evacuation
@@ -268,6 +270,7 @@ def create_replication(
 ):
     """Create a replication job. Required fields: id, type ('local'), target, guest (vmid)."""
     host = _get_host(host_id, db)
+    job = check_options(job, guest_options.REPLICATION, current_user)
     try:
         pve = _pve(host)
         guest = job.get("guest")
@@ -295,6 +298,7 @@ def update_replication(
 ):
     """Update a replication job."""
     host = _get_host(host_id, db)
+    job = check_options(job, guest_options.REPLICATION, current_user)
     try:
         _pve(host).cluster.replication(job_id).put(**job)
         return {"success": True}

@@ -1008,6 +1008,7 @@ import { useToast } from 'vue-toastification'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import TagBadge from '@/components/TagBadge.vue'
 import { tagColor as _tagColor } from '@/utils/tagColors'
+import { csvRow } from '@/utils/csv'
 
 const COL_PREFS_KEY = 'depl0y_vm_col_prefs'
 const DEFAULT_COLS = { host: true, resources: true, uptime: true, ip: true, tags: true }
@@ -1501,11 +1502,7 @@ export default {
       const cols = ['vmid', 'name', 'status', 'node', 'hostName', 'cpus', 'maxmem', 'uptime', 'tags']
       const header = cols.join(',')
       const rows = filteredAllVMs.value.map(vm =>
-        cols.map(c => {
-          const v = vm[c] ?? ''
-          const s = String(v).replace(/"/g, '""')
-          return `"${s}"`
-        }).join(',')
+        csvRow(cols.map(c => vm[c]))
       )
       const csv = [header, ...rows].join('\n')
       const blob = new Blob([csv], { type: 'text/csv' })

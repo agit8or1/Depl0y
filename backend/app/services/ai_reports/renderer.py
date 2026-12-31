@@ -230,7 +230,8 @@ def _esc(s: Any) -> str:
 
 
 def _sev_class(sev: str) -> str:
-    return f"sev-{(sev or 'info').lower()}"
+    known = {"critical", "high", "medium", "warning", "low", "info", "ok"}
+    return f"sev-{str(sev).lower()}" if str(sev).lower() in known else "sev-info"
 
 
 def render_html(

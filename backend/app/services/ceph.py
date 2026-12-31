@@ -21,9 +21,9 @@ import re
 from typing import Optional
 
 # Ceph daemon ids, CephFS names (PVE "pve-configid"-like).
-NAME_RE = re.compile(r"^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$")
-DEVPATH_RE = re.compile(r"^/dev/[A-Za-z0-9][A-Za-z0-9/_\-.:]*$")
-DEVICE_CLASS_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}$")
+NAME_RE = re.compile(r"^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\Z")
+DEVPATH_RE = re.compile(r"^/dev/[A-Za-z0-9][A-Za-z0-9/_\-.:]*\Z")
+DEVICE_CLASS_RE = re.compile(r"^[A-Za-z0-9_\-]{1,32}\Z")
 
 # `pveceph install` is a CLI-only command (see FEATURES.md / CephManager.vue).
 CEPH_RELEASES = ("squid", "reef")

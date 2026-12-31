@@ -1,17 +1,15 @@
 """VM Import API - Import VMs from VMware, VirtualBox, Hyper-V and other platforms"""
-import json
 import logging
 import os
 import re
 import shutil
-import subprocess
-import zipfile
+import asyncio
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import AfterValidator, BaseModel, Field
-from typing import Annotated, List, Literal, Optional
+from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
 
 from app.api.auth import ensure_host_access, require_operator, user_has_host_access
 from app.core.config import settings
@@ -19,9 +17,10 @@ from app.core.errors import PublicError, api_error, error_brief
 from app.core.database import SessionLocal, get_db
 from app.services.vmid_reservations import release_vmid, reserve_vmid
 from app.models.database import UserRole
-from app.services import disk_convert
+from app.services import disk_convert, disk_image
 from app.services import vm_import_service as svc
-from app.services.disk_convert import ConvertDiskRequest, NodeName, StorageId
+from app.core.identifiers import BridgeName, NodeName, StorageId, VolumeName
+from app.services.disk_convert import ConvertDiskRequest
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -147,7 +146,8 @@ async def _run_vmware_download(
         return
 
     try:
-        vmware_service.download_vm_disks(
+        await asyncio.to_thread(
+            vmware_service.download_vm_disks,
             job_id=job_id,
             hostname=hostname,
             username=username,
@@ -185,7 +185,7 @@ class ImportDeployRequest(BaseModel):
     vm_name: Optional[str] = None
     cpu_cores: Optional[int] = None
     memory_mb: Optional[int] = None
-    network_bridge: Optional[str] = "vmbr0"
+    network_bridge: Optional[BridgeName] = "vmbr0"
     os_type: Optional[str] = None
     username: Optional[str] = "administrator"
     password: Optional[str] = ""
@@ -245,6 +245,7 @@ async def upload_import_file(
         file_path = os.path.join(import_dir, safe_filename)
 
         total_written = 0
+        disk_image.check_space(import_dir, file.size or 0)
         with open(file_path, "wb") as f:
             while True:
                 chunk = await file.read(1024 * 1024)  # 1 MB chunks
@@ -271,7 +272,7 @@ async def upload_import_file(
         }
 
         if ext == ".ova":
-            ovf_path = svc.extract_ova(file_path, import_dir)
+            ovf_path = await asyncio.to_thread(svc.extract_archive, file_path, import_dir)
             if ovf_path:
                 specs = svc.parse_ovf(ovf_path)
 
@@ -279,36 +280,19 @@ async def upload_import_file(
             specs = svc.parse_ovf(file_path)
 
         elif ext == ".zip":
-            try:
-                with zipfile.ZipFile(file_path, "r") as zf:
-                    zf.extractall(import_dir)
-                os.remove(file_path)
-                for fname in os.listdir(import_dir):
-                    if fname.lower().endswith(".ovf"):
-                        specs = svc.parse_ovf(os.path.join(import_dir, fname))
-                        break
-            except Exception as e:
-                logger.warning(f"ZIP extraction failed: {e}")
+            ovf_path = await asyncio.to_thread(svc.extract_archive, file_path, import_dir)
+            os.remove(file_path)
+            if ovf_path:
+                specs = svc.parse_ovf(ovf_path)
 
         elif ext in (".vmdk", ".vhd", ".vhdx", ".qcow2", ".img", ".raw"):
-            # Probe with qemu-img for disk size
-            try:
-                result = subprocess.run(
-                    ["qemu-img", "info", "--output=json", file_path],
-                    capture_output=True, text=True, timeout=30,
-                )
-                if result.returncode == 0:
-                    info = json.loads(result.stdout)
-                    vsz = info.get("virtual-size", 0)
-                    disk_gb = max(1, int(vsz // (1024 ** 3)))
-                    specs["disks"] = [{
-                        "id": "disk0",
-                        "capacity_gb": disk_gb,
-                        "file_ref": "disk0",
-                        "filename": safe_filename,
-                    }]
-            except Exception as e:
-                logger.warning(f"qemu-img info failed: {e}")
+            image = await asyncio.to_thread(disk_image.inspect, file_path)
+            specs["disks"] = [{
+                "id": "disk0",
+                "capacity_gb": image.size_gb,
+                "file_ref": "disk0",
+                "filename": safe_filename,
+            }]
 
         disk_files = svc.find_disk_files(import_dir)
 
@@ -477,7 +461,7 @@ def detect_format(
 # ---------------------------------------------------------------------------
 
 class FromUrlRequest(BaseModel):
-    url: str
+    url: str = Field(max_length=2000, pattern=r"^[Hh][Tt][Tt][Pp][Ss]?://[^\s\\]+$")
     proxmox_host_id: int
     node: NodeName     # node name, e.g. "pve"
     storage: StorageId # Proxmox storage ID, e.g. "local-lvm"
@@ -490,7 +474,7 @@ class FromUrlRequest(BaseModel):
     cores: Optional[int] = 2
     memory: Optional[int] = 2048       # MB
     os_type: Optional[str] = "l26"
-    network_bridge: Optional[str] = "vmbr0"
+    network_bridge: Optional[BridgeName] = "vmbr0"
     disk_bus: Optional[Literal["scsi", "virtio", "sata", "ide"]] = "scsi"
 
 
@@ -648,7 +632,7 @@ async def _run_from_url_import(job_id: str, req: dict, host_id: int):
             fmt_hint = ",format=raw"
 
         disk_key = f"{bus}0"
-        import_volid = f"{storage}:0,import-from={storage}:{filename}{fmt_hint}"
+        import_volid = f"{storage}:0,import-from={storage}:import/{filename}{fmt_hint}"
 
         # 5. Create VM
         job["status"] = "deploying"
@@ -687,17 +671,6 @@ async def _run_from_url_import(job_id: str, req: dict, host_id: int):
 # From-OVF import (client parses OVF XML, sends config, we create the VM)
 # ---------------------------------------------------------------------------
 
-def _check_volume_name(value: str) -> str:
-    """A volume name or ID goes into a comma-separated Proxmox disk option, where a comma
-    would start another option."""
-    if value and (not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+=:/-]*", value) or ".." in value):
-        raise ValueError("not a valid Proxmox volume name")
-    return value
-
-
-VolumeName = Annotated[str, Field(max_length=310), AfterValidator(_check_volume_name)]
-
-
 class OvfDisk(BaseModel):
     id: str = ""
     capacity_gb: int = 20
@@ -708,7 +681,7 @@ class OvfDisk(BaseModel):
 
 class OvfNic(BaseModel):
     name: str = ""
-    bridge: str = "vmbr0"
+    bridge: BridgeName = "vmbr0"
 
 
 class FromOvfRequest(BaseModel):
@@ -725,7 +698,7 @@ class FromOvfRequest(BaseModel):
     node: NodeName
     storage: StorageId
     vmid: Optional[int] = None
-    network_bridge: str = "vmbr0"
+    network_bridge: BridgeName = "vmbr0"
 
 
 @router.post("/from-ovf", status_code=status.HTTP_201_CREATED)

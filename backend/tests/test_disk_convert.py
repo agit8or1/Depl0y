@@ -595,15 +595,6 @@ def test_importdisk_command_quotes_and_validates():
     for bad in HOSTILE:
         with pytest.raises(ValueError):
             vis.importdisk_command(100, path, bad)
-        with pytest.raises(ValueError):
-            vis._get_node_ip("192.0.2.1", bad)
-
-
-def test_hop_command_survives_both_shells(tmp_path):
-    inner = shlex.join(["qm", "importdisk", "100", "/x y", "$(touch pwned)"])
-    argv = shlex.split(vis.hop_command("pve2", "192.0.2.2", inner))
-    assert argv[0] == "ssh" and argv[-2:] == ["root@192.0.2.2", inner] and "StrictHostKeyChecking=yes" in argv
-    assert shlex.split(argv[-1])[-1] == "$(touch pwned)"
 
 
 @pytest.mark.parametrize("path,payload", [
@@ -631,7 +622,8 @@ def test_import_checks_storage_before_creating_the_vm(node, monkeypatch, tmp_pat
     work.mkdir()
     (work / "d.qcow2").write_bytes(b"x")
     ran = []
-    monkeypatch.setattr(vis, "_ssh_run", lambda *a, **kw: ran.append(a))
+    monkeypatch.setattr(vis.execution, "run_ssh", lambda *a, **kw: ran.append(a))
+    monkeypatch.setattr(vis.disk_image, "inspect", lambda path: vis.disk_image.DiskImage(path, "qcow2", 1 << 30))
     job_id = vis.create_import_job(2)
     job = vis.get_import_job(job_id)
     job["import_dir"] = str(work)

@@ -163,6 +163,17 @@ except OSError:
 # this release enabled sites-available/depl0y (a different file), so the shipped config
 # never took effect; that legacy link is switched over. Anything else is left alone.
 # Every change is reverted if nginx -t fails. Never fails the update.
+# A site file changed by an administrator (TLS, address limits) is kept: the shipped version
+# is written next to it as depl0y.conf.new. Changed means: it differs from the last version
+# installed here, or, when none is recorded yet, it configures TLS.
+nginx_customised() {
+    local avail=$1 shipped="$STATE_DIR/nginx.shipped.sha256"
+    if [ -f "$shipped" ]; then
+        [ "$(sha256sum < "$avail")" != "$(cat "$shipped")" ]
+    else
+        grep -qE '^[[:space:]]*(ssl_certificate|listen[^;]*(443|ssl))' "$avail"
+    fi
+}
 update_nginx() {
     local new=$1 dir=$2
     local avail="$dir/sites-available/depl0y.conf" en="$dir/sites-enabled/depl0y.conf"
@@ -175,7 +186,10 @@ update_nginx() {
         return 0
     fi
 
-    if [ ! -f "$avail" ] || ! cmp -s "$new" "$avail"; then
+    if [ -f "$avail" ] && ! cmp -s "$new" "$avail" && nginx_customised "$avail"; then
+        install -m 0644 -o root -g root "$new" "$avail.new"
+        log "⚠ $avail was changed on this server and is kept. Compare it with $avail.new"
+    elif [ ! -f "$avail" ] || ! cmp -s "$new" "$avail"; then
         log "📦 Updating nginx config..."
         rm -f "$prev"
         if [ -f "$avail" ]; then
@@ -184,6 +198,8 @@ update_nginx() {
         fi
         install -m 0644 -o root -g root "$new" "$avail"
         changed=true
+    else
+        sha256sum < "$avail" > "$STATE_DIR/nginx.shipped.sha256"
     fi
 
     if [ -L "$legacy_en" ] && [ "$(realpath -m "$legacy_en")" = "$(realpath -m "$legacy_avail")" ]; then
@@ -202,6 +218,7 @@ update_nginx() {
     [ "$changed" = true ] || [ "$removed_legacy" = true ] || return 0
     if nginx -t >/dev/null 2>&1; then
         systemctl reload nginx || log "⚠ nginx reload failed"
+        if [ "$changed" = true ]; then sha256sum < "$avail" > "$STATE_DIR/nginx.shipped.sha256"; fi
     else
         log "⚠ New nginx config failed nginx -t; keeping the previous one"
         if [ "$created_en" = true ]; then rm -f "$en"; fi
@@ -393,10 +410,12 @@ restore() {
 # ── Install (as the owning users) ─────────────────────────────────────────────
 log "📦 Installing backend..."
 # No --delete: runtime files the release doesn't know about must survive.
-as_user "$SVC_USER" rsync -a --no-links \
+if ! as_user "$SVC_USER" rsync -a --no-links \
     --exclude venv --exclude __pycache__ --exclude '*.pyc' --exclude .env \
     --exclude storage --exclude logs \
-    "$SRC/backend/" "$INSTALL_DIR/backend/"
+    "$SRC/backend/" "$INSTALL_DIR/backend/"; then
+    restore; die "backend install failed; restored $CUR"
+fi
 
 log "📦 Installing Python dependencies..."
 # --require-hashes: every package, direct or transitive, must match a sha256 in the lockfile.
@@ -490,12 +509,17 @@ migrate_unit() {
     [ "$hardening" = true ] && log "✅ Backend now has a private /tmp (PrivateTmp)"
     return 0
 }
-migrate_unit
+if ! migrate_unit; then
+    restore; die "could not update the service unit; restored $CUR"
+fi
+
+# Password hashes, 2FA secrets and VM passwords are in there: installs made before this
+# release left both directories readable by every local account.
+chmod o-rwx /var/lib/depl0y /var/log/depl0y || log "⚠ Could not restrict /var/lib/depl0y"
 
 # ── Restart and verify ────────────────────────────────────────────────────────
 log "🔄 Restarting depl0y-backend..."
-systemctl restart depl0y-backend
-if ! wait_healthy; then
+if ! systemctl restart depl0y-backend || ! wait_healthy; then
     restore
     die "backend failed to start on $NEW; restored $CUR. See: journalctl -u depl0y-backend -n 50"
 fi

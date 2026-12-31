@@ -1,19 +1,23 @@
 """OVA/OVF/VMDK file import: OVF parsing, safe archive extraction, disk detection and the
 qemu-img conversion command.
 
-Fixtures are small OVF/OVA files built in tmp_path. qemu-img is never run: the async
-subprocess and `subprocess.run` are replaced by recorders.
+Fixtures are small OVF/OVA files built in tmp_path. qemu-img is replaced by a recorder, except
+in the last test, which needs the real one.
 """
 import asyncio
 import io
 import json
 import os
+import shutil
+import subprocess
 import tarfile
 import zipfile
 from types import SimpleNamespace
 
 import pytest
 
+from app.core.errors import PublicError
+from app.services import disk_image, execution
 from app.services import vm_import_service as vis
 
 OVF = """<?xml version="1.0" encoding="UTF-8"?>
@@ -145,7 +149,7 @@ def test_extract_plain_ova(tmp_path):
         tar.add(ovf, arcname="vm.ovf")
         _add_bytes(tar, "vm-disk1.vmdk", b"KDMV" + b"\0" * 100)
     dest = tmp_path / "out"
-    found = vis.extract_ova(_ova(tmp_path, build), str(dest))
+    found = vis.extract_archive(_ova(tmp_path, build), str(dest))
     assert found == str(dest / "vm.ovf")
     assert sorted(os.listdir(dest)) == ["vm-disk1.vmdk", "vm.ovf"]
 
@@ -164,7 +168,7 @@ def test_extract_refuses_traversal_absolute_and_links(tmp_path):
         _add_bytes(tar, "evil-link/through.txt", b"x")
         _add_bytes(tar, "hard", type=tarfile.LNKTYPE, linkname="/etc/passwd")
         _add_bytes(tar, "dev", type=tarfile.CHRTYPE)
-    found = vis.extract_ova(_ova(tmp_path, build), str(dest))
+    found = vis.extract_archive(_ova(tmp_path, build), str(dest))
     assert found == str(dest / "vm.ovf")
     assert os.listdir(outside) == []
     assert not (tmp_path / "escaped.txt").exists() and not (tmp_path / "escaped2.txt").exists()
@@ -183,19 +187,27 @@ def test_extract_refuses_member_through_preexisting_symlink(tmp_path):
     dest = tmp_path / "out"
     dest.mkdir()
     os.symlink(outside, dest / "trap")
-    vis.extract_ova(_ova(tmp_path, lambda tar: _add_bytes(tar, "trap/x.txt", b"x")), str(dest))
+    vis.extract_archive(_ova(tmp_path, lambda tar: _add_bytes(tar, "trap/x.txt", b"x")), str(dest))
     assert os.listdir(outside) == []
 
 
-def test_safe_tar_members_filters(tmp_path):
-    path = _ova(tmp_path, lambda tar: [
-        _add_bytes(tar, "ok.vmdk", b"x"),
-        _add_bytes(tar, "/abs", b"x"),
-        _add_bytes(tar, "../up", b"x"),
-        _add_bytes(tar, "lnk", type=tarfile.SYMTYPE, linkname="ok.vmdk"),
-    ])
-    with tarfile.open(path) as tar:
-        assert [m.name for m in vis._safe_tar_members(tar, str(tmp_path / "d"))] == ["ok.vmdk"]
+def test_extract_ignores_modes_and_reports_conflicting_names(tmp_path):
+    def with_modes(tar):
+        info = tarfile.TarInfo("sub/tool.vmdk")
+        info.size, info.mode = 1, 0o6777
+        tar.addfile(info, io.BytesIO(b"x"))
+
+    dest = tmp_path / "modes"
+    vis.extract_archive(_ova(tmp_path, with_modes), str(dest))
+    assert (dest / "sub" / "tool.vmdk").read_bytes() == b"x"
+    assert (dest / "sub" / "tool.vmdk").stat().st_mode & 0o7111 == 0
+
+    def conflicting(tar):
+        _add_bytes(tar, "a", b"file")
+        _add_bytes(tar, "a/b", b"needs a to be a folder")
+
+    with pytest.raises(PublicError):
+        vis.extract_archive(_ova(tmp_path, conflicting), str(tmp_path / "conflict"))
 
 
 def test_extract_zip_fallback_refuses_traversal(tmp_path):
@@ -206,17 +218,45 @@ def test_extract_zip_fallback_refuses_traversal(tmp_path):
         zf.writestr("../escaped.txt", "x")
         zf.writestr(zipfile.ZipInfo("/abs.txt"), "x")
     dest = tmp_path / "out"
-    assert vis.extract_ova(str(path), str(dest)) == str(dest / "vm.ovf")
+    assert vis.extract_archive(str(path), str(dest)) == str(dest / "vm.ovf")
     assert sorted(os.listdir(dest)) == ["disk.vmdk", "vm.ovf"]
     assert not (tmp_path / "escaped.txt").exists()
-    with zipfile.ZipFile(path) as zf:
-        assert [i.filename for i in vis._safe_zip_members(zf, str(dest))] == ["vm.ovf", "disk.vmdk"]
 
 
-def test_extract_unreadable_archive_returns_none(tmp_path):
+def test_extract_unreadable_archive_is_reported(tmp_path):
     p = tmp_path / "junk.ova"
     p.write_bytes(b"neither tar nor zip")
-    assert vis.extract_ova(str(p), str(tmp_path / "out")) is None
+    with pytest.raises(PublicError, match="damaged"):
+        vis.extract_archive(str(p), str(tmp_path / "out"))
+
+
+def _many_entries(tar):
+    for i in range(5):
+        _add_bytes(tar, f"f{i}", b"x" * 100)
+
+
+@pytest.mark.parametrize("limit,value", [("MAX_ARCHIVE_ENTRIES", 4), ("MAX_EXTRACTED", 499)])
+@pytest.mark.parametrize("kind", ["tar", "zip"])
+def test_archive_limits(tmp_path, monkeypatch, limit, value, kind):
+    if kind == "tar":
+        path = _ova(tmp_path, _many_entries)
+    else:
+        path = str(tmp_path / "in.zip")
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for i in range(5):
+                z.writestr(f"f{i}", b"x" * 100)
+    monkeypatch.setattr(disk_image, limit, value)
+    with pytest.raises(PublicError) as caught:
+        vis.extract_archive(path, str(tmp_path / "out"))
+    assert caught.value.status_code == 413
+    assert os.listdir(tmp_path / "out") == []
+
+
+def test_archive_needs_free_space(tmp_path, monkeypatch):
+    monkeypatch.setattr(disk_image.shutil, "disk_usage", lambda p: SimpleNamespace(free=disk_image.RESERVE + 499))
+    with pytest.raises(PublicError) as caught:
+        vis.extract_archive(_ova(tmp_path, _many_entries), str(tmp_path / "out"))
+    assert caught.value.status_code == 507 and os.listdir(tmp_path / "out") == []
 
 
 # ── disk discovery ────────────────────────────────────────────────────────
@@ -234,70 +274,116 @@ def test_find_disk_files_orders_and_skips_descriptors(tmp_path):
 
 # ── qemu-img ──────────────────────────────────────────────────────────────
 
-class FakeProc:
-    def __init__(self, rc=0, stderr=b""):
-        self.returncode, self._stderr = rc, stderr
-
-    async def communicate(self):
-        return b"", self._stderr
+GIB = 1 << 30
 
 
 @pytest.fixture
-def exec_calls(monkeypatch):
-    class Calls(list):
-        pass
-    calls = Calls()
-    state = SimpleNamespace(rc=0, stderr=b"")
+def qemu(monkeypatch, tmp_path):
+    """Records qemu-img calls; `info` maps a file name to its `qemu-img info` answer."""
+    state = SimpleNamespace(calls=[], info={}, convert_ok=True)
 
-    async def fake_exec(*args, **kw):
-        calls.append(args)
-        return FakeProc(state.rc, state.stderr)
-    monkeypatch.setattr(vis.asyncio, "create_subprocess_exec", fake_exec)
-    calls.state = state
-    return calls
+    def run_local(argv, *, timeout, **kw):
+        assert timeout and argv[0] == "qemu-img"
+        state.calls.append(argv[1:])
+        name = os.path.basename(argv[-1])
+        if argv[1] == "info":
+            answer = state.info.get(name)
+            return execution.Result(0 if answer else 1, json.dumps(answer), "" if answer else "bad header /secret/path")
+        if argv[1] == "measure":
+            return execution.Result(0, json.dumps({"required": 1000}), "")
+        return execution.Result(0 if state.convert_ok else 1, "", "write error /secret/path")
+    monkeypatch.setattr(disk_image, "run_local", run_local)
+
+    def image(name, fmt, **extra):
+        path = tmp_path / name
+        path.write_bytes(b"x")
+        if fmt == "vmdk":
+            extra.setdefault("format-specific", {"data": {"extents": [{"filename": str(path)}]}})
+        state.info[name] = {"format": fmt, "virtual-size": 5 * GIB, **extra}
+        return str(path)
+    state.image = image
+    state.prepare = lambda path: asyncio.run(vis.prepare_disk(path, str(tmp_path), {}))
+    return state
 
 
-@pytest.mark.parametrize("src,fmt", [
-    ("/i/disk.vmdk", "vmdk"), ("/i/disk.VHD", "vpc"), ("/i/disk.vhdx", "vhdx"), ("/i/disk.qcow2", "qcow2"),
+@pytest.mark.parametrize("name,fmt", [("d.vmdk", "vmdk"), ("d.VHD", "vpc"), ("d.vhdx", "vhdx"), ("d.raw", "raw"),
+                                      ("d-flat.vmdk", "raw"), ("d.img", "raw")])
+def test_disks_are_converted_with_an_explicit_format(qemu, tmp_path, name, fmt):
+    path = qemu.image(name, fmt)
+    image = qemu.prepare(path)
+    out = str(tmp_path / "import-disk.qcow2")
+    assert qemu.calls[-1] == ["convert", "-f", fmt, "-O", "qcow2", path, out]
+    assert (image.path, image.format, image.size_gb) == (out, "qcow2", 5)
+
+
+@pytest.mark.parametrize("name", ["d.qcow2", "cloud.img"])
+def test_qcow2_is_checked_and_kept(qemu, name):
+    path = qemu.image(name, "qcow2")
+    assert qemu.prepare(path).path == path
+    assert ["info", "--output=json", "-f", "qcow2", path] in qemu.calls
+    assert not any(c[0] == "convert" for c in qemu.calls)
+
+
+@pytest.mark.parametrize("name,fmt,extra", [
+    ("d.qcow2", "qcow2", {"backing-filename": "/etc/hostname"}),
+    ("d.qcow2", "qcow2", {"full-backing-filename": "/etc/hostname"}),
+    ("d.img", "qcow2", {"backing-filename": "/etc/hostname"}),
+    ("d.qcow2", "qcow2", {"format-specific": {"data": {"data-file": "/etc/hostname"}}}),
+    ("d.vmdk", "vmdk", {"format-specific": {"data": {"extents": [{"filename": "/etc/hostname"}]}}}),
+    ("d.vmdk", "vmdk", {"format-specific": {"data": {}}}),
+    ("d.qcow2", "qcow2", {"encrypted": True}),
+    ("d.qcow2", "qcow2", {"virtual-size": 1 << 60}),
+    ("d.qcow2", "qcow2", {"virtual-size": 0}),
+    ("d.img", "nbd", {}),
 ])
-def test_convert_disk_command(exec_calls, src, fmt):
-    job = {}
-    asyncio.run(vis.convert_disk(src, "/i/out.qcow2", job))
-    assert exec_calls == [("qemu-img", "convert", "-f", fmt, "-O", "qcow2", src, "/i/out.qcow2")]
-    assert fmt in job["status_message"]
+def test_unsafe_images_are_refused_before_anything_reads_them(qemu, name, fmt, extra):
+    """2.2.145 and earlier converted them, which copied files of the Depl0y server into the VM's disk."""
+    with pytest.raises(PublicError):
+        qemu.prepare(qemu.image(name, fmt, **extra))
+    assert {c[0] for c in qemu.calls} == {"info"}
 
 
-def test_convert_raw_probes_format(exec_calls, monkeypatch):
-    probes = []
-
-    def fake_run(cmd, **kw):
-        probes.append(cmd)
-        return SimpleNamespace(returncode=0, stdout=json.dumps({"format": "raw", "virtual-size": 5 * 1024 ** 3}))
-    monkeypatch.setattr(vis.subprocess, "run", fake_run)
-    asyncio.run(vis.convert_disk("/i/disk.img", "/i/out.qcow2", {}))
-    assert probes == [["qemu-img", "info", "--output=json", "/i/disk.img"]]
-    assert exec_calls[0][3] == "raw"
-    assert vis._disk_virtual_size_gb("/i/out.qcow2") == 5
-
-
-def test_qemu_img_missing_defaults(monkeypatch):
-    def boom(cmd, **kw):
-        raise FileNotFoundError("qemu-img")
-    monkeypatch.setattr(vis.subprocess, "run", boom)
-    assert vis._qemu_format("/i/x.raw") == "raw"
-    assert vis._disk_virtual_size_gb("/i/x.qcow2") == 20
+def test_errors_do_not_show_tool_output(qemu, tmp_path):
+    path = qemu.image("d.raw", "raw")
+    qemu.convert_ok = False
+    with pytest.raises(PublicError) as caught:
+        qemu.prepare(path)
+    assert "secret" not in str(caught.value)
+    (tmp_path / "bad.vmdk").write_bytes(b"x")
+    with pytest.raises(PublicError) as caught:
+        qemu.prepare(str(tmp_path / "bad.vmdk"))
+    assert "secret" not in str(caught.value)
 
 
-def test_convert_same_qcow2_is_skipped(exec_calls):
-    job = {}
-    asyncio.run(vis.convert_disk("/i/a.qcow2", "/i/a.qcow2", job))
-    assert exec_calls == [] and "skipping" in job["status_message"]
+def test_linked_disk_files_are_ignored(tmp_path):
+    os.symlink("/etc/hostname", tmp_path / "d.raw")
+    assert vis.find_disk_files(str(tmp_path)) == []
+    with pytest.raises(PublicError):
+        disk_image.inspect(str(tmp_path / "d.raw"))
 
 
-def test_convert_failure_raises_with_stderr(exec_calls):
-    exec_calls.state.rc, exec_calls.state.stderr = 1, b"bad vmdk header\n"
-    with pytest.raises(RuntimeError, match="bad vmdk header"):
-        asyncio.run(vis.convert_disk("/i/a.vmdk", "/i/o.qcow2", {}))
+QEMU_IMG = os.environ.get("DEPL0Y_TEST_QEMU_IMG") or shutil.which("qemu-img")
+
+
+@pytest.mark.skipif(not QEMU_IMG, reason="qemu-img is not installed")
+def test_with_the_real_qemu_img(tmp_path, monkeypatch):
+    monkeypatch.setattr(disk_image, "QEMU_IMG", QEMU_IMG)
+
+    def create(*args):
+        subprocess.run([QEMU_IMG, "create", "-q", *map(str, args)], check=True)
+    base = tmp_path / "base.raw"
+    base.write_bytes(b"marker" + b"\0" * (1 << 20))
+    create("-f", "qcow2", "-b", base, "-F", "raw", tmp_path / "linked.qcow2")
+    shutil.copy(tmp_path / "linked.qcow2", tmp_path / "linked.img")
+    create("-f", "qcow2", "-o", f"data_file={tmp_path}/data.raw,data_file_raw=on", tmp_path / "external.qcow2", "1M")
+    create("-f", "vmdk", "-o", "subformat=monolithicFlat", tmp_path / "flat.vmdk", "1M")
+    for name in ("linked.qcow2", "linked.img", "external.qcow2", "flat.vmdk"):
+        with pytest.raises(PublicError, match="refers to other files"):
+            disk_image.inspect(str(tmp_path / name))
+    create("-f", "vmdk", tmp_path / "whole.vmdk", "8M")
+    for name in ("whole.vmdk", "base.raw", "flat-flat.vmdk"):
+        image = asyncio.run(vis.prepare_disk(str(tmp_path / name), str(tmp_path), {}))
+        assert disk_image.inspect(image.path).format == "qcow2"
 
 
 # ── job store ─────────────────────────────────────────────────────────────

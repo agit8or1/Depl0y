@@ -102,21 +102,21 @@ baseline when debt shrinks; raising one needs a reason in the pull request.
 
 ### Code-quality debt (`scripts/quality/baseline.json`)
 
-Enforced on every PR by `metrics.py --check`. Baseline taken 2026-12-17:
+Enforced on every PR by `metrics.py --check`. Baseline lowered 2026-12-30:
 
 | Metric | Baseline | What it counts |
 |---|---:|---|
-| `ruff_bugbear` | 512 | likely bugs and design problems (flake8-bugbear; B008, FastAPI's `Depends()` idiom, excluded) |
-| `ruff_security` | 241 | flake8-bandit patterns (mostly `try/except: pass` and subprocess calls) |
-| `ruff_async_blocking` | 16 | blocking calls inside `async` functions |
-| `ruff_performance` | 46 | performance anti-patterns |
-| `ruff_complexity_c901` | 121 | functions with cyclomatic complexity above 10 |
-| `ruff_long_functions` | 59 | functions with too many statements |
-| `bandit_low` | 270 | low-severity Bandit findings |
+| `ruff_bugbear` | 506 | likely bugs and design problems (flake8-bugbear; B008, FastAPI's `Depends()` idiom, excluded) |
+| `ruff_security` | 175 | flake8-bandit patterns (mostly `try/except: pass` and subprocess calls) |
+| `ruff_async_blocking` | 11 | blocking calls inside `async` functions |
+| `ruff_performance` | 45 | performance anti-patterns |
+| `ruff_complexity_c901` | 114 | functions with cyclomatic complexity above 10 |
+| `ruff_long_functions` | 55 | functions with too many statements |
+| `bandit_low` | 184 | low-severity Bandit findings |
 | `bandit_medium_high` | 0 | medium and high Bandit findings (also enforced directly) |
-| `complex_functions` | 80 | functions with radon cyclomatic complexity above 20 |
-| `max_cyclomatic_complexity` | 99 | the most complex single function |
-| `large_python_modules` | 6 | Python modules over 1,500 lines |
+| `complex_functions` | 78 | functions with radon cyclomatic complexity above 20 |
+| `max_cyclomatic_complexity` | 97 | the most complex single function |
+| `large_python_modules` | 5 | Python modules over 1,500 lines |
 | `large_vue_components` | 25 | Vue components over 2,000 lines |
 
 ### Coverage (`scripts/quality/coverage-baseline.json`)
@@ -153,11 +153,13 @@ unless the entry gives an earlier one.
 
 | Where | What | Why |
 |---|---|---|
-| `# nosec B601` (llm.py, updates.py) | Bandit: paramiko `exec_command` | each site runs constant commands, or validated and quoted arguments; the reason is on the line above each one |
+| `# nosec B601` (execution.py, llm.py, updates.py) | Bandit: paramiko `exec_command` | constant commands, or commands built by `execution.shell()`, which quotes every value; the files and the number of calls are fixed in `test_secure_architecture.py` |
+| `ssh_hw.py`, `time_sync.py`, `host_upgrade.py` | `exec_command` outside `execution.py` | constant commands on an open connection, some streamed line by line; counted by the same test. The package names in `host_upgrade.py` are matched against a strict pattern |
+| `hazfs.run_on_node` callers (hazfs.py, ceph.py, time_sync.py, host_upgrade.py) | command text built without `shell()` | values are validated by pattern and quoted where they are used; moving them to `shell()` is the next step. The list of files is fixed in the same test |
 | `# nosec B310` (firmware_check.py, ip_filter.py, demo scripts) | Bandit: `urlopen` | fixed `https`/`http` URLs or the local demo backend; no user-controlled scheme |
-| `# nosec B404`/`B603` (disk_convert.py, disk_convert_remote.py) | Bandit: subprocess | fixed programs run from argument lists, never a local shell; the reason is on the line above each one |
-| `# nosec B202` (vm_import_service.py) | Bandit: `tarfile.extractall` | members filtered by `_safe_tar_members` plus the `data` filter |
-| `# nosec B108` (llm.py) | Bandit: path in `/tmp` | the path is on the LLM VM, with an unpredictable uuid4 name |
+| `# nosec B404`/`B603` (execution.py, disk_convert.py, disk_convert_remote.py; `B404` alone where only `TimeoutExpired` is used) | Bandit: subprocess | fixed programs run from argument lists, never a local shell; the reason is on the line above each one |
+| `# nosec B202` (disk_image.py) | Bandit: `tarfile.extractall` | members are limited in number, size and type and must stay inside the folder, plus the `data` filter |
+| `# nosec B108` (llm.py, deployment.py) | Bandit: path in `/tmp` or `/var/tmp` | the path is on the LLM VM, with an unpredictable uuid4 name, or a private directory from `mktemp -d` on the node |
 | `ruff.toml`: F811 in `backend/tests` | redefinition | pytest fixtures imported into test modules |
 | `.hadolint.yaml`: DL3008 | apt version pins | Debian drops superseded versions, so pins break rebuilds; images follow patched base images via Dependabot |
 | `frontend/eslint.config.mjs`: two `vue/` naming rules | single-word view names, `<Header>`/`<Line>` | project convention; PascalCase SFC tags always resolve to components |

@@ -6,7 +6,10 @@ Thank you for your interest in contributing to Depl0y! We welcome contributions 
 
 All changes, from humans and AI agents alike, must follow the
 [engineering, security and code-quality standards](docs/ENGINEERING_STANDARDS.md). Project-specific rules
-are in [`CLAUDE.md`](CLAUDE.md).
+are in [`CLAUDE.md`](CLAUDE.md). For anything that runs a command, handles a file, talks to a host or adds a route, read
+[secure development](docs/security/secure-development.md) first. CI rejects code that bypasses the shared controls.
+
+Found a vulnerability? Report it privately as described in [`SECURITY.md`](SECURITY.md), not in an issue or pull request.
 
 ## Code of Conduct
 

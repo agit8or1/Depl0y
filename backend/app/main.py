@@ -1,5 +1,5 @@
 """Main FastAPI application"""
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -37,6 +37,7 @@ from logging.handlers import RotatingFileHandler
 
 from app.core.logsafe import ControlCharFilter
 import os
+import stat
 import time
 
 # Global request counter for metrics
@@ -298,9 +299,30 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(status_code=422, content={"detail": safe_errors})
 
 
+STATE_DIRS = ("/var/lib/depl0y", "/var/log/depl0y")
+
+
+def restrict_state_dirs() -> None:
+    """Keep other local accounts out of the database and the logs.
+
+    The installer and the updater do this too, but an update is carried out by the
+    previous updater, which left both directories readable by everyone.
+    """
+    for path in STATE_DIRS:
+        try:
+            info = os.stat(path)
+            if info.st_uid == os.geteuid() and info.st_mode & 0o007:
+                os.chmod(path, stat.S_IMODE(info.st_mode) & ~0o007)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            logger.warning(f"Could not restrict {path}: {e}")
+
+
 async def startup_event():
     """Initialize database on startup"""
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
+    restrict_state_dirs()
     init_db()
     logger.info("Database initialized")
 
@@ -363,7 +385,7 @@ async def health_check():
 
 
 @app.get(f"{settings.API_V1_PREFIX}/openapi-summary", tags=["Developer Tools"])
-async def openapi_summary():
+async def openapi_summary(current_user=Depends(auth.get_current_user)):
     """Return a simplified list of all API routes with method, path, tag, and summary."""
     result = []
     for route in app.routes:

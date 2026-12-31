@@ -6,12 +6,14 @@ forged catalog, or point the catalog download at another file through a symlink.
 Both now live under UPLOAD_DIR (the service's own state directory) with mode 0700.
 """
 import gzip
+import inspect
 import io
 import os
 import stat
 
 import pytest
 
+from app import main
 from app.core.config import settings
 from app.services import firmware_check as fw
 from app.services import vm_import_service as vis
@@ -101,3 +103,29 @@ def test_catalog_parser_refuses_entity_declarations():
 def test_catalog_with_entity_declarations_loads_nothing(cache_dir, monkeypatch):
     monkeypatch.setattr(fw.urllib.request, "urlopen", lambda url, timeout=None: _Resp(_catalog_gz(BOMB)))
     assert fw._load_catalog() == {}
+
+
+def test_startup_closes_state_dirs_to_other_accounts(tmp_path, monkeypatch):
+    state, logs = tmp_path / "state", tmp_path / "logs"
+    state.mkdir(mode=0o755)
+    logs.mkdir(mode=0o700)
+    assert _mode(state) & 0o007
+    monkeypatch.setattr(main, "STATE_DIRS", (str(state), str(logs), str(tmp_path / "missing")))
+    main.restrict_state_dirs()
+    assert _mode(state) & 0o007 == 0 and _mode(state) & 0o700 == 0o700
+    assert _mode(logs) == 0o700
+
+
+def test_startup_leaves_directories_of_other_owners_alone(tmp_path, monkeypatch):
+    state = tmp_path / "state"
+    state.mkdir(mode=0o755)
+    before = _mode(state)
+    monkeypatch.setattr(main, "STATE_DIRS", (str(state),))
+    monkeypatch.setattr(main.os, "geteuid", lambda: os.getuid() + 1)
+    main.restrict_state_dirs()
+    assert before & 0o007 and _mode(state) == before
+
+
+def test_startup_calls_it():
+    assert main.STATE_DIRS == ("/var/lib/depl0y", "/var/log/depl0y")
+    assert "restrict_state_dirs()" in inspect.getsource(main.startup_event)

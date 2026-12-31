@@ -16,7 +16,6 @@ import json
 import logging
 import posixpath
 import re
-import shlex
 import subprocess  # nosec B404 - ssh as an argument list; see remote_command for the remote side
 import tempfile
 import threading
@@ -29,7 +28,9 @@ from typing import Annotated, Any, Dict, List, Literal, Optional
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.core.errors import PublicError, api_error, clean_text
+from app.core.identifiers import FileName, NodeName, StorageId, check_file_name, check_storage_id
 from app.core.logsafe import log_safe
+from app.services import execution
 
 logger = logging.getLogger(__name__)
 
@@ -70,36 +71,9 @@ ERRORS = {
 
 # ── Identifiers ─────────────────────────────────────────────────────────────────
 
-_STORAGE_ID = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,98}[A-Za-z0-9]")
-_NODE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
-_FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+=-]{0,199}")
 _VMID = re.compile(r"[1-9][0-9]{2,8}")
 # Proxmox would treat these as a guest's own disks; the others are device names on SMB shares.
 _RESERVED_NAME = re.compile(r"(?:vm|base|subvol|basevol)-\d+-.*|(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?", re.IGNORECASE)
-
-
-def check_storage_id(value: str) -> str:
-    if not _STORAGE_ID.fullmatch(value) or ".." in value:
-        raise ValueError("not a valid Proxmox storage name")
-    return value
-
-
-def check_node_name(value: str) -> str:
-    if not _NODE_NAME.fullmatch(value):
-        raise ValueError("not a valid Proxmox node name")
-    return value
-
-
-def check_file_name(value: str) -> str:
-    """One plain file name: no folders, spaces, options or hidden files."""
-    if not _FILE_NAME.fullmatch(value) or ".." in value:
-        raise ValueError("not a valid file name (letters, digits and . _ + = - only)")
-    return value
-
-
-StorageId = Annotated[str, Field(max_length=100), AfterValidator(check_storage_id)]
-NodeName = Annotated[str, Field(max_length=63), AfterValidator(check_node_name)]
-FileName = Annotated[str, Field(max_length=200), AfterValidator(check_file_name)]
 
 
 @dataclass(frozen=True)
@@ -317,7 +291,7 @@ def remote_command(plan: ConversionPlan, job_id: str, timeout: int = CONVERT_TIM
             f"--target-root={plan.target_root}",
             f"--target-volid={plan.target_volid}" if plan.target_volid else f"--target-dir={plan.target_dir}",
             f"--target-name={plan.target_name}", f"--target-format={plan.target_format}"]
-    return shlex.join(args)
+    return execution.join(args)
 
 
 def _ssh_argv(address: str, jump: Optional[str]) -> List[str]:

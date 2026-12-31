@@ -130,8 +130,8 @@
               </td>
               <td>
                 <div class="pkg-name">{{ tmpl.package }}</div>
-                <div v-if="tmpl.infopage" class="pkg-info-link">
-                  <a :href="tmpl.infopage" target="_blank" rel="noopener">Info page</a>
+                <div v-if="safeUrl(tmpl.infopage)" class="pkg-info-link">
+                  <a :href="safeUrl(tmpl.infopage)" target="_blank" rel="noopener noreferrer">Info page</a>
                 </div>
               </td>
               <td class="text-sm">{{ tmpl.version }}</td>
@@ -182,6 +182,7 @@
 import api from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { detectOs, templateDisplayName, formatTemplateSize } from '@/utils/osIcons'
+import { safeUrl } from '@/utils/markdown'
 
 export default {
   name: 'LXCTemplateLibrary',

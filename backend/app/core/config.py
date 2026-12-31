@@ -9,7 +9,7 @@ def get_app_version() -> str:
 
     The installer and legacy updater also read the literal return value below.
     """
-    return "2.2.148"
+    return "2.2.149"
 
 
 def _persistent_secret(env_name: str, filename: str, generate) -> str:

@@ -216,6 +216,11 @@ async def send_test_notification(
 
 # ── Webhook endpoints ─────────────────────────────────────────────────────────
 
+def _public_hook(hook: dict) -> dict:
+    """A webhook as the API shows it: whether there is a signing secret, not the secret."""
+    return {**hook, "secret": None, "has_secret": bool(hook.get("secret"))}
+
+
 @router.get("/webhooks")
 async def list_webhooks(
     current_user=Depends(require_admin),
@@ -246,7 +251,7 @@ async def list_webhooks(
             for d in deliveries
         ]
 
-    return {"webhooks": webhooks}
+    return {"webhooks": [_public_hook(h) for h in webhooks]}
 
 
 @router.post("/webhooks")
@@ -271,7 +276,7 @@ async def create_webhook(
         setting.value = json.dumps(webhooks)
     db.commit()
     logger.info(f"Webhook created: {new_hook['name']} -> {new_hook['url']} by user {current_user.username}")
-    return new_hook
+    return _public_hook(new_hook)
 
 
 @router.put("/webhooks/{hook_id}")
@@ -290,11 +295,12 @@ async def update_webhook(
     if idx is None:
         raise HTTPException(status_code=404, detail="Webhook not found")
     updated = {"id": hook_id, **data.model_dump()}
+    updated["secret"] = updated["secret"] or webhooks[idx].get("secret")      # left empty: unchanged
     webhooks[idx] = updated
     setting.value = json.dumps(webhooks)
     db.commit()
     logger.info('Webhook updated: %s by user %s', log_safe(hook_id), log_safe(current_user.username))
-    return updated
+    return _public_hook(updated)
 
 
 @router.delete("/webhooks/{hook_id}")
@@ -341,10 +347,10 @@ async def test_webhook(
         "webhook_id": hook_id,
     }
     headers = {"Content-Type": "application/json", "X-Depl0y-Event": "test"}
+    body = json.dumps(payload).encode()
     if hook.get("secret"):
         import hmac
         import hashlib
-        body = json.dumps(payload).encode()
         sig = hmac.new(hook["secret"].encode(), body, hashlib.sha256).hexdigest()
         headers["X-Depl0y-Signature"] = f"sha256={sig}"
 
@@ -353,7 +359,7 @@ async def test_webhook(
     response_text = ""
     try:
         async with httpx.AsyncClient() as client:
-            resp = await client.post(hook["url"], json=payload, headers=headers, timeout=10)
+            resp = await client.post(hook["url"], content=body, headers=headers, timeout=10)
         status_code = resp.status_code
         success = 200 <= resp.status_code < 300
         response_text = resp.text[:500]

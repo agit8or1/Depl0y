@@ -91,6 +91,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
+import { highlight } from '@/utils/searchSnippet'
 
 const CACHE_TTL = 60_000 // 60 seconds
 const hostsCache = { data: null, ts: 0 }
@@ -286,11 +287,10 @@ export default {
       router.push({ path: '/vm-search', query: q ? { q } : {} })
     }
 
+    // Names come from Proxmox and guests: highlight() escapes them
     const highlightQuery = (text) => {
       const q = query.value.trim()
-      if (!q || q.length < 2) return text
-      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>')
+      return highlight(String(text), q.length < 2 ? '' : q)
     }
 
     const clearRecentSearches = () => {

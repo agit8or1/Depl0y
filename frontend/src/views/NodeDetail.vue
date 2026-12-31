@@ -995,86 +995,11 @@
       <div v-if="activeTab === 'terminal'">
         <div class="card">
           <div class="card-header">
-            <h3>
-              Node Shell — {{ node }}
-              <span
-                :class="termConnected ? 'badge badge-success ml-1' : (termConnecting ? 'badge badge-warning ml-1' : 'badge badge-danger ml-1')"
-                style="font-size:0.7rem">
-                {{ termConnected ? 'Connected' : (termConnecting ? 'Connecting...' : 'Disconnected') }}
-              </span>
-            </h3>
+            <h3>Node Shell — {{ node }}</h3>
             <div class="flex gap-1">
-              <button
-                v-if="!termConnected && !termConnecting"
-                @click="connectTerminal"
-                class="btn btn-primary btn-sm">
-                Connect
-              </button>
-              <button
-                v-if="termConnected || termConnecting"
-                @click="disconnectTerminal"
-                class="btn btn-outline btn-sm">
-                Disconnect
-              </button>
-              <button @click="clearTerminal" class="btn btn-outline btn-sm">Clear</button>
-              <button @click="openTerminalWindow" class="btn btn-outline btn-sm" title="Open in new window">
-                Pop Out
-              </button>
+              <button @click="openTerminal" class="btn btn-primary btn-sm">Open terminal</button>
+              <button @click="openTerminalWindow" class="btn btn-outline btn-sm">Open in new window</button>
             </div>
-          </div>
-
-          <!-- SSH fallback notice when WS unavailable -->
-          <div v-if="termWsUnavailable" class="info-banner text-sm" style="gap:1rem;flex-direction:column;align-items:flex-start">
-            <div>
-              <strong>WebSocket terminal unavailable</strong> — connect directly via SSH instead:
-            </div>
-            <div class="flex gap-1 align-center">
-              <code class="ssh-cmd">ssh root@{{ node }}</code>
-              <button @click="copyToClipboard('ssh root@' + node, { toast: true })" class="btn btn-outline btn-sm">Copy</button>
-            </div>
-            <div class="text-muted" style="font-size:0.8rem">
-              Note: The Proxmox node terminal requires the PVE termproxy WebSocket. Make sure your browser can reach
-              <code>{{ pveWsOrigin }}</code>
-            </div>
-          </div>
-
-          <!-- Terminal output window -->
-          <div class="term-wrapper" ref="termWrapperRef">
-            <div
-              class="term-output"
-              ref="termOutputRef"
-              @click="focusTermInput"
-            >
-              <div v-for="(line, i) in termLines" :key="i" class="term-line" v-html="line"></div>
-              <div v-if="termLines.length === 0 && !termConnected" class="term-placeholder">
-                Click <strong>Connect</strong> to open a shell session on {{ node }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Input row -->
-          <div class="term-input-row">
-            <span class="term-prompt">$</span>
-            <input
-              ref="termInputRef"
-              v-model="termInput"
-              class="term-input"
-              placeholder="Type a command and press Enter..."
-              :disabled="!termConnected"
-              @keydown.enter="sendTermCommand"
-              @keydown.up.prevent="termHistoryUp"
-              @keydown.down.prevent="termHistoryDown"
-              @keydown.ctrl.c.prevent="sendCtrlC"
-              spellcheck="false"
-              autocomplete="off"
-              autocorrect="off"
-            />
-            <button
-              @click="sendTermCommand"
-              class="btn btn-outline btn-sm"
-              :disabled="!termConnected || !termInput">
-              Send
-            </button>
           </div>
         </div>
 
@@ -1497,20 +1422,6 @@ const aptSearchQuery = ref('')
 const selectedPackages = ref(new Set())
 let upgradeTaskPollInterval = null
 
-// Terminal
-const termConnected = ref(false)
-const termConnecting = ref(false)
-const termWsUnavailable = ref(false)
-const termLines = ref([])
-const termInput = ref('')
-const termHistory = ref([])
-const termHistoryIndex = ref(-1)
-const termOutputRef = ref(null)
-const termInputRef = ref(null)
-const termWrapperRef = ref(null)
-let termWs = null
-let termTicket = null
-
 // Hardware (PCI / USB)
 const pciDevices = ref([])
 const usbDevices = ref([])
@@ -1841,9 +1752,6 @@ const switchTab = (tab) => {
   if (tab === 'overview') { loadNodeStatus(); loadRrd() }
   if (tab === 'updates') { loadAptUpdates(); loadAptVersions() }
   if (tab === 'hardware') { loadPciDevices(); loadUsbDevices() }
-  if (tab === 'terminal') { /* auto-connect on tab switch */ }
-  // Disconnect terminal when leaving tab
-  if (tab !== 'terminal' && termConnected.value) disconnectTerminal()
 }
 
 // ── Polling ────────────────────────────────────────────────────────────────────
@@ -2537,140 +2445,6 @@ const saveEditNetworkIface = async () => {
 
 // ── Terminal ───────────────────────────────────────────────────────────────────
 
-const pveWsOrigin = computed(() => {
-  // Best-effort: derive the Proxmox WS origin from node name
-  return `wss://${node.value}:8006`
-})
-
-const termAppendLine = (text, cls = '') => {
-  // Convert ANSI escape sequences to basic HTML; sanitize angle-brackets
-  const safe = String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-  const wrapped = cls ? `<span class="${cls}">${safe}</span>` : safe
-  termLines.value.push(wrapped)
-  nextTick(() => {
-    if (termOutputRef.value) {
-      termOutputRef.value.scrollTop = termOutputRef.value.scrollHeight
-    }
-  })
-}
-
-const connectTerminal = async () => {
-  if (termConnected.value || termConnecting.value) return
-  termConnecting.value = true
-  termWsUnavailable.value = false
-  termAppendLine(`Connecting to node ${node.value}...`, 'term-info')
-
-  try {
-    const res = await api.pveNode.nodeTermproxy(hostId.value, node.value)
-    termTicket = res.data
-    const { ticket, port, host: pveHost, pve_port: pvePort } = termTicket
-
-    // Build WebSocket URL pointing at the Proxmox node
-    const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-    const wsHost = pveHost || node.value
-    const wsPort = pvePort || 8006
-    const wsUrl = `${wsProto}://${wsHost}:${wsPort}/api2/json/nodes/${node.value}/termproxy`
-
-    termAppendLine(`Got ticket — opening WebSocket to ${wsHost}:${wsPort}`, 'term-info')
-
-    const ws = new WebSocket(wsUrl)
-    termWs = ws
-
-    ws.onopen = () => {
-      // Proxmox termproxy handshake: send ticket as first message
-      ws.send(JSON.stringify({ password: ticket }))
-      termConnected.value = true
-      termConnecting.value = false
-      termAppendLine('Connected. Type commands below.', 'term-success')
-    }
-
-    ws.onmessage = (evt) => {
-      const data = evt.data
-      if (typeof data === 'string') {
-        // Split on newlines so each line is a separate entry
-        data.split('\n').forEach(line => {
-          if (line !== '') termAppendLine(line)
-        })
-      }
-    }
-
-    ws.onerror = () => {
-      termConnecting.value = false
-      termConnected.value = false
-      termWsUnavailable.value = true
-      termAppendLine('WebSocket connection failed. See SSH info below.', 'term-error')
-    }
-
-    ws.onclose = (evt) => {
-      termConnected.value = false
-      termConnecting.value = false
-      termAppendLine(`Connection closed (code ${evt.code}).`, 'term-info')
-    }
-  } catch (e) {
-    termConnecting.value = false
-    termWsUnavailable.value = true
-    termAppendLine('Failed to get terminal ticket: ' + (e?.response?.data?.detail || e.message || 'Unknown error'), 'term-error')
-  }
-}
-
-const disconnectTerminal = () => {
-  if (termWs) {
-    termWs.close()
-    termWs = null
-  }
-  termConnected.value = false
-  termConnecting.value = false
-}
-
-const clearTerminal = () => {
-  termLines.value = []
-}
-
-const sendTermCommand = () => {
-  const cmd = termInput.value
-  if (!cmd || !termConnected.value || !termWs) return
-  // Echo locally
-  termAppendLine(`$ ${cmd}`, 'term-cmd')
-  // Save to history
-  termHistory.value.unshift(cmd)
-  if (termHistory.value.length > 100) termHistory.value.pop()
-  termHistoryIndex.value = -1
-  // Send via WebSocket
-  termWs.send(cmd + '\n')
-  termInput.value = ''
-}
-
-const sendCtrlC = () => {
-  if (termConnected.value && termWs) {
-    termWs.send('\x03')
-    termAppendLine('^C', 'term-info')
-    termInput.value = ''
-  }
-}
-
-const focusTermInput = () => {
-  termInputRef.value?.focus()
-}
-
-const termHistoryUp = () => {
-  if (termHistory.value.length === 0) return
-  termHistoryIndex.value = Math.min(termHistoryIndex.value + 1, termHistory.value.length - 1)
-  termInput.value = termHistory.value[termHistoryIndex.value]
-}
-
-const termHistoryDown = () => {
-  if (termHistoryIndex.value <= 0) {
-    termHistoryIndex.value = -1
-    termInput.value = ''
-    return
-  }
-  termHistoryIndex.value--
-  termInput.value = termHistory.value[termHistoryIndex.value]
-}
-
 const openTerminalWindow = () => {
   window.open(`/proxmox/${hostId.value}/nodes/${node.value}/terminal`, '_blank', 'width=900,height=600')
 }
@@ -2698,7 +2472,6 @@ onMounted(async () => {
 onUnmounted(() => {
   if (pollInterval) clearInterval(pollInterval)
   if (upgradeTaskPollInterval) clearInterval(upgradeTaskPollInterval)
-  disconnectTerminal()
 })
 
 // ── Copy helpers ──────────────────────────────────────────────────────────
@@ -3185,80 +2958,6 @@ const copySshCommand = () => copyToClipboard(`ssh root@${node.value}`, { toast: 
 }
 
 /* ── Terminal ──────────────────────────────────────────────────────────── */
-
-.term-wrapper {
-  background: #0d1117;
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.term-output {
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 0.82rem;
-  line-height: 1.5;
-  color: #c9d1d9;
-  padding: 0.75rem 1rem;
-  min-height: 300px;
-  max-height: 520px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  word-break: break-all;
-  cursor: text;
-}
-
-.term-line {
-  display: block;
-  min-height: 1.25rem;
-}
-
-.term-placeholder {
-  color: #6e7681;
-  font-style: italic;
-  padding: 2rem 0;
-  text-align: center;
-}
-
-.term-info  { color: #58a6ff; }
-.term-success { color: #3fb950; }
-.term-error { color: #f85149; }
-.term-cmd   { color: #d2a8ff; }
-
-.term-input-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  background: #0d1117;
-  border-top: 1px solid #30363d;
-}
-
-.term-prompt {
-  color: #3fb950;
-  font-family: monospace;
-  font-weight: bold;
-  font-size: 0.9rem;
-  flex-shrink: 0;
-}
-
-.term-input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: #c9d1d9;
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 0.82rem;
-  caret-color: #c9d1d9;
-  padding: 0;
-  min-width: 0;
-}
-
-.term-input::placeholder { color: #6e7681; }
-
-.term-input:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 
 .ssh-cmd {
   background: var(--background);

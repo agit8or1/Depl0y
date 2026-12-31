@@ -113,30 +113,29 @@ def _role_ok(user: User, min_role: UserRole) -> bool:
 
 
 async def _authenticate(ticket: Optional[str], db: Session,
-                        target: ws_tickets.Target) -> Tuple[Optional[User], int, str]:
+                        target: ws_tickets.Target) -> Tuple[Optional[User], int, str, Optional[Tuple[str, int]]]:
     """Redeem a single-use WebSocket ticket for *target*.
 
-    Returns (user, 0, "") on success, or (None, close_code, reason). The user
+    Returns (user, 0, "", vnc) on success, or (None, close_code, reason, None). The user
     is re-checked at connect time: still active, session not revoked
     (token_version), role still sufficient, the mandatory-2FA policy, and
     access to the target's Proxmox host.
     """
     redeemed = ws_tickets.consume(ticket, target)
     if redeemed is None:
-        return None, 4401, "Unauthorized"
-    user_id, token_version = redeemed
-    user = db.query(User).filter(User.id == user_id).first()
+        return None, 4401, "Unauthorized", None
+    user = db.query(User).filter(User.id == redeemed.user_id).first()
     if user is None or not user.is_active:
-        return None, 4401, "Unauthorized"
-    if token_version < (getattr(user, "token_version", 0) or 0):
-        return None, 4401, "Unauthorized"
+        return None, 4401, "Unauthorized", None
+    if redeemed.token_version < (getattr(user, "token_version", 0) or 0):
+        return None, 4401, "Unauthorized", None
     if not _role_ok(user, _KIND_MIN_ROLE[target[0]]):
-        return None, 4401, "Unauthorized"
+        return None, 4401, "Unauthorized", None
     if totp_enrollment_pending(user, db):
-        return None, 4403, "totp_enrollment_required"
+        return None, 4403, "totp_enrollment_required", None
     if not user_has_host_access(user, target[1], db):
-        return None, 4403, "No access to this Proxmox host"
-    return user, 0, ""
+        return None, 4403, "No access to this Proxmox host", None
+    return user, 0, "", redeemed.vnc
 
 
 class WsTicketRequest(BaseModel):
@@ -144,11 +143,17 @@ class WsTicketRequest(BaseModel):
     host_id: int
     node: str = Field(min_length=1, max_length=255)
     vmid: Optional[int] = None
+    # The VNC session the page already opened (kind "vm"): kept here with the ticket, because
+    # the VNC ticket is also the console password and must not appear in a URL.
+    vnc_ticket: Optional[str] = Field(default=None, min_length=1, max_length=2048)
+    vnc_port: Optional[int] = Field(default=None, ge=1, le=65535)
 
     @model_validator(mode="after")
     def _vmid_matches_kind(self):
         if (self.kind == "node") != (self.vmid is None):
             raise ValueError("vmid is required for vm/lxc and not allowed for node")
+        if (self.vnc_ticket is None) != (self.vnc_port is None) or (self.vnc_ticket and self.kind != "vm"):
+            raise ValueError("vnc_ticket and vnc_port belong together and to kind vm")
         return self
 
 
@@ -172,6 +177,7 @@ async def issue_ws_ticket(
     ticket = ws_tickets.issue(
         current_user.id, getattr(current_user, "token_version", 0) or 0,
         (body.kind, body.host_id, body.node, body.vmid),
+        vnc=(body.vnc_ticket, body.vnc_port) if body.vnc_ticket else None,
     )
     return {"ticket": ticket, "expires_in": int(ws_tickets.TICKET_TTL)}
 
@@ -405,8 +411,6 @@ async def vm_vnc_proxy(
     node: str,
     vmid: int,
     ws_ticket: Optional[str] = Query(default=None),
-    ticket: Optional[str] = Query(default=None),
-    port: Optional[str] = Query(default=None),
 ):
     """
     WebSocket endpoint that proxies VNC for a QEMU VM.
@@ -414,13 +418,13 @@ async def vm_vnc_proxy(
     The browser connects here; this handler authenticates the user, then opens
     a WebSocket to Proxmox and relays all traffic bidirectionally.
 
-    If 'ticket' and 'port' query params are provided (pre-fetched by the frontend),
-    they are used directly to avoid a second vncproxy call which would conflict
+    If the ticket was issued with a VNC session (opened by the frontend), that session is
+    used directly to avoid a second vncproxy call which would conflict
     with the first. Otherwise a fresh vncproxy call is made.
     """
     db = _get_db()
     try:
-        user, code, reason = await _authenticate(ws_ticket, db, ("vm", host_id, node, vmid))
+        user, code, reason, vnc = await _authenticate(ws_ticket, db, ("vm", host_id, node, vmid))
         if user is None:
             await websocket.close(code=code, reason=reason)
             return
@@ -432,10 +436,9 @@ async def vm_vnc_proxy(
 
         svc = ProxmoxService(host)
 
-        if ticket and port:
-            # Reuse the ticket+port the frontend already fetched — avoids double vncproxy
-            vnc_ticket = ticket
-            vnc_port = port
+        if vnc:
+            # Reuse the session the frontend already opened — avoids double vncproxy
+            vnc_ticket, vnc_port = vnc
         else:
             # Fallback: request a fresh VNC ticket from Proxmox
             try:
@@ -455,7 +458,7 @@ async def vm_vnc_proxy(
             f"/qemu/{vmid}/vncwebsocket?port={vnc_port}&vncticket={encoded_ticket}"
         )
         auth_headers = _build_auth_header(host)
-        logger.info('VNC connecting: node=%s host=%s port=%s ticket_source=%s ticket_len=%d ticket_prefix=%s auth_keys=%s', log_safe(node), log_safe(host.hostname), log_safe(vnc_port), log_safe('frontend' if ticket and port else 'fresh'), len(vnc_ticket), log_safe(vnc_ticket[:20]), log_safe(list(auth_headers.keys())))
+        logger.info('VNC connecting: node=%s host=%s port=%s ticket_source=%s', log_safe(node), log_safe(host.hostname), log_safe(vnc_port), 'frontend' if vnc else 'fresh')
         try:
             ssl_ctx = _make_ssl_context(host)
         except Exception as exc:
@@ -535,7 +538,7 @@ async def lxc_terminal_proxy(
     """
     db = _get_db()
     try:
-        user, code, reason = await _authenticate(ws_ticket, db, ("lxc", host_id, node, vmid))
+        user, code, reason, _ = await _authenticate(ws_ticket, db, ("lxc", host_id, node, vmid))
         if user is None:
             await websocket.close(code=code, reason=reason)
             return
@@ -610,7 +613,7 @@ async def node_terminal_proxy(
     """
     db = _get_db()
     try:
-        user, code, reason = await _authenticate(ws_ticket, db, ("node", host_id, node, None))
+        user, code, reason, _ = await _authenticate(ws_ticket, db, ("node", host_id, node, None))
         if user is None:
             await websocket.close(code=code, reason=reason)
             return

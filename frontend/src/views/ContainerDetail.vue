@@ -1790,7 +1790,7 @@ const openConsoleTab = () => {
 }
 
 const openConsoleWindow = () => {
-  const url = `/console/${node.value}/${vmid.value}?type=lxc&hostId=${hostId.value}`
+  const url = `/proxmox/${hostId.value}/nodes/${node.value}/lxc/${vmid.value}/terminal`
   window.open(url, '_blank', 'width=1024,height=768,menubar=no,toolbar=no')
 }
 

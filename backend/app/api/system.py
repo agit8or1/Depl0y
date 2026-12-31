@@ -1,10 +1,12 @@
 """System information API endpoints"""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.secret_store import MASK, masked
 from app.core.errors import api_error, error_message, error_brief
 from app.models.database import SystemSettings
-from app.api.auth import require_admin
+from app.api.auth import get_current_user, require_admin
 from app.models import User
 from typing import Dict, Any, Optional
 import logging
@@ -50,28 +52,15 @@ from app.api.auth import get_current_user as _sysinfo_auth
 
 @router.get("/info")
 def get_system_info(db: Session = Depends(get_db), current_user=Depends(_sysinfo_auth)) -> Dict[str, str]:
-    """Get system information including version"""
+    """Get the version of the running code and the configured application name"""
+    app_name = "Depl0y"
     try:
-        # Get version from database
-        version_setting = db.query(SystemSettings).filter(SystemSettings.key == "app_version").first()
-        app_name_setting = db.query(SystemSettings).filter(SystemSettings.key == "app_name").first()
-        
-        version = version_setting.value if version_setting else "1.9.0"
-        app_name = app_name_setting.value if app_name_setting else "Depl0y"
-        
-        return {
-            "version": version,
-            "app_name": app_name,
-            "status": "running"
-        }
+        row = db.query(SystemSettings).filter(SystemSettings.key == "app_name").first()
+        if row and row.value:
+            app_name = row.value
     except Exception as e:
-        logger.error(f"Failed to get system info: {e}")
-        # Fallback to hardcoded version if database query fails
-        return {
-            "version": "1.9.0",
-            "app_name": "Depl0y",
-            "status": "running"
-        }
+        logger.error(f"Failed to read the application name: {e}")
+    return {"version": settings.APP_VERSION, "app_name": app_name, "status": "running"}
 
 
 def _get_setting(db: Session, key: str, default: str = "") -> str:
@@ -159,7 +148,6 @@ def get_diagnostics(
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
     """Return a diagnostic bundle: version, db stats, log tail, uptime (admin only)"""
-    from app.core.config import settings
 
     # Version info
     version_setting = db.query(SystemSettings).filter(SystemSettings.key == "app_version").first()
@@ -223,7 +211,6 @@ def db_integrity_check(
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
     """Run SQLite PRAGMA integrity_check (admin only)"""
-    from app.core.config import settings
 
     db_path = settings.DATABASE_URL.replace("sqlite:///", "")
     try:
@@ -245,7 +232,7 @@ def db_integrity_check(
 
 
 @router.get("/health")
-def system_health(db: Session = Depends(get_db)) -> Dict[str, Any]:
+def system_health(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
     """Enhanced health check: db, SMTP config, Proxmox hosts, encryption, disk space."""
     from app.core.config import settings as app_settings
 
@@ -331,9 +318,9 @@ def get_all_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
-    """Return all system settings as a key→value dict (admin only)"""
+    """Return all system settings as a key→value dict (admin only). Credentials are masked."""
     rows = db.query(SystemSettings).all()
-    return {row.key: row.value for row in rows}
+    return {row.key: masked(row.key, row.value) for row in rows}
 
 
 @router.patch("/settings")
@@ -345,6 +332,8 @@ def update_settings(
     """Bulk-upsert system settings (admin only). Accepts a dict of key→value pairs."""
     try:
         for key, value in updates.items():
+            if value == MASK:
+                continue            # sent back as it was shown: unchanged
             row = db.query(SystemSettings).filter(SystemSettings.key == key).first()
             if row:
                 row.value = value
@@ -485,8 +474,9 @@ def restart_backend(
     current_user: User = Depends(require_admin),
 ) -> Dict[str, str]:
     """Schedule a backend service restart (admin only). Returns immediately; restart happens after 3s."""
-    import subprocess
     import threading
+
+    from app.services.execution import run_local
 
     logger.warning(f"Backend restart requested by {current_user.username}")
 
@@ -494,7 +484,8 @@ def restart_backend(
         import time as _time
         _time.sleep(3)
         try:
-            subprocess.run(["systemctl", "restart", "depl0y-backend"], check=False)
+            # The exact command that sudoers allows
+            run_local(["/usr/bin/sudo", "-n", "/usr/bin/systemctl", "restart", "depl0y-backend"], timeout=60, check=True)
         except Exception as exc:
             logger.error(f"Restart subprocess failed: {exc}")
 

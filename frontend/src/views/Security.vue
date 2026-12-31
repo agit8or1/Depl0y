@@ -1066,6 +1066,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import api from '@/services/api'
 import { useToast } from 'vue-toastification'
+import { csvCell } from '@/utils/csv'
 
 export default {
   name: 'Security',
@@ -1687,7 +1688,7 @@ export default {
       const rows = filteredHistory.value
       if (rows.length === 0) { toast.error('No data to export'); return }
       const headers = ['Timestamp', 'Username', 'IP Address', 'Result', 'Failure Reason', 'User Agent']
-      const escape = (v) => '"' + String(v || '').replace(/"/g, '""') + '"'
+      const escape = (v) => csvCell(v || '')
       const lines = [headers.join(',')]
       for (const r of rows) {
         lines.push([

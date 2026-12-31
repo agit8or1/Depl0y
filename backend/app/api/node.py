@@ -8,6 +8,8 @@ from app.core.logsafe import log_safe
 from app.core.errors import InvalidInput, error_brief
 from app.core.errors import api_error, error_message
 from app.models import ProxmoxHost
+from app.core import guest_options
+from app.core.guest_options import check_options
 from app.api.auth import ensure_host_access, get_current_user, require_operator, require_admin
 from app.services.proxmox import ProxmoxService
 from app.services.task_tracker import task_tracker
@@ -27,8 +29,8 @@ _disk_io_rates: dict = {}  # host_id -> [{node, read, write}]  (last good result
 
 # ── Validated create request models ──────────────────────────────────────────
 
-_VM_NAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-\.]*[a-zA-Z0-9])?$')
-_HOSTNAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?$')
+_VM_NAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-\.]*[a-zA-Z0-9])?\Z')
+_HOSTNAME_RE = re.compile(r'^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\Z')
 
 
 class VMCreateRequest(BaseModel):
@@ -437,9 +439,9 @@ def remove_ha_resource(host_id: int, sid: str, db: Session = Depends(get_db),
 
 # ── HA rules (Proxmox VE 9+; they replace HA groups) ──────────────────────────
 
-_RULE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,63}$")
-_HA_SID = re.compile(r"^(vm|ct):\d{2,9}$")
-_NODE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$")
+_RULE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,63}\Z")
+_HA_SID = re.compile(r"^(vm|ct):\d{2,9}\Z")
+_NODE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}\Z")
 
 
 class HaRuleNode(BaseModel):
@@ -1272,6 +1274,7 @@ def node_termproxy(host_id: int, node: str, db: Session = Depends(get_db),
 def run_vzdump(host_id: int, node: str, backup: dict,
                db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    backup = check_options(backup, guest_options.BACKUP, current_user)
     try:
         upid = _pve(host).nodes(node).vzdump.post(**backup)
         vmid = backup.get("vmid")
@@ -1339,6 +1342,7 @@ def run_backup_schedule_now(host_id: int, id: str, data: dict = Body(default={})
     node = data.get("node")
     if not node:
         raise HTTPException(status_code=400, detail="'node' is required")
+    overrides = check_options({k: v for k, v in data.items() if k != "node"}, guest_options.BACKUP, current_user)
     try:
         # Fetch schedule to get its parameters
         schedules = _pve(host).cluster.backup.get()
@@ -1353,9 +1357,7 @@ def run_backup_schedule_now(host_id: int, id: str, data: dict = Body(default={})
             if k in sched and sched[k] not in (None, ""):
                 payload[k] = sched[k]
         # Merge any overrides from request body (except 'node')
-        for k, v in data.items():
-            if k != "node":
-                payload[k] = v
+        payload.update(overrides)
         upid = _pve(host).nodes(node).vzdump.post(**payload)
         task_tracker.register(
             upid, host_id, node,
@@ -1435,13 +1437,25 @@ def get_ct_config(host_id: int, node: str, vmid: int, db: Session = Depends(get_
         raise api_error(500, 'Could not get ct config', e)
 
 
+def _check_container_features(container: dict, user) -> None:
+    """Nesting in a privileged container gives its root user the node, so that is for administrators."""
+    if not guest_options.is_admin(user) and str(container.get("unprivileged") or "0").lower() not in ("1", "true"):
+        raise HTTPException(status_code=403, detail="Only an administrator can enable features of a privileged container")
+
+
 @router.put("/{host_id}/nodes/{node}/lxc/{vmid}/config")
 def update_ct_config(host_id: int, node: str, vmid: int, config: dict,
                      db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    config = check_options(config, guest_options.CONTAINER, current_user)
     try:
-        _pve(host).nodes(node).lxc(vmid).config.put(**config)
+        container = _pve(host).nodes(node).lxc(vmid)
+        if "features" in config:
+            _check_container_features(container.config.get(), current_user)
+        container.config.put(**config)
         return {"success": True}
+    except HTTPException:
+        raise
     except Exception as e:
         raise api_error(500, 'Could not update ct config', e)
 
@@ -1494,6 +1508,7 @@ def list_ct_snapshots(host_id: int, node: str, vmid: int, db: Session = Depends(
 def create_ct_snapshot(host_id: int, node: str, vmid: int, snap: dict,
                        db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    snap = check_options(snap, guest_options.CONTAINER_SNAPSHOT, current_user)
     try:
         upid = _pve(host).nodes(node).lxc(vmid).snapshot.post(**snap)
         task_tracker.register(
@@ -1562,6 +1577,7 @@ def clone_ct(host_id: int, node: str, vmid: int, data: dict,
              db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Clone an LXC container."""
     host = _get_host(host_id, db)
+    data = check_options(data, guest_options.CONTAINER_CLONE, current_user)
     try:
         upid = _pve(host).nodes(node).lxc(vmid).clone.post(**data)
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -1623,6 +1639,7 @@ def resize_ct_disk(host_id: int, node: str, vmid: int, data: dict,
                    db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Resize an LXC disk/mount point. Expects disk=rootfs|mpN and size=+XG."""
     host = _get_host(host_id, db)
+    data = check_options(data, guest_options.CONTAINER_RESIZE, current_user)
     try:
         upid = _pve(host).nodes(node).lxc(vmid).resize.put(**data)
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -1647,6 +1664,7 @@ def list_ct_firewall_rules(host_id: int, node: str, vmid: int,
 def add_ct_firewall_rule(host_id: int, node: str, vmid: int, rule: dict,
                          db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    rule = check_options(rule, guest_options.FIREWALL_RULE, current_user)
     try:
         _pve(host).nodes(node).lxc(vmid).firewall.rules.post(**rule)
         return {"success": True}
@@ -1658,6 +1676,7 @@ def add_ct_firewall_rule(host_id: int, node: str, vmid: int, rule: dict,
 def update_ct_firewall_rule(host_id: int, node: str, vmid: int, pos: int, rule: dict,
                             db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    rule = check_options(rule, guest_options.FIREWALL_RULE, current_user)
     try:
         _pve(host).nodes(node).lxc(vmid).firewall.rules(pos).put(**rule)
         return {"success": True}
@@ -1690,6 +1709,7 @@ def get_ct_firewall_options(host_id: int, node: str, vmid: int,
 def update_ct_firewall_options(host_id: int, node: str, vmid: int, opts: dict,
                                db: Session = Depends(get_db), current_user=Depends(require_operator)):
     host = _get_host(host_id, db)
+    opts = check_options(opts, guest_options.FIREWALL_OPTIONS, current_user)
     try:
         _pve(host).nodes(node).lxc(vmid).firewall.options.put(**opts)
         return {"success": True}
@@ -1722,6 +1742,10 @@ def restore_vm_backup(host_id: int, node: str, vmid: int, restore: dict,
                       db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Restore a QEMU VM from a vzdump backup archive. Pass 'archive' and restore options in body."""
     host = _get_host(host_id, db)
+    if "live" in restore:            # the restore wizard's name for it
+        restore = {**restore, "live-restore": restore["live"]}
+        del restore["live"]
+    restore = check_options(restore, guest_options.VM_CREATE, current_user)
     try:
         upid = _pve(host).nodes(node).qemu.post(**{"vmid": vmid, **restore})
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -1735,6 +1759,10 @@ def restore_lxc_backup(host_id: int, node: str, vmid: int, restore: dict,
                        db: Session = Depends(get_db), current_user=Depends(require_operator)):
     """Restore an LXC container from a vzdump backup archive. Pass 'ostemplate' (archive path) and options."""
     host = _get_host(host_id, db)
+    if "archive" in restore:         # Proxmox calls it ostemplate for containers
+        restore = {**restore, "ostemplate": restore["archive"], "restore": 1}
+        del restore["archive"]
+    restore = check_options(restore, guest_options.CONTAINER_CREATE, current_user)
     try:
         upid = _pve(host).nodes(node).lxc.post(**{"vmid": vmid, **restore})
         pve_cache.clear_prefix(f"pve:{host_id}:")
@@ -1758,6 +1786,7 @@ def create_vm(host_id: int, node: str, data: dict,
       - sockets: integer 1–16
     """
     host = _get_host(host_id, db)
+    data = check_options(data, guest_options.VM_CREATE, current_user)
 
     # Validate the core identity/resource fields if present in the payload.
     try:
@@ -1796,7 +1825,10 @@ def create_lxc(host_id: int, node: str, data: dict,
       - password: min 8 chars
     """
     host = _get_host(host_id, db)
+    data = check_options(data, guest_options.CONTAINER_CREATE, current_user)
 
+    if "features" in data:
+        _check_container_features(data, current_user)
     try:
         _validate_lxc_create_fields(data)
     except ValueError as exc:
@@ -1982,8 +2014,28 @@ def get_certificates(host_id: int, node: str, db: Session = Depends(get_db),
 
 # ── Storage upload ────────────────────────────────────────────────────────────
 
+class _NamedUpload(io.IOBase):
+    """The uploaded file, read from disk while it is sent. proxmoxer sends a file object as a
+    multipart part named after its `name`; `len` lets requests-toolbelt stream it."""
+
+    def __init__(self, upload: UploadFile):
+        self._file, self.name = upload.file, upload.filename
+        self.len = self._file.seek(0, io.SEEK_END) or self._file.tell()
+        self._file.seek(0)
+
+    def read(self, size=-1):
+        return self._file.read(size)
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        self._file.seek(offset, whence)
+        return self._file.tell()
+
+    def tell(self):
+        return self._file.tell()
+
+
 @router.post("/{host_id}/nodes/{node}/storage/{storage}/upload")
-async def upload_to_storage(host_id: int, node: str, storage: str,
+def upload_to_storage(host_id: int, node: str, storage: str,
                             file: Optional[UploadFile] = File(None),
                             filename: Optional[UploadFile] = File(None),
                             content: str = Form("iso"),
@@ -2004,9 +2056,7 @@ async def upload_to_storage(host_id: int, node: str, storage: str,
     _check_segment(upload.filename or "", "file name")
     host = _get_host(host_id, db)
     try:
-        data = io.BytesIO(await upload.read())
-        data.name = upload.filename  # proxmoxer sends a file object as a multipart part named after it
-        result = _pve(host).nodes(node).storage(storage).upload.post(content=content, filename=data)
+        result = _pve(host).nodes(node).storage(storage).upload.post(content=content, filename=_NamedUpload(upload))
         return {"upid": result}
     except Exception as e:
         raise api_error(500, 'Could not upload to storage', e)
@@ -2025,6 +2075,7 @@ def download_url_to_storage(host_id: int, node: str, storage: str,
     if "filename" in data:
         _check_segment(str(data["filename"]), "file name")
     host = _get_host(host_id, db)
+    data = check_options(data, guest_options.DOWNLOAD, current_user)
     try:
         result = _pve(host).nodes(node).storage(storage)("download-url").post(**data)
         return {"upid": result}

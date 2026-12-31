@@ -4,15 +4,18 @@ from sqlalchemy.orm import Session
 from typing import List
 from pydantic import BaseModel, field_validator, ConfigDict
 from app.core.database import get_db
+from app.core.identifiers import check_file_name
 from app.core.logsafe import log_safe
 from app.core.errors import api_error, error_message, error_brief
 from app.models import CloudImage
 from app.api.auth import ensure_host_access, get_current_user, require_admin, require_operator, scope_to_hosts
 import logging
+from app.services.execution import run_ssh, shell
 from app.services.host_ssh import ssh_address
-from app.services.ssh_trust import HostKeyError, openssh_options
+from app.services.ssh_trust import HostKeyError
 import os
 import re
+import shlex
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -20,13 +23,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-
-
 def _validate_filename(v: str) -> str:
-    if not v or not _FILENAME_RE.match(v) or v in (".", "..") or len(v) > 255:
-        raise ValueError("filename must match [A-Za-z0-9._-]{1,255}")
-    return v
+    return check_file_name(v)
+
+
+def _validate_checksum(v: str | None) -> str | None:
+    if v and not re.fullmatch(r"[0-9a-fA-F]{64}", v):
+        raise ValueError("checksum must be a SHA-256 value (64 hexadecimal characters)")
+    return v.lower() if v else None
 
 
 def _validate_download_url(v: str) -> str:
@@ -444,7 +448,7 @@ def download_cloud_image(
         from app.services.cloud_images import download_cloud_image_task
 
         # Start download in background
-        background_tasks.add_task(download_cloud_image_task, image_id, db)
+        background_tasks.add_task(download_cloud_image_task, image_id)
 
         return {"message": "Download started", "image_id": image_id}
     except HTTPException:
@@ -489,6 +493,11 @@ class CloudImageCreate(BaseModel):
     checksum: str | None = None
     download_url: str
 
+    @field_validator("checksum")
+    @classmethod
+    def _v_checksum(cls, v):
+        return _validate_checksum(v)
+
     @field_validator("filename")
     @classmethod
     def _v_filename(cls, v):
@@ -514,6 +523,11 @@ class CloudImageUpdate(BaseModel):
     checksum: str | None = None
     download_url: str | None = None
     is_available: bool | None = None
+
+    @field_validator("checksum")
+    @classmethod
+    def _v_checksum(cls, v):
+        return _validate_checksum(v)
 
     @field_validator("filename")
     @classmethod
@@ -541,7 +555,7 @@ class CloudImageUpdate(BaseModel):
 def create_cloud_image(
     image_data: CloudImageCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_operator)
+    current_user=Depends(require_admin)
 ):
     """Create a new cloud image entry"""
     try:
@@ -581,13 +595,18 @@ def update_cloud_image(
     image_id: int,
     image_data: CloudImageUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_operator)
+    current_user=Depends(require_admin)
 ):
     """Update a cloud image entry"""
     try:
         image = db.query(CloudImage).filter(CloudImage.id == image_id).first()
         if not image:
             raise HTTPException(status_code=404, detail="Cloud image not found")
+
+        # A different source or checksum: the file on disk is no longer this image
+        if ((image_data.download_url or image.download_url) != image.download_url
+                or (image_data.checksum or image.checksum) != image.checksum):
+            image.is_downloaded, image.download_status, image.download_progress = False, "pending", 0
 
         # Update fields if provided
         if image_data.name is not None:
@@ -677,13 +696,14 @@ def get_template_setup_script(
 
     for idx, image in enumerate(images):
         template_id = 9000 + idx
+        name = shlex.quote(re.sub(r"[^a-z0-9.-]+", "-", image.name.lower()).strip("-.") or "cloud-image")
+        file, url = shlex.quote(check_file_name(image.filename)), shlex.quote(image.download_url)
         script_lines.extend([
-            f"# {image.name}",
             f"if ! qm status {template_id} &>/dev/null; then",
-            f"  echo 'Creating template {template_id}: {image.name}'",
-            f"  wget -q -O /var/lib/vz/template/iso/{image.filename} '{image.download_url}'",
-            f"  qm create {template_id} --name '{image.name.lower().replace(' ', '-')}' --memory 2048 --cores 2 --net0 virtio,bridge=vmbr0",
-            f"  qm importdisk {template_id} /var/lib/vz/template/iso/{image.filename} local-lvm",
+            f"  echo 'Creating template {template_id}: '{name}",
+            f"  wget -q -O /var/lib/vz/template/iso/{file} -- {url}",
+            f"  qm create {template_id} --name {name} --memory 2048 --cores 2 --net0 virtio,bridge=vmbr0",
+            f"  qm importdisk {template_id} /var/lib/vz/template/iso/{file} local-lvm",
             f"  qm set {template_id} --scsihw virtio-scsi-pci --scsi0 local-lvm:vm-{template_id}-disk-0",
             f"  qm set {template_id} --ide2 local-lvm:cloudinit",
             f"  qm set {template_id} --boot order=scsi0",
@@ -828,22 +848,8 @@ def check_ssh_status(
 
         # Test SSH connection
         try:
-            # Try to run a simple command via SSH
-            result = subprocess.run(
-                [
-                    '/usr/bin/ssh',
-                    '-o', 'BatchMode=yes',
-                    '-o', 'ConnectTimeout=5',
-                    *openssh_options(ssh_address(host)),
-                    f'root@{ssh_address(host)}',
-                    'echo SSH_KEY_CONFIGURED'
-                ],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-
-            if result.returncode == 0 and 'SSH_KEY_CONFIGURED' in result.stdout:
+            result = run_ssh(ssh_address(host), shell("echo SSH_KEY_CONFIGURED"), timeout=15)
+            if result.ok and 'SSH_KEY_CONFIGURED' in result.stdout:
                 return {
                     "configured": True,
                     "message": "SSH access is configured",

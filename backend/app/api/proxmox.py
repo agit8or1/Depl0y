@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-_TOKEN_FORMAT_RE = re.compile(r'^[^@]+@[^!]+![^\s]+$')  # user@realm!tokenname
+_TOKEN_FORMAT_RE = re.compile(r'^[^@]+@[^!]+![^\s]+\Z')  # user@realm!tokenname
 _HOSTNAME_RE = re.compile(
     r'^(?:[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)*'
     r'[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$'
@@ -61,7 +61,7 @@ class ProxmoxHostCreate(BaseModel):
     def hostname_valid(cls, v):
         v = v.strip()
         # Allow bare IPs too — only validate format for hostnames
-        ip_re = re.compile(r'^\d{1,3}(\.\d{1,3}){3}$')
+        ip_re = re.compile(r'^\d{1,3}(\.\d{1,3}){3}\Z')
         if not ip_re.match(v) and not _HOSTNAME_RE.match(v):
             raise ValueError(
                 'hostname must be a valid hostname or IP address'
@@ -343,7 +343,7 @@ async def list_proxmox_hosts(
 
 
 @router.post("/", response_model=ProxmoxHostResponse, status_code=status.HTTP_201_CREATED)
-async def create_proxmox_host(
+def create_proxmox_host(
     host_data: ProxmoxHostCreate,
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -416,7 +416,7 @@ async def create_proxmox_host(
 
 
 @router.get("/federation/summary")
-async def get_federation_summary(
+def get_federation_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -673,7 +673,7 @@ async def delete_proxmox_host(
 
 
 @router.post("/{host_id}/test")
-async def test_proxmox_connection(
+def test_proxmox_connection(
     host_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -801,7 +801,7 @@ async def delete_proxmox_node(
 
 
 @router.get("/nodes/{node_id}/storage")
-async def get_node_storage(
+def get_node_storage(
     node_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -826,7 +826,7 @@ async def get_node_storage(
 
 
 @router.get("/nodes/{node_id}/network")
-async def get_node_network(
+def get_node_network(
     node_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -884,7 +884,7 @@ async def update_node_idrac(
 
 
 @router.get("/{host_id}/version")
-async def get_host_version(
+def get_host_version(
     host_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -924,7 +924,7 @@ async def get_host_version(
 
 
 @router.post("/{host_id}/reconnect")
-async def reconnect_proxmox_host(
+def reconnect_proxmox_host(
     host_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -973,7 +973,7 @@ async def reconnect_proxmox_host(
 
 
 @router.get("/{host_id}/datacenter/summary")
-async def get_datacenter_summary(
+def get_datacenter_summary(
     host_id: int,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

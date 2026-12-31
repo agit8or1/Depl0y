@@ -497,6 +497,7 @@ import { useRoute } from 'vue-router'
 import { useToast } from 'vue-toastification'
 import api from '@/services/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import { csvRow } from '@/utils/csv'
 
 const PAGE_SIZE = 50
 const DEPL_POLL_INTERVAL = 5000   // 5s refresh for Depl0y running tasks
@@ -930,10 +931,10 @@ export default {
       const rows = displayedTasks.value.map(t => {
         const start = t.starttime ? new Date(t.starttime * 1000).toISOString() : ''
         const end = t.endtime ? new Date(t.endtime * 1000).toISOString() : ''
-        return [
+        return csvRow([
           start, end, t.node || t._node || '', t.id || '', t.type || '',
-          t.status || 'running', taskDuration(t), `"${(t.upid || '').replace(/"/g, '""')}"`
-        ].join(',')
+          t.status || 'running', taskDuration(t), t.upid || ''
+        ])
       })
       const csv = [headers.join(','), ...rows].join('\n')
       const blob = new Blob([csv], { type: 'text/csv' })

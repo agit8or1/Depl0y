@@ -26,10 +26,10 @@ import json
 import logging
 import re
 import shlex
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from app.services import ha_failover
+from app.services.execution import run_local
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,7 @@ def run_on_node(ip: str, command: str, stdin: str = None, timeout: int = 120, ju
         if once:
             attempts = attempts[:1] if _ssh_port_open(ip) else attempts[1:]
     for i, argv in enumerate(attempts):
-        p = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
+        p = run_local(argv, stdin=stdin, timeout=timeout)
         if p.returncode == 255 and i + 1 < len(attempts):
             continue   # ssh itself failed (unreachable): try the jump host
         if p.returncode != 0:
@@ -565,7 +565,7 @@ def suggest(facts: dict) -> dict:
             "storage": {"exists": bool(storage), "nodes": sorted(storage_nodes)}}
 
 
-_GUEST_VOL = re.compile(r"^(vm|base)-(\d+)-(disk-\d+|cloudinit|state-.+)$")
+_GUEST_VOL = re.compile(r"^(vm|base)-(\d+)-(disk-\d+|cloudinit|state-.+)\Z")
 
 
 def _stale_volumes(facts: dict) -> list:
@@ -594,6 +594,8 @@ def _stale_volumes(facts: dict) -> list:
             if len(lv.get("lv_attr", "")) > 5 and lv["lv_attr"][5] == "o":
                 continue   # open: something is using it
             vmid = int(m.group(2))
+            if vmid in here and (m.group(3).startswith("state-") or here[vmid]["config"].get("parent")):
+                continue   # snapshots use volumes that the current config does not name
             if vmid in here:
                 why = f"guest {vmid} is on {node} but its config does not use it"
             elif vmid in elsewhere:
@@ -607,7 +609,7 @@ def _stale_volumes(facts: dict) -> list:
 
 # ── Apply ───────────────────────────────────────────────────────────────────────
 
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]*\Z")
 
 
 def _q(name: str) -> str:

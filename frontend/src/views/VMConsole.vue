@@ -357,11 +357,12 @@ const proxmoxConsoleUrl = computed(() => {
 })
 
 function buildWsUrl() {
-  // Pass the VNC ticket and port so the proxy can skip its own vncproxy call
-  const extra = (ticketData.value?.ticket && ticketData.value?.port)
-    ? { ticket: ticketData.value.ticket, port: String(ticketData.value.port) }
+  // The proxy joins the VNC session opened for this ticket. The ticket is also the VNC
+  // password, so it is sent in a request body and never in a URL.
+  const vnc = (ticketData.value?.ticket && ticketData.value?.port)
+    ? { vnc_ticket: ticketData.value.ticket, vnc_port: Number(ticketData.value.port) }
     : {}
-  return consoleSocketUrl('vm', hostId.value, node.value, vmid.value, extra)
+  return consoleSocketUrl('vm', hostId.value, node.value, vmid.value, vnc)
 }
 
 async function getTicketAndHost() {

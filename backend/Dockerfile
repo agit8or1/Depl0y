@@ -32,7 +32,13 @@ COPY . .
 RUN mkdir -p /app/storage/isos \
     /app/storage/cloud-init \
     /app/storage/ssh_keys \
-    /app/logs
+    /app/logs \
+ && useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin depl0y \
+ && chown -R depl0y /app/storage /app/logs
+
+# Volumes created by an older image belong to root; fix them once with:
+#   docker compose run --rm --user root --cap-add CHOWN backend chown -R depl0y /app/storage /app/logs
+USER 10001
 
 # Expose port
 EXPOSE 8000

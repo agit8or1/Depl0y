@@ -1,4 +1,5 @@
 """LLM Deployment API routes"""
+import asyncio
 import logging
 import re
 import shlex
@@ -9,6 +10,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import ensure_host_access, get_current_user, require_operator, scope_to_hosts
+from app.core.guest_options import is_admin
+from app.core.identifiers import BridgeName, OptionWord, PciId, StorageIdOrEmpty
 from app.core.errors import api_error, error_message, error_brief
 from app.core.database import get_db
 from app.core.security import encrypt_data
@@ -30,6 +33,8 @@ from app.services.llm_cloudinit import (
     LLMCloudInitService,
     engine_api_port,
 )
+from app.core.logsafe import log_safe
+from app.services.execution import Result, ShellCommand, exec_on, shell
 from app.services.ssh_hw import SSH_DISABLED_ALGORITHMS
 from app.services.ssh_trust import ssh_connect
 
@@ -866,7 +871,7 @@ class LLMDeployRequest(BaseModel):
     # Hardware
     gpu_enabled: bool = False
     gpu_type: Optional[str] = None       # nvidia, amd
-    gpu_device_id: Optional[str] = None  # Proxmox PCI device ID
+    gpu_device_id: Optional[PciId] = None  # Proxmox PCI device ID
 
     # OS
     os_variant: str = "ubuntu2404"
@@ -875,15 +880,15 @@ class LLMDeployRequest(BaseModel):
     # Infrastructure
     proxmox_host_id: int
     node_id: int
-    storage: Optional[str] = None
-    network_bridge: Optional[str] = None
+    storage: Optional[StorageIdOrEmpty] = None
+    network_bridge: Optional[BridgeName] = None
 
     # VM identity & resources
     vm_name: str
     hostname: str
     cpu_sockets: int = 1
     cpu_cores: int
-    cpu_type: str = "host"
+    cpu_type: OptionWord = "host"
     memory: int    # MB
     disk_size: int  # GB
 
@@ -905,7 +910,7 @@ class LLMDeployRequest(BaseModel):
 
 
 @router.get("/catalog")
-def get_llm_catalog():
+def get_llm_catalog(current_user: User = Depends(get_current_user)):
     """Return the full LLM engine / model / OS / UI catalog."""
     return LLM_CATALOG
 
@@ -996,6 +1001,12 @@ async def deploy_llm(
     _node = db.query(ProxmoxNode).filter(ProxmoxNode.id == deploy_data.node_id).first()
     if _node is None or _node.host_id != deploy_data.proxmox_host_id:
         raise HTTPException(status_code=400, detail="node_id does not belong to proxmox_host_id")
+
+    if deploy_data.gpu_enabled and deploy_data.gpu_device_id and not is_admin(current_user):
+        # Operators may pass through the GPUs the wizard offers, not any device of the node
+        offered = await asyncio.to_thread(get_gpu_devices, deploy_data.proxmox_host_id, deploy_data.node_id, db, current_user)
+        if deploy_data.gpu_device_id not in {d["id"] for d in offered["devices"]}:
+            raise HTTPException(status_code=403, detail="That device is not one of the node's GPUs")
 
     # --- Validate the engine/model/UI/GPU/OS combination against the catalog ---
     problem = validate_llm_selection(
@@ -1368,7 +1379,7 @@ def get_llm_setup_status(
 
 
 @router.post("/ai-tune/{vm_id}")
-async def ai_tune_vm(
+def ai_tune_vm(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -1513,7 +1524,7 @@ _apply_jobs: dict = {}  # job_id → {status, output, error, created_at}
 
 def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password):
     """Execute tuning commands via SSH, streaming output to the job store."""
-    import shlex, time as _t
+    import time as _t
     job = _apply_jobs[job_id]
     try:
         client = ssh_connect(ip, username=username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
@@ -1524,9 +1535,7 @@ def _run_apply_job(job_id: str, commands: list, ip: str, username: str, password
         for cmd in commands:
             job["output"] += f"$ {cmd}\n"
             # Reviewed (B601): constant tuning/install scripts; model names validated and quoted
-            stdin, stdout, stderr = client.exec_command(  # nosec B601
-                f"sudo -S bash -c {shlex.quote(cmd)}"
-            )
+            stdin, stdout, stderr = client.exec_command(shell("sudo -S bash -c {command}", command=cmd))  # nosec B601
             if password:
                 stdin.write((password + "\n").encode())
                 stdin.flush()
@@ -1710,7 +1719,7 @@ OLLAMA_CATALOG = [
 
 
 @router.get("/ai-tune/{vm_id}/models")
-async def get_vm_models(
+def get_vm_models(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -1776,34 +1785,22 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
     Uses short, independent SSH sessions for each poll so NAT timeouts and
     SSH keepalive issues can never stall a large model download.
     """
-    import shlex, time as _t, re as _re
+    import time as _t, re as _re
 
     job = _apply_jobs[job_id]
     # On the LLM VM (not this host); job_id is a fresh uuid4, so the name is unpredictable.
     log_file = f"/tmp/depl0y-pull-{job_id}.log"  # nosec B108
 
     def _ssh_run(cmd, timeout=20):
-        c = ssh_connect(ip, username=username, password=password, timeout=20, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-        # Reviewed (B601): cmd quoted; model validated by _require_model_name
-        stdin, stdout, _ = c.exec_command(  # nosec B601
-            f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
-        )
-        if password:
-            stdin.write((password + "\n").encode())
-            stdin.flush()
-            stdin.channel.shutdown_write()
-        out = stdout.read().decode("utf-8", errors="replace")
-        stdout.channel.recv_exit_status()
-        c.close()
-        return out
+        return _ssh_run_quick(ip, username, password, cmd, timeout)
 
     try:
         # Launch the pull as a fire-and-forget background process.
         # We append EXIT:<code> as the last line so polling can detect completion.
         # Quote each layer separately: the model inside the inner script, then the
         # whole inner script as one argument to the background bash.
-        inner = f'ollama pull {shlex.quote(model)} 2>&1; echo "EXIT:$?"'
-        launch_cmd = f"nohup bash -c {shlex.quote(inner)} > {log_file} 2>&1 &"
+        inner = shell('ollama pull {model} 2>&1; echo "EXIT:$?"', model=model)
+        launch_cmd = shell("nohup bash -c {inner} > {log} 2>&1 &", inner=inner, log=log_file)
         _ssh_run(launch_cmd)
         job["output"] = f"$ ollama pull {model}\n[Pulling in background — reading log...]\n"
 
@@ -1811,7 +1808,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
         for _ in range(600):
             _t.sleep(3)
             try:
-                raw = _ssh_run(f"cat {log_file} 2>/dev/null || echo ''")
+                raw = _ssh_run(shell("cat {log} 2>/dev/null || echo", log=log_file))
                 # Strip ANSI escape codes
                 clean = _re.sub(r'\x1b\[[0-9;]*[mGKHFJA]', '', raw)
                 # Collapse \r progress bars — keep the last segment per \r group
@@ -1837,7 +1834,7 @@ def _run_pull_job(job_id: str, model: str, ip: str, username: str, password):
                         job["error"] = f"ollama pull exited with code {exit_code}"
                     # Best-effort cleanup
                     try:
-                        _ssh_run(f"rm -f {log_file}")
+                        _ssh_run(shell("rm -f -- {log}", log=log_file))
                     except Exception:
                         pass
                     return
@@ -1911,7 +1908,7 @@ async def get_pull_job_status(
 
 
 @router.delete("/ai-tune/{vm_id}/models/{model_name:path}")
-async def delete_ollama_model(
+def delete_ollama_model(
     vm_id: int,
     model_name: str,
     current_user: User = Depends(require_operator),
@@ -1919,7 +1916,6 @@ async def delete_ollama_model(
 ):
     """Delete an Ollama model from the VM."""
     import paramiko
-    import shlex as _shlex
 
     model_name = _require_model_name(model_name)
     vm = db.query(VirtualMachine).filter(VirtualMachine.id == vm_id).first()
@@ -1938,17 +1934,7 @@ async def delete_ollama_model(
 
     try:
         client = ssh_connect(vm.ip_address, username=vm.username, password=password, timeout=30, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-        cmd = f"ollama rm {_shlex.quote(model_name)}"
-        # Reviewed (B601): model validated by _require_model_name and quoted
-        stdin, stdout, stderr = client.exec_command(  # nosec B601
-            f"sudo -S bash -c {_shlex.quote(cmd)}", timeout=30
-        )
-        if password:
-            stdin.write((password + "\n").encode())
-            stdin.flush()
-            stdin.channel.shutdown_write()
-        stdout.channel.recv_exit_status()
-        err = stderr.read().decode("utf-8", errors="replace").strip()
+        err = _sudo(client, shell("ollama rm {model}", model=model_name), password, 30).stderr.strip()
         client.close()
         # Filter sudo prompt noise
         real_err = "\n".join(
@@ -1956,7 +1942,8 @@ async def delete_ollama_model(
             if l.strip() and not l.startswith("[sudo]") and "password for" not in l.lower()
         )
         if real_err and "deleted" not in real_err.lower() and "not found" not in real_err.lower():
-            raise HTTPException(status_code=500, detail=f"Delete failed: {real_err}")
+            logger.error("ollama rm on VM %s: %s", log_safe(vm_id), log_safe(real_err, 500))
+            raise HTTPException(status_code=500, detail="Ollama could not delete the model")
         return {"success": True, "model": model_name}
 
     except HTTPException:
@@ -1974,22 +1961,19 @@ async def delete_ollama_model(
 # calls and logs them to /var/log/depl0y/conversations.jsonl
 
 
-def _ssh_run_quick(ip: str, username: str, password: str, cmd: str, timeout: int = 15) -> str:
-    """Open a short SSH session, run one command, return stdout."""
-    import shlex
-    c = ssh_connect(ip, username=username, password=password, timeout=15, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
-    # Reviewed (B601): constant commands; only a bounded int is interpolated
-    stdin, stdout, _ = c.exec_command(  # nosec B601
-        f"sudo -S bash -c {shlex.quote(cmd)}", timeout=timeout
-    )
-    if password:
-        stdin.write((password + "\n").encode())
-        stdin.flush()
-        stdin.channel.shutdown_write()
-    out = stdout.read().decode("utf-8", errors="replace")
-    stdout.channel.recv_exit_status()
-    c.close()
-    return out
+def _sudo(client, command: ShellCommand, password: Optional[str], timeout: float) -> Result:
+    """Run a command as root in the VM; the password goes to sudo's standard input."""
+    return exec_on(client, shell("sudo -S bash -c {command}", command=command), timeout=timeout,
+                   stdin=f"{password}\n" if password else None)
+
+
+def _ssh_run_quick(ip: str, username: str, password: str, cmd: ShellCommand, timeout: int = 15) -> str:
+    """Open a short SSH session, run one command as root, return stdout."""
+    client = ssh_connect(ip, username=username, password=password, timeout=15, disabled_algorithms=SSH_DISABLED_ALGORITHMS)
+    try:
+        return _sudo(client, cmd, password, timeout).stdout
+    finally:
+        client.close()
 
 
 def _get_vm_creds(vm_id: int, db) -> tuple:
@@ -2010,7 +1994,7 @@ def _get_vm_creds(vm_id: int, db) -> tuple:
 
 
 @router.get("/ai-tune/{vm_id}/conv-logs")
-async def get_conv_logs(
+def get_conv_logs(
     vm_id: int,
     limit: int = Query(50, ge=1, le=1000),
     current_user: User = Depends(require_operator),
@@ -2022,7 +2006,7 @@ async def get_conv_logs(
     try:
         raw = _ssh_run_quick(
             ip, username, password,
-            f"tail -n {limit} /var/log/depl0y/conversations.jsonl 2>/dev/null || echo ''"
+            shell("tail -n {limit} /var/log/depl0y/conversations.jsonl 2>/dev/null || echo", limit=limit)
         )
         entries = []
         for line in raw.splitlines():
@@ -2040,7 +2024,7 @@ async def get_conv_logs(
 
 
 @router.get("/ai-tune/{vm_id}/conv-logs/status")
-async def get_conv_logger_status(
+def get_conv_logger_status(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2050,15 +2034,15 @@ async def get_conv_logger_status(
     try:
         status = _ssh_run_quick(
             ip, username, password,
-            "systemctl is-active depl0y-logger 2>/dev/null || echo inactive"
+            shell("systemctl is-active depl0y-logger 2>/dev/null || echo inactive")
         ).strip()
         installed = _ssh_run_quick(
             ip, username, password,
-            "[ -f /opt/depl0y-logger/logger.py ] && echo yes || echo no"
+            shell("[ -f /opt/depl0y-logger/logger.py ] && echo yes || echo no")
         ).strip()
         log_size = _ssh_run_quick(
             ip, username, password,
-            "wc -l /var/log/depl0y/conversations.jsonl 2>/dev/null | awk '{print $1}' || echo 0"
+            shell("wc -l /var/log/depl0y/conversations.jsonl 2>/dev/null | awk '{print $1}' || echo 0")
         ).strip()
         return {
             "installed": installed == "yes",
@@ -2073,7 +2057,7 @@ async def get_conv_logger_status(
 
 
 @router.post("/ai-tune/{vm_id}/conv-logs/install")
-async def install_conv_logger(
+def install_conv_logger(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2229,7 +2213,7 @@ SVC_EOF""",
 
 
 @router.delete("/ai-tune/{vm_id}/conv-logs")
-async def clear_conv_logs(
+def clear_conv_logs(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2239,7 +2223,7 @@ async def clear_conv_logs(
     try:
         _ssh_run_quick(
             ip, username, password,
-            "truncate -s 0 /var/log/depl0y/conversations.jsonl 2>/dev/null || true"
+            shell("truncate -s 0 /var/log/depl0y/conversations.jsonl 2>/dev/null || true")
         )
         return {"success": True}
     except HTTPException:
@@ -2263,7 +2247,7 @@ RAG_CATALOG = [
 
 
 @router.get("/ai-tune/{vm_id}/rag/status")
-async def get_rag_status(
+def get_rag_status(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -2273,15 +2257,15 @@ async def get_rag_status(
     try:
         installed = _ssh_run_quick(
             ip, username, password,
-            "[ -f /opt/depl0y-rag/rag.py ] && echo yes || echo no"
+            shell("[ -f /opt/depl0y-rag/rag.py ] && echo yes || echo no")
         ).strip()
         active = _ssh_run_quick(
             ip, username, password,
-            "systemctl is-active depl0y-rag 2>/dev/null || echo inactive"
+            shell("systemctl is-active depl0y-rag 2>/dev/null || echo inactive")
         ).strip()
         doc_count = _ssh_run_quick(
             ip, username, password,
-            "[ -d /var/lib/depl0y/rag-docs ] && ls /var/lib/depl0y/rag-docs | wc -l || echo 0"
+            shell("[ -d /var/lib/depl0y/rag-docs ] && ls /var/lib/depl0y/rag-docs | wc -l || echo 0")
         ).strip()
         return {
             "installed": installed == "yes",
@@ -2297,7 +2281,7 @@ async def get_rag_status(
 
 
 @router.post("/ai-tune/{vm_id}/rag/install")
-async def install_rag(
+def install_rag(
     vm_id: int,
     body: dict = Body(default={}),
     current_user: User = Depends(require_operator),

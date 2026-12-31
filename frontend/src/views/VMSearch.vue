@@ -485,6 +485,8 @@ import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'vue-toastification'
 import api from '@/services/api'
+import { highlight as highlightText } from '@/utils/searchSnippet'
+import { csvRow } from '@/utils/csv'
 
 const PAGE_SIZE = 50
 const DEBOUNCE_MS = 300
@@ -843,16 +845,16 @@ export default {
     // Export CSV
     const exportCsv = () => {
       const headers = ['VMID', 'Name', 'Status', 'Node', 'Host', 'CPU%', 'Memory (GB)', 'Tags']
-      const rows = results.value.map(vm => [
+      const rows = results.value.map(vm => csvRow([
         vm.vmid,
-        `"${(vm.name || '').replace(/"/g, '""')}"`,
+        vm.name || '',
         vm.status,
         vm.node,
         vm.host_name,
         vm.cpu != null ? (vm.cpu * 100).toFixed(1) : '',
         vm.maxmem ? (vm.maxmem / (1024 ** 3)).toFixed(2) : '',
-        `"${(vm.tags || '').replace(/"/g, '""')}"`,
-      ].join(','))
+        vm.tags || '',
+      ]))
       const csv = [headers.join(','), ...rows].join('\n')
       const blob = new Blob([csv], { type: 'text/csv' })
       const url = URL.createObjectURL(blob)
@@ -923,12 +925,10 @@ export default {
       return 'icon-generic'
     }
 
+    // Names come from Proxmox and guests: highlightText() escapes them
     const highlight = (text) => {
-      const ops = parseOperators(searchQuery.value)
-      const q = ops.rest.trim()
-      if (!q || q.length < 2) return text
-      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>')
+      const q = parseOperators(searchQuery.value).rest.trim()
+      return highlightText(String(text), q.length < 2 ? '' : q)
     }
 
     const clearFilters = () => {

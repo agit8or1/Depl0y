@@ -148,8 +148,11 @@ describe('other errors', () => {
       status: 422,
       data: { detail: [{ loc: ['body', 'action'], msg: 'Field required' }] }
     }]
-    await expect(api.vmAgent.queueAction(5, 'x')).rejects.toBeTruthy()
+    const error = await api.vmAgent.queueAction(5, 'x').catch(e => e)
     expect(toast.error).toHaveBeenCalledWith('Validation error: action: Field required')
+    // views show `detail` as text; a list rendered as an empty toast
+    expect(error.response.data.detail).toBe('action: Field required')
+    expect(error.response.data.errors).toHaveLength(1)
   })
 
   it('shows the server detail for other client errors', async () => {
@@ -194,10 +197,10 @@ describe('vm-agent remediation methods', () => {
 })
 
 describe('logout', () => {
-  it('drops the token and asks the server to revoke the cookie session, ignoring failures', async () => {
+  it('drops the token and asks the server to revoke the cookie session, and reports a failure to the caller', async () => {
     setAccessToken('tok')
     routes['POST /api/v1/auth/logout'] = [{ status: 500, data: {} }]
-    await api.auth.logout()
+    await expect(api.auth.logout()).rejects.toBeTruthy()
     expect(getAccessToken()).toBeNull()
     expect(calls.map(c => c.key)).toEqual(['POST /api/v1/auth/logout'])
   })

@@ -324,6 +324,26 @@ def resolve(host: str, port: int, legacy: bool = False, timeout: float = 10) -> 
         return trust
 
 
+def follow_device(old_host: str, new_host: str, port: int, legacy: bool = False) -> bool:
+    """True if the device at `new_host` presents the certificate approved for `old_host`; the
+    approval is then copied. A network address or MAC can be imitated, the certificate's key not.
+    Only call this when the device itself moved (no credentials have been sent yet)."""
+    trust = _cached(old_host, port)
+    if trust is None or trust.mode != "pin":
+        return False
+    try:
+        pr = probe(new_host, port, legacy=legacy)
+    except (OSError, ssl.SSLError):
+        return False
+    if pr.fingerprint != trust.fingerprint:
+        return False
+    from app.core.database import SessionLocal
+    with SessionLocal() as db:
+        row = _approve(db, _record(db, new_host, port, pr, "pin", "pending"), "pin", None)
+        _audit(db, "tls_cert_followed_device", row, moved_from=old_host)
+    return True
+
+
 def handle_failure(host: str, port: int, trust: Trust, legacy: bool = False) -> bool:
     """Called after a TLS failure against an approved trust.
 

@@ -198,6 +198,7 @@ def init_db():
     for col_name, col_def in [
         ("totp_secret", "VARCHAR(32)"),
         ("totp_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("totp_pending_secret", "VARCHAR(255)"),
     ]:
         try:
             with engine.connect() as conn:
@@ -340,6 +341,7 @@ def init_db():
         ("ai_report_schedules", "deliver_slack", "BOOLEAN NOT NULL DEFAULT 0"),
         ("ai_report_schedules", "email_to", "VARCHAR(500)"),
         ("virtual_machines", "missing_since", "DATETIME"),
+        ("refresh_tokens", "session_id", "VARCHAR(43)"),
     ]:
         try:
             with engine.connect() as conn:
@@ -347,3 +349,28 @@ def init_db():
                 conn.commit()
         except Exception:
             pass
+
+    _encrypt_stored_secrets()
+
+
+def _encrypt_stored_secrets():
+    """Encrypt secrets that older versions stored as plain text. Safe to repeat."""
+    import hashlib
+
+    from sqlalchemy import text
+
+    from app.core.secret_store import PREFIX, SECRET_SETTINGS, seal
+    with engine.begin() as conn:
+        rows = conn.execute(text("SELECT id, totp_secret FROM users WHERE totp_secret <> ''")).all()
+        for row_id, value in rows:
+            if not value.startswith(PREFIX):
+                conn.execute(text("UPDATE users SET totp_secret = :v WHERE id = :id"), {"v": seal(value), "id": row_id})
+        rows = conn.execute(text("SELECT id, key, value FROM system_settings WHERE value <> ''")).all()
+        for row_id, key, value in rows:
+            if key in SECRET_SETTINGS and not value.startswith(PREFIX):
+                conn.execute(text("UPDATE system_settings SET value = :v WHERE id = :id"), {"v": seal(value), "id": row_id})
+        # VM agent tokens (UUIDs) were stored as they are; only their hash is needed
+        for row_id, value in conn.execute(text("SELECT id, token FROM vm_agents")).all():
+            if len(value) != 64:
+                conn.execute(text("UPDATE vm_agents SET token = :v WHERE id = :id"),
+                             {"v": hashlib.sha256(value.encode()).hexdigest(), "id": row_id})

@@ -285,10 +285,10 @@ release asset, for copies of `install.sh` older than 2.2.90.
 
 ### Automatic Backups
 
-Before installing, the updater backs up the backend (without the virtualenv) and
-`frontend/dist` to:
+Before installing, the updater backs up the backend (without the virtualenv),
+`frontend/dist` and the database to:
 ```
-/var/backups/depl0y/<previous-version>-YYYYMMDD-HHMMSS/{backend,dist}
+/var/backups/depl0y/<previous-version>-YYYYMMDD-HHMMSS/{backend,dist,db}
 ```
 A failed update restores it automatically.
 
@@ -307,6 +307,11 @@ A failed update restores it automatically.
    # From 2.2.124 the file is a hash-pinned lockfile; pip checks the hashes automatically.
    sudo -u depl0y /opt/depl0y/backend/venv/bin/pip install -r /opt/depl0y/backend/requirements.txt
    sudo -u "$(stat -c %U /opt/depl0y/frontend/dist)" rsync -a --delete "$B/dist/" /opt/depl0y/frontend/dist/
+   # The database as well: the newer version may have changed its structure. Anything saved since
+   # the update is lost; the copy below keeps it.
+   sudo -u depl0y cp -p /var/lib/depl0y/db/depl0y.db /var/lib/depl0y/db/depl0y.db.before-rollback
+   sudo -u depl0y rm -f /var/lib/depl0y/db/depl0y.db-wal /var/lib/depl0y/db/depl0y.db-shm
+   sudo -u depl0y cp "$B/db/depl0y.db" /var/lib/depl0y/db/depl0y.db
    ```
 
 3. **Restart service**

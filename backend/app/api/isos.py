@@ -5,21 +5,19 @@ from pydantic import BaseModel, ConfigDict
 from typing import List, Optional, Dict
 from datetime import datetime
 import os
+from urllib.parse import urlsplit
 import time
 import hashlib
 import shutil
-import requests
 import tempfile
 import logging
-import gzip
-import bz2
-import subprocess
 
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.logsafe import log_safe
 from app.core.errors import api_error, error_brief
 from app.core.config import settings
 from app.models import ISOImage, OSType, User
+from app.services.downloads import check_url, fetch
 from app.api.auth import get_current_user, require_admin, require_operator
 
 router = APIRouter()
@@ -61,7 +59,6 @@ class ISOImageResponse(BaseModel):
     architecture: str
     file_size: Optional[int]
     checksum: Optional[str]
-    storage_path: str
     created_at: datetime
     is_available: bool
 
@@ -76,99 +73,21 @@ class ISODownloadRequest(BaseModel):
     architecture: str = "amd64"
 
 
-def download_iso_background(
-    url: str,
-    storage_path: str,
-    iso_id: int,
-    is_gzipped: bool,
-    is_bz2: bool
-):
-    """Download and process ISO file in background"""
-    from app.core.database import SessionLocal
-    db = SessionLocal()
-
+def download_iso_background(url: str, storage_path: str, iso_id: int, compression: Optional[str]) -> None:
+    """Download (and unpack) an ISO; the image becomes available when it is complete."""
+    result = None
     try:
-        # Download file from URL
-        logger.info(f"Background download starting for ISO ID {iso_id} from {url}")
-        response = requests.get(url, stream=True, timeout=300)  # 5 minute timeout for initial connection
-        response.raise_for_status()
-
-        # Download to temporary file first
-        suffix = '.iso.gz' if is_gzipped else '.iso.bz2' if is_bz2 else '.iso'
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_file:
-            for chunk in response.iter_content(chunk_size=8192):
-                if chunk:
-                    tmp_file.write(chunk)
-            tmp_path = tmp_file.name
-
-        logger.info(f"Download complete for ISO ID {iso_id}, file saved to {tmp_path}")
-
-        # Decompress if necessary
-        if is_gzipped or is_bz2:
-            logger.info(f"Decompressing {'gzip' if is_gzipped else 'bz2'} file for ISO ID {iso_id}...")
-            decompressed_path = tmp_path.replace('.gz', '').replace('.bz2', '')
-
-            if is_gzipped:
-                with gzip.open(tmp_path, 'rb') as f_in:
-                    with open(decompressed_path, 'wb') as f_out:
-                        shutil.copyfileobj(f_in, f_out)
-            elif is_bz2:
-                with bz2.open(tmp_path, 'rb') as f_in:
-                    with open(decompressed_path, 'wb') as f_out:
-                        shutil.copyfileobj(f_in, f_out)
-
-            # Remove compressed file
-            os.remove(tmp_path)
-            tmp_path = decompressed_path
-            logger.info(f"Decompression complete for ISO ID {iso_id}")
-
-        # Move to final location
-        shutil.move(tmp_path, storage_path)
-        logger.info(f"ISO ID {iso_id} moved to final location: {storage_path}")
-
-        # Calculate file size
-        file_size = os.path.getsize(storage_path)
-
-        # Calculate checksum
-        logger.info(f"Calculating checksum for ISO ID {iso_id}...")
-        sha256_hash = hashlib.sha256()
-        chunk_size = 1024 * 1024  # 1MB chunks
-
-        with open(storage_path, "rb") as f:
-            while True:
-                chunk = f.read(chunk_size)
-                if not chunk:
-                    break
-                sha256_hash.update(chunk)
-
-        checksum = sha256_hash.hexdigest()
-        logger.info(f"Checksum calculated for ISO ID {iso_id}: {checksum}")
-
-        # Update database
-        iso = db.query(ISOImage).filter(ISOImage.id == iso_id).first()
-        if iso:
-            iso.file_size = file_size
-            iso.checksum = checksum
-            iso.is_available = True
-            db.commit()
-            logger.info(f"ISO ID {iso_id} download completed successfully")
-
+        result = fetch(url, storage_path, max_bytes=settings.MAX_ISO_SIZE, compression=compression)
     except Exception as e:
-        logger.error(f"Failed to download ISO ID {iso_id}: {str(e)}")
-        # Update database with error status
+        logger.error("Failed to download ISO ID %s: %s", iso_id, log_safe(e))
+    with SessionLocal() as db:
         iso = db.query(ISOImage).filter(ISOImage.id == iso_id).first()
         if iso:
-            iso.checksum = "error"
-            iso.is_available = False
+            iso.checksum = result.sha256 if result else "error"
+            iso.is_available = result is not None
+            if result:
+                iso.file_size = result.size
             db.commit()
-        # Clean up files (including a partly written decompressed copy)
-        for leftover in (locals().get('tmp_path'), locals().get('decompressed_path')):
-            if leftover and os.path.exists(leftover):
-                os.remove(leftover)
-        if os.path.exists(storage_path):
-            os.remove(storage_path)
-    finally:
-        db.close()
 
 
 def calculate_checksum_background(
@@ -194,7 +113,6 @@ def calculate_checksum_background(
         logger.info(f"Checksum calculated for ISO ID {iso_id}: {checksum}")
 
         # Update database
-        from app.core.database import SessionLocal
         db = SessionLocal()
         try:
             iso = db.query(ISOImage).filter(ISOImage.id == iso_id).first()
@@ -208,7 +126,6 @@ def calculate_checksum_background(
     except Exception as e:
         logger.error(f"Failed to calculate checksum for ISO ID {iso_id}: {str(e)}")
         # Update database with error status
-        from app.core.database import SessionLocal
         db = SessionLocal()
         try:
             iso = db.query(ISOImage).filter(ISOImage.id == iso_id).first()
@@ -278,7 +195,6 @@ def process_iso_file(
         checksum = sha256_hash.hexdigest()
 
         # Update database
-        from app.core.database import SessionLocal
         db = SessionLocal()
         try:
             iso = db.query(ISOImage).filter(ISOImage.id == iso_id).first()
@@ -343,7 +259,7 @@ async def upload_iso(
 ):
     """Upload an ISO image with progress tracking"""
     # Validate file extension
-    if not file.filename.endswith('.iso'):
+    if not (file.filename or "").endswith('.iso'):
         raise HTTPException(status_code=400, detail="Only ISO files are allowed")
 
     # Create storage directory if it doesn't exist
@@ -351,12 +267,12 @@ async def upload_iso(
 
     # Generate unique filename — use basename to prevent path traversal
     filename = os.path.basename(file.filename)
-    if not filename:
+    if not filename or filename.startswith('.'):
         raise HTTPException(status_code=400, detail="Invalid filename")
     storage_path = os.path.join(settings.ISO_STORAGE_PATH, filename)
 
-    # Check if file already exists
-    if os.path.exists(storage_path):
+    # Check if file already exists (lexists: a dangling link counts too)
+    if os.path.lexists(storage_path) or db.query(ISOImage).filter(ISOImage.filename == filename).first():
         raise HTTPException(status_code=400, detail="ISO file already exists")
 
     try:
@@ -425,17 +341,20 @@ async def upload_iso(
 
 
 @router.post("/download", response_model=ISOImageResponse, status_code=status.HTTP_201_CREATED)
-async def download_iso_from_url(
+def download_iso_from_url(
     download_request: ISODownloadRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
 ):
-    """Download an ISO image from a URL (supports .iso, .iso.gz, .iso.bz2) - Downloads in separate process"""
+    """Download an ISO image from a URL (supports .iso, .iso.gz, .iso.bz2), in the background"""
+    check_url(download_request.url)
+
     # Create storage directory if it doesn't exist
     os.makedirs(settings.ISO_STORAGE_PATH, exist_ok=True)
 
     # Extract filename from URL
-    url_filename = download_request.url.split('/')[-1]
+    url_filename = urlsplit(download_request.url).path.split('/')[-1]
 
     # Detect compression format
     is_gzipped = url_filename.endswith('.iso.gz') or url_filename.endswith('.gz')
@@ -492,27 +411,8 @@ async def download_iso_from_url(
 
         logger.info("Queued ISO download for '%s' (ID: %s) from %s", log_safe(download_request.name), log_safe(new_iso.id), log_safe(download_request.url))
 
-        # Spawn download in completely separate process using standalone script
-        # This ensures it doesn't block the FastAPI worker at all
-        python_path = "/opt/depl0y/backend/venv/bin/python3"
-        download_script = "/opt/depl0y/scripts/download_iso.py"
-
-        # Start process detached (doesn't wait for completion)
-        subprocess.Popen(
-            [
-                python_path,
-                download_script,
-                download_request.url,
-                storage_path,
-                str(new_iso.id),
-                str(is_gzipped).lower(),
-                str(is_bz2).lower()
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,  # Completely detach from parent
-            cwd="/opt/depl0y/backend"
-        )
+        background_tasks.add_task(download_iso_background, download_request.url, storage_path, new_iso.id,
+                                  "gzip" if is_gzipped else "bz2" if is_bz2 else None)
 
         return new_iso
 

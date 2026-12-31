@@ -60,6 +60,9 @@ EXPECTED = {
     ("DELETE", "/pve-node/{host_id}/nodes/{node}/ceph/pools/{pool}"): "admin",
     ("GET", "/pve-node/{host_id}/nodes/{node}/ceph/disks"): "viewer",
     ("GET", "/pve-node/{host_id}/nodes/{node}/ceph/setup-state"): "viewer",
+    # where images that run as new VMs come from; operators can only download what is listed
+    ("POST", "/cloud-images/"): "admin",
+    ("PUT", "/cloud-images/{image_id}"): "admin",
     # logs into a Proxmox host as root
     ("GET", "/cloud-images/ssh-status"): "operator",
     # unchanged guest-level actions stay operator (guards against over-tightening)

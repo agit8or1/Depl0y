@@ -448,27 +448,26 @@ def api(db, monkeypatch):
 def test_fix_all_fixes_only_drifting_or_ntp_off_targets(db, api):
     db.add(SystemSettings(key="time_sync.ntp_server", value="ntp.lan"))
     db.commit()
-    res = asyncio.run(api.fix_all(api.FixAllRequest(), current_user=None, db=db))
+    res = api.fix_all(api.FixAllRequest(), current_user=None, db=db)
     assert api.calls == [("pve_node", 2, "ntp.lan"), ("pbs", 1, "ntp.lan"), ("bmc_node", 7, "ntp.lan")]
     assert res["status"] == "partial" and res["considered"] == 5
     assert res["attempted"] == 3 and res["succeeded"] == 2 and res["drift_threshold_seconds"] == 300
 
 
 def test_fix_all_threshold_override_and_noop(db, api, monkeypatch):
-    res = asyncio.run(api.fix_all(api.FixAllRequest(max_drift_seconds=5000, ntp_server="time.lan"),
-                                  current_user=None, db=db))
+    res = api.fix_all(api.FixAllRequest(max_drift_seconds=5000, ntp_server="time.lan"), current_user=None, db=db)
     assert api.calls == [("pbs", 1, "time.lan")] and res["status"] == "ok"
     monkeypatch.setattr(api.time_sync_service, "collect_all", lambda db_: [_t("pve_node", 1, drift=0.5, ntp=True)])
-    res = asyncio.run(api.fix_all(api.FixAllRequest(), current_user=None, db=db))
+    res = api.fix_all(api.FixAllRequest(), current_user=None, db=db)
     assert res["status"] == "noop" and res["attempted"] == 0
 
 
 def test_fix_requires_targets_and_reports_per_target(db, api):
     with pytest.raises(HTTPException) as e:
-        asyncio.run(api.fix_targets(api.FixRequest(targets=[]), current_user=None, db=db))
+        api.fix_targets(api.FixRequest(targets=[]), current_user=None, db=db)
     assert e.value.status_code == 400
     req = api.FixRequest(targets=[{"kind": "pbs", "id": 1}, {"kind": "bmc_node", "id": 7}])
-    res = asyncio.run(api.fix_targets(req, current_user=None, db=db))
+    res = api.fix_targets(req, current_user=None, db=db)
     assert res["status"] == "partial" and res["ntp_server"] == "pool.ntp.org"
     assert [r["status"] for r in res["results"]] == ["ok", "error"]
 

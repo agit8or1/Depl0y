@@ -1,10 +1,18 @@
 """Cloud Image Download Service"""
-import os
-import requests
 import logging
+import os
+import threading
+from typing import Set
+
 from sqlalchemy.orm import Session
+
+from app.core.database import SessionLocal
+from app.core.errors import PublicError
+from app.core.identifiers import check_file_name
+from app.core.logsafe import log_safe
 from app.models import CloudImage
 from app.core.config import settings
+from app.services.downloads import fetch
 
 logger = logging.getLogger(__name__)
 
@@ -13,81 +21,55 @@ logger = logging.getLogger(__name__)
 CLOUD_IMAGES_DIR = os.path.join(settings.UPLOAD_DIR, "cloud-images")
 
 
-def download_cloud_image_task(image_id: int, db: Session):
-    """Download a cloud image from URL with progress tracking"""
+MAX_IMAGE_SIZE = 50 << 30
+_downloading: Set[int] = set()
+_guard = threading.Lock()
+
+
+def download_cloud_image(image: CloudImage, db: Session) -> str:
+    """The image's local path; downloads it first if needed (blocking). Raises if that fails."""
+    if image.is_downloaded and image.storage_path and os.path.exists(image.storage_path):
+        return image.storage_path
+    with _guard:
+        if image.id in _downloading:
+            raise PublicError("This cloud image is already being downloaded", 409)
+        _downloading.add(image.id)
+
+    def progress(percent: int) -> None:
+        if percent >= image.download_progress + 5:
+            image.download_progress = percent
+            db.commit()
     try:
+        image.is_downloaded, image.download_status, image.download_progress = False, "downloading", 0
+        db.commit()
+        os.makedirs(CLOUD_IMAGES_DIR, exist_ok=True)
+        path = os.path.join(CLOUD_IMAGES_DIR, check_file_name(image.filename))
+        result = fetch(image.download_url, path, max_bytes=MAX_IMAGE_SIZE, sha256=image.checksum or None, progress=progress)
+        image.storage_path, image.file_size = path, result.size
+        image.is_downloaded, image.download_status, image.download_progress = True, "completed", 100
+        db.commit()
+        return path
+    except Exception:
+        db.rollback()
+        image.download_status, image.download_progress = "error", 0
+        db.commit()
+        raise
+    finally:
+        with _guard:
+            _downloading.discard(image.id)
+
+
+def download_cloud_image_task(image_id: int) -> None:
+    """Background task: download a cloud image and record the outcome."""
+    with SessionLocal() as db:
         image = db.query(CloudImage).filter(CloudImage.id == image_id).first()
         if not image:
             logger.error(f"Cloud image {image_id} not found")
             return
-
-        if image.is_downloaded:
-            logger.info(f"Cloud image {image.id} already downloaded")
-            return
-
-        # Update status
-        image.download_status = "downloading"
-        image.download_progress = 0
-        db.commit()
-
-        logger.info(f"Starting download of {image.name} from {image.download_url}")
-
-        # Download the file
-        response = requests.get(image.download_url, stream=True, timeout=30)
-        response.raise_for_status()
-
-        # Get file size from headers
-        total_size = int(response.headers.get('content-length', 0))
-        image.file_size = total_size
-        db.commit()
-
-        # Determine file path
-        os.makedirs(CLOUD_IMAGES_DIR, exist_ok=True)
-        storage_path = os.path.join(CLOUD_IMAGES_DIR, image.filename)
-        image.storage_path = storage_path
-
-        # Download with progress tracking
-        downloaded = 0
-        chunk_size = 8192  # 8KB chunks
-        last_progress = 0
-
-        logger.info(f"Downloading {total_size / (1024 * 1024):.1f} MB to {storage_path}")
-
-        with open(storage_path, 'wb') as f:
-            for chunk in response.iter_content(chunk_size=chunk_size):
-                if chunk:
-                    f.write(chunk)
-                    downloaded += len(chunk)
-
-                    # Update progress every 5%
-                    if total_size > 0:
-                        progress = int((downloaded / total_size) * 100)
-                        if progress >= last_progress + 5 or progress == 100:
-                            image.download_progress = progress
-                            db.commit()
-                            logger.info(f"Download progress: {progress}% ({downloaded / (1024 * 1024):.1f} MB)")
-                            last_progress = progress
-
-        # Mark as completed
-        image.download_status = "completed"
-        image.download_progress = 100
-        image.is_downloaded = True
-        db.commit()
-
-        logger.info(f"Successfully downloaded cloud image: {image.name}")
-
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Failed to download cloud image: {e}")
-        if image:
-            image.download_status = "error"
-            image.download_progress = 0
-            db.commit()
-    except Exception as e:
-        logger.error(f"Unexpected error during download: {e}")
-        if image:
-            image.download_status = "error"
-            image.download_progress = 0
-            db.commit()
+        try:
+            download_cloud_image(image, db)
+        except Exception as e:
+            logger.error("Failed to download cloud image %s: %s", log_safe(image.name), log_safe(e))
 
 
 def get_cloud_image_path(image_id: int, db: Session) -> str | None:
@@ -147,20 +129,7 @@ def create_template_on_node(image_id: int, node_id: int, template_vmid: int, db:
             pass  # Template doesn't exist, create it
 
         # Step 1: Download cloud image if not already downloaded
-        if not image.is_downloaded or not image.storage_path:
-            logger.info(f"Downloading cloud image {image.name}")
-            download_cloud_image_task(image_id, db)
-
-            # Wait for download to complete
-            max_wait = 3600  # 1 hour max
-            waited = 0
-            while not image.is_downloaded and waited < max_wait:
-                time.sleep(5)
-                waited += 5
-                db.refresh(image)
-
-            if not image.is_downloaded:
-                raise Exception(f"Cloud image download timed out after {max_wait} seconds")
+        download_cloud_image(image, db)
 
         # Step 2: Upload cloud image to Proxmox
         logger.info(f"Uploading cloud image to {node.node_name}")

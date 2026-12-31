@@ -255,3 +255,27 @@ def test_admin_reaches_every_host(client):
     body = dict(TARGETS["node"][0], host_id=OTHER_HOST)
     t = client.post(f"{API}/pve-console/ws-ticket", json=body, headers=_bearer("admin")).json()["ticket"]
     assert _ws_close_code(client, f"/ws/node/{OTHER_HOST}/pve", f"ws_ticket={t}") == 4404
+
+
+# ── VNC session handed over with the ticket ────────────────────────────────
+
+VNC = {"vnc_ticket": "PVEVNC:abc", "vnc_port": 5900}
+
+
+def test_vnc_session_is_bound_to_the_ticket_and_not_in_the_url(client):
+    """The VNC ticket is also the console password; 2.2.145 and earlier took it from the socket URL,
+    which reverse proxies write to their access logs."""
+    r = client.post(f"{API}/pve-console/ws-ticket", json={**TARGETS["vm"][0], **VNC}, headers=_bearer("oper"))
+    assert r.status_code == 200, r.text
+    entry = ws_tickets.consume(r.json()["ticket"], ("vm", HOST_ID, "pve", 100))
+    assert entry.vnc == ("PVEVNC:abc", 5900)
+    import inspect
+    from app.api import console
+    assert set(inspect.signature(console.vm_vnc_proxy).parameters) == {"websocket", "host_id", "node", "vmid", "ws_ticket"}
+
+
+@pytest.mark.parametrize("extra", [{"vnc_ticket": "x"}, {"vnc_port": 5900}, {**VNC, "vnc_port": 0},
+                                   {**VNC, "vnc_port": "5900&x=1"}, {**VNC, "kind": "lxc"}])
+def test_incomplete_or_malformed_vnc_session_is_refused(client, extra):
+    r = client.post(f"{API}/pve-console/ws-ticket", json={**TARGETS["vm"][0], **extra}, headers=_bearer("oper"))
+    assert r.status_code == 422

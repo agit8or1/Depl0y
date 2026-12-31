@@ -11,7 +11,7 @@
             {{ checkingTemplates ? '🔄 Checking...' : '🔍 Check Templates' }}
           </button>
           <button @click="openSetupModal" class="btn btn-outline">⚙️ Setup Templates</button>
-          <button @click="showAddModal = true" class="btn btn-primary">+ Add Cloud Image</button>
+          <button v-if="isAdmin" @click="showAddModal = true" class="btn btn-primary">+ Add Cloud Image</button>
         </div>
       </div>
 
@@ -92,8 +92,8 @@
                   >
                     Downloading...
                   </button>
-                  <button @click="editImage(image)" class="btn btn-outline btn-sm">Edit</button>
-                  <button @click="deleteImage(image.id)" class="btn btn-danger btn-sm">Delete</button>
+                  <button v-if="isAdmin" @click="editImage(image)" class="btn btn-outline btn-sm">Edit</button>
+                  <button v-if="isAdmin" @click="deleteImage(image.id)" class="btn btn-danger btn-sm">Delete</button>
                 </div>
               </td>
             </tr>
@@ -338,6 +338,7 @@
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '@/services/api'
+import { useAuthStore } from '@/store/auth'
 import { useToast } from 'vue-toastification'
 
 export default {
@@ -895,6 +896,7 @@ export default {
     })
 
     return {
+      isAdmin: computed(() => useAuthStore().isAdmin),
       images,
       sortedImages,
       nodes,

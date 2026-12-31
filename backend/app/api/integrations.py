@@ -106,7 +106,7 @@ async def get_slack_settings(
     masked_url = ""
     if url:
         parts = url.rsplit("/", 1)
-        masked_url = (parts[0] + "/****" + parts[1][-8:]) if len(parts) > 1 and len(parts[1]) > 8 else url
+        masked_url = (parts[0] + "/****" + parts[1][-4:]) if len(parts) > 1 and len(parts[1]) > 8 else "https://…/****"
     return {"webhook_url": masked_url, "channel": channel, "events": events, "configured": bool(url)}
 
 
@@ -117,7 +117,7 @@ async def save_slack_settings(
     db: Session = Depends(get_db),
 ):
     """Save Slack integration settings."""
-    if data.webhook_url and not data.webhook_url.startswith("****"):
+    if data.webhook_url and "/****" not in data.webhook_url:       # the masked form means "unchanged"
         _set_setting(db, "slack_webhook_url", data.webhook_url, "Slack incoming webhook URL")
     if data.channel is not None:
         _set_setting(db, "slack_channel", data.channel, "Slack channel name")
@@ -444,7 +444,7 @@ async def get_all_integration_settings(
     masked_slack_url = ""
     if slack_url:
         parts = slack_url.rsplit("/", 1)
-        masked_slack_url = (parts[0] + "/****" + parts[1][-8:]) if len(parts) > 1 and len(parts[1]) > 8 else slack_url
+        masked_slack_url = (parts[0] + "/****" + parts[1][-4:]) if len(parts) > 1 and len(parts[1]) > 8 else "https://…/****"
 
     # PagerDuty
     pd_raw = _get_setting(db, "pagerduty_settings", "{}")

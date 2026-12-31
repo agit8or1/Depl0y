@@ -2,12 +2,13 @@
 import re
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, field_validator, ConfigDict
-from typing import List, Optional
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from typing import Annotated, List, Optional
 from datetime import datetime
 
 from app.core.database import get_db
 from app.core.logsafe import log_safe
+from app.core.identifiers import BootOrder, BridgeName, CpuFlags, OptionWord, StorageIdOrEmpty, check_address
 from app.core.errors import api_error, error_brief
 from app.core.security import encrypt_data
 from app.models import VirtualMachine, VMStatus, OSType, User
@@ -19,6 +20,14 @@ router = APIRouter()
 
 
 # Pydantic models
+class NetworkInterface(BaseModel):
+    bridge: BridgeName = "vmbr0"
+    model: OptionWord = "virtio"
+
+    # The form's own fields are kept with the VM; only these two reach Proxmox
+    model_config = ConfigDict(extra="allow")
+
+
 class VMCreate(BaseModel):
     name: str
     hostname: str
@@ -31,8 +40,8 @@ class VMCreate(BaseModel):
     # CPU options
     cpu_sockets: int = 1
     cpu_cores: int
-    cpu_type: Optional[str] = "host"  # host, qemu64, kvm64, etc.
-    cpu_flags: Optional[str] = None  # Additional CPU flags
+    cpu_type: Optional[OptionWord] = "host"  # host, qemu64, kvm64, etc.
+    cpu_flags: Optional[CpuFlags] = None  # Additional CPU flags
     cpu_limit: Optional[int] = None  # CPU usage limit (0 = unlimited)
     cpu_units: int = 1024  # CPU weight for scheduler
     numa_enabled: bool = False  # NUMA support
@@ -42,15 +51,15 @@ class VMCreate(BaseModel):
     balloon: Optional[int] = None  # Balloon device (0 = disabled, MB)
     shares: Optional[int] = None  # Memory shares for scheduler
     disk_size: int  # GB
-    storage: Optional[str] = None  # Storage pool name for VM disks
-    iso_storage: Optional[str] = None  # Storage pool name for ISO files
-    scsihw: str = "virtio-scsi-pci"  # SCSI controller type
+    storage: Optional[StorageIdOrEmpty] = None  # Storage pool name for VM disks
+    iso_storage: Optional[StorageIdOrEmpty] = None  # Storage pool name for ISO files
+    scsihw: OptionWord = "virtio-scsi-pci"  # SCSI controller type
 
     # Hardware options
-    bios_type: str = "seabios"  # seabios or ovmf (UEFI)
-    machine_type: Optional[str] = "pc"  # pc, q35, etc.
-    vga_type: str = "std"  # std, virtio, qxl, vmware, cirrus
-    boot_order: str = "cdn"  # c=disk, d=cdrom, n=network
+    bios_type: OptionWord = "seabios"  # seabios or ovmf (UEFI)
+    machine_type: Optional[OptionWord] = "pc"  # pc, q35, etc.
+    vga_type: OptionWord = "std"  # std, virtio, qxl, vmware, cirrus
+    boot_order: BootOrder = "cdn"  # c=disk, d=cdrom, n=network
     onboot: bool = True  # Start VM at boot
     tablet: bool = True  # Enable tablet pointer device
     hotplug: Optional[str] = None  # Hotplug options: disk,network,usb,memory,cpu
@@ -65,8 +74,8 @@ class VMCreate(BaseModel):
     tags: Optional[str] = None  # VM tags (semicolon-separated)
 
     # Network configuration
-    network_bridge: Optional[str] = None  # Primary network bridge
-    network_interfaces: Optional[list] = None  # Additional network interfaces
+    network_bridge: Optional[BridgeName] = None  # Primary network bridge
+    network_interfaces: Optional[List[NetworkInterface]] = Field(None, max_length=31)  # Additional network interfaces
     ip_address: Optional[str] = None
     gateway: Optional[str] = None
     netmask: Optional[str] = None
@@ -100,7 +109,7 @@ class VMCreate(BaseModel):
 class VMUpdate(BaseModel):
     name: Optional[str] = None
     status: Optional[VMStatus] = None
-    ip_address: Optional[str] = None
+    ip_address: Optional[Annotated[str, AfterValidator(lambda v: check_address(v) if v else v)]] = None
     username: Optional[str] = None
     password: Optional[str] = None
 
@@ -393,7 +402,7 @@ async def create_vm(
 
         # Network configuration
         network_bridge=vm_data.network_bridge,
-        network_interfaces=vm_data.network_interfaces,
+        network_interfaces=[n.model_dump() for n in vm_data.network_interfaces] if vm_data.network_interfaces else None,
         ip_address=vm_data.ip_address,
         gateway=vm_data.gateway,
         netmask=vm_data.netmask,
@@ -497,7 +506,12 @@ async def update_vm(
     if vm_data.status is not None:
         vm.status = vm_data.status
 
-    if vm_data.ip_address is not None:
+    if vm_data.ip_address is not None and vm_data.ip_address != vm.ip_address:
+        # The stored login belongs to the machine at the old address. Sending it to a new one
+        # would give the password to whoever is there, so it has to be entered again.
+        if vm.ip_address and vm_data.password is None:
+            vm.password = ""
+            vm.ssh_key = None
         vm.ip_address = vm_data.ip_address
 
     if vm_data.username is not None:
@@ -537,7 +551,7 @@ def delete_vm(
 
 
 @router.post("/{vm_id}/start")
-async def start_vm(
+def start_vm(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -569,7 +583,7 @@ async def start_vm(
 
 
 @router.post("/{vm_id}/stop")
-async def stop_vm(
+def stop_vm(
     vm_id: int,
     current_user: User = Depends(require_operator),
     db: Session = Depends(get_db),
@@ -640,7 +654,7 @@ async def get_vm_progress(
 
 
 @router.get("/control/{node_name}/{vmid}/ip")
-async def get_vm_agent_ip(
+def get_vm_agent_ip(
     node_name: str,
     vmid: int,
     current_user: User = Depends(get_current_user),
@@ -664,7 +678,7 @@ async def get_vm_agent_ip(
 
 
 @router.post("/control/{node_name}/{vmid}/start")
-async def start_vm_by_vmid(
+def start_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -702,7 +716,7 @@ async def start_vm_by_vmid(
 
 
 @router.post("/control/{node_name}/{vmid}/stop")
-async def stop_vm_by_vmid(
+def stop_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -738,7 +752,7 @@ async def stop_vm_by_vmid(
 
 
 @router.post("/control/{node_name}/{vmid}/shutdown")
-async def shutdown_vm_by_vmid(
+def shutdown_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -774,7 +788,7 @@ async def shutdown_vm_by_vmid(
 
 
 @router.post("/control/{node_name}/{vmid}/restart")
-async def restart_vm_by_vmid(
+def restart_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),
@@ -810,7 +824,7 @@ async def restart_vm_by_vmid(
 
 
 @router.delete("/control/{node_name}/{vmid}/delete")
-async def delete_vm_by_vmid(
+def delete_vm_by_vmid(
     node_name: str,
     vmid: int,
     current_user: User = Depends(require_operator),

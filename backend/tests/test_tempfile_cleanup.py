@@ -37,7 +37,7 @@ def test_successful_iso_processing_leaves_no_temp_file(tmp_path, monkeypatch):
     os.close(fd)
     storage_path = str(tmp_path / "out.iso")
     session = MagicMock()
-    monkeypatch.setattr("app.core.database.SessionLocal", lambda: session)
+    monkeypatch.setattr(isos, "SessionLocal", lambda: session)
     isos.process_iso_file(temp_path, storage_path, "upload_2", 2, MagicMock())
     assert not os.path.exists(temp_path) and os.path.getsize(storage_path) == 2048
     assert isos.upload_progress["upload_2"]["status"] == "completed"

@@ -1532,14 +1532,14 @@ export default {
     const openMemeGenerator = async (vm) => {
       const managed = getManagedVM(vm.vmid)
       if (managed?.ip_address) {
-        window.open(`http://${managed.ip_address}:8189`, '_blank')
+        window.open(`http://${managed.ip_address}:8189`, '_blank', 'noopener,noreferrer')
         return
       }
       if (vm.status === 'running' && vm.node) {
         try {
           const res = await api.vms.getAgentIP(vm.node, vm.vmid)
           if (res.data?.ip_address) {
-            window.open(`http://${res.data.ip_address}:8189`, '_blank')
+            window.open(`http://${res.data.ip_address}:8189`, '_blank', 'noopener,noreferrer')
             return
           }
         } catch { /* agent not available */ }

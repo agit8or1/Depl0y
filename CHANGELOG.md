@@ -30,6 +30,7 @@ developers are in `docs/security/`.
   on entries and size. ISO and cloud image downloads refuse the Depl0y server and link-local addresses, have a size limit
   and verify checksums. Only administrators edit the cloud image list.
 - **BMCs** that moved to another address are followed only if they show the approved certificate.
+- **Data and log directories** are closed to other local accounts as soon as the new version starts.
 - **Installer, updater and containers** have tighter file permissions, and the backend container no longer runs as root.
 - All commands go through one reviewed runner. CI fails if code goes around it or the other shared controls.
 

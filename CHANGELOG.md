@@ -42,6 +42,9 @@ developers are in `docs/security/`.
   the body that was sent.
 - The HA-ZFS wizard no longer offers volumes for deletion that only snapshots use.
 - Deleting a user no longer leaves their keys and sessions behind. *Restart backend* works again.
+- The system information page always shows the version of the running code, never a stale or built-in number.
+- The Cloud Images page shows *Add*, *Edit* and *Delete* only to administrators, who are the only ones allowed to use them.
+- `npm ci` failed with npm 10 after the glob update in 2.2.148. The lockfile now installs with npm 10 and npm 11.
 
 ### Changed
 

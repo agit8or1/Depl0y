@@ -4,6 +4,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 
+from app.api.system import get_system_info
 from app.core.config import get_app_version, settings
 from app.core.database import init_db, sync_installed_version
 from app.models.database import SystemSettings
@@ -62,5 +63,22 @@ def test_sync_installed_version_creates_missing_row(tmp_path, monkeypatch):
             row = db.query(SystemSettings).filter_by(key="app_version").one()
             assert row.value == get_app_version()
             assert row.updated_at is not None
+    finally:
+        db_engine.dispose()
+
+
+def test_info_reports_the_running_version(tmp_path):
+    db_engine = create_engine(f"sqlite:///{tmp_path / 'info.db'}")
+    SystemSettings.__table__.create(db_engine)
+    try:
+        with Session(db_engine) as db:
+            assert get_system_info(db=db, current_user=None) == {
+                "version": settings.APP_VERSION, "app_name": "Depl0y", "status": "running",
+            }
+            db.add(SystemSettings(key="app_version", value="1.9.0"))
+            db.add(SystemSettings(key="app_name", value="Custom name"))
+            db.commit()
+            info = get_system_info(db=db, current_user=None)
+            assert (info["version"], info["app_name"]) == (settings.APP_VERSION, "Custom name")
     finally:
         db_engine.dispose()

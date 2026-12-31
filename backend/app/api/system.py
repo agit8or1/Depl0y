@@ -1,6 +1,7 @@
 """System information API endpoints"""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.secret_store import MASK, masked
 from app.core.errors import api_error, error_message, error_brief
@@ -51,28 +52,15 @@ from app.api.auth import get_current_user as _sysinfo_auth
 
 @router.get("/info")
 def get_system_info(db: Session = Depends(get_db), current_user=Depends(_sysinfo_auth)) -> Dict[str, str]:
-    """Get system information including version"""
+    """Get the version of the running code and the configured application name"""
+    app_name = "Depl0y"
     try:
-        # Get version from database
-        version_setting = db.query(SystemSettings).filter(SystemSettings.key == "app_version").first()
-        app_name_setting = db.query(SystemSettings).filter(SystemSettings.key == "app_name").first()
-        
-        version = version_setting.value if version_setting else "1.9.0"
-        app_name = app_name_setting.value if app_name_setting else "Depl0y"
-        
-        return {
-            "version": version,
-            "app_name": app_name,
-            "status": "running"
-        }
+        row = db.query(SystemSettings).filter(SystemSettings.key == "app_name").first()
+        if row and row.value:
+            app_name = row.value
     except Exception as e:
-        logger.error(f"Failed to get system info: {e}")
-        # Fallback to hardcoded version if database query fails
-        return {
-            "version": "1.9.0",
-            "app_name": "Depl0y",
-            "status": "running"
-        }
+        logger.error(f"Failed to read the application name: {e}")
+    return {"version": settings.APP_VERSION, "app_name": app_name, "status": "running"}
 
 
 def _get_setting(db: Session, key: str, default: str = "") -> str:
@@ -160,7 +148,6 @@ def get_diagnostics(
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
     """Return a diagnostic bundle: version, db stats, log tail, uptime (admin only)"""
-    from app.core.config import settings
 
     # Version info
     version_setting = db.query(SystemSettings).filter(SystemSettings.key == "app_version").first()
@@ -224,7 +211,6 @@ def db_integrity_check(
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
     """Run SQLite PRAGMA integrity_check (admin only)"""
-    from app.core.config import settings
 
     db_path = settings.DATABASE_URL.replace("sqlite:///", "")
     try:

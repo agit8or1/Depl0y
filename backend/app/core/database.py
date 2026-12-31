@@ -1,7 +1,7 @@
 """Database connection and session management"""
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from app.core.config import settings
+from app.core.config import get_app_version, settings
 
 # Build engine kwargs — SQLite needs check_same_thread=False for background threads.
 # Many endpoints hold a DB session while awaiting a slow Proxmox API call, so the
@@ -35,6 +35,21 @@ def get_db():
         db.close()
 
 
+def sync_installed_version() -> None:
+    """Repair version metadata after upgrades, including from pre-2.2.146 updaters.
+
+    Run after the schema exists. Preserve the row identity and description, and
+    avoid rewriting the timestamp at every restart.
+    """
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO system_settings (key, value, description, updated_at)
+            VALUES ('app_version', :version, 'Current application version', CURRENT_TIMESTAMP)
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+            WHERE system_settings.value != excluded.value
+        """), {"version": get_app_version()})
+
+
 def init_db():
     """
     Initialize database tables
@@ -44,9 +59,9 @@ def init_db():
     import app.models.alert_models   # ensure alert tables are registered
     import app.models.analysis_models  # ensure analysis tables are registered # noqa: F401
     Base.metadata.create_all(bind=engine)
+    sync_installed_version()
 
     # Add new columns to proxmox_nodes if they don't already exist (migration helper)
-    from sqlalchemy import text
     new_node_columns = [
         ("vm_count", "INTEGER DEFAULT 0"),
         ("lxc_count", "INTEGER DEFAULT 0"),

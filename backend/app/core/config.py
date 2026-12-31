@@ -4,28 +4,12 @@ import os
 from cryptography.fernet import Fernet
 
 
-def get_app_version():
-    """Get application version from database or fallback to default"""
-    try:
-        import sqlite3
-        db_path = os.getenv("DATABASE_URL", "sqlite:////var/lib/depl0y/db/depl0y.db")
-        # Extract path from sqlite URL
-        if db_path.startswith("sqlite:///"):
-            db_path = db_path.replace("sqlite:///", "")
-        
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-        cursor.execute("SELECT value FROM system_settings WHERE key = 'app_version'")
-        result = cursor.fetchone()
-        conn.close()
-        
-        if result:
-            return result[0]
-    except Exception:
-        # Fallback to hardcoded version if database query fails
-        pass
+def get_app_version() -> str:
+    """Version of the installed code, not mutable database metadata.
 
-    return "2.2.146"
+    The installer and legacy updater also read the literal return value below.
+    """
+    return "2.2.147"
 
 
 def _persistent_secret(env_name: str, filename: str, generate) -> str:

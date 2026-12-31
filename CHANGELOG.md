@@ -5,6 +5,12 @@ All notable changes to Depl0y will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.148] - 2026-12-30
+
+### Fixed
+
+- Update the frontend tooling glob override and resolved lockfile to 15.0.20. Verify the installed dependency and formatter behavior in a regression test, retaining the existing js-beautify and editorconfig versions to avoid introducing additional Node.js engine requirements. No release has been published.
+
 ## [2.2.147] - 2026-12-30
 
 ### Fixed

@@ -147,6 +147,21 @@ def _regular_members(tar: tarfile.TarFile, directory: str) -> Iterator[tarfile.T
             logger.warning("Archive entry skipped: %s", log_safe(member.name))
 
 
+def _write_member(tar: tarfile.TarFile, member: tarfile.TarInfo, directory: str) -> None:
+    """Write one file or folder. Only names and contents are taken from the archive:
+    owners, modes and links are not."""
+    root = os.path.realpath(directory)
+    target = os.path.realpath(os.path.join(root, member.name))
+    if target != root and not target.startswith(root + os.sep):
+        raise tarfile.ExtractError("entry outside the target directory")
+    if member.isdir():
+        os.makedirs(target, exist_ok=True)
+        return
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with tar.extractfile(member) as source, open(target, "wb") as out:
+        shutil.copyfileobj(source, out, 1024 * 1024)
+
+
 def extract(archive: str, directory: str) -> None:
     """Extract a tar (OVA) or zip archive. Existing files are not replaced through links,
     because no links are ever extracted. zipfile and tarfile both stop at the declared size."""
@@ -165,10 +180,8 @@ def extract(archive: str, directory: str) -> None:
         with tarfile.open(archive) as tar:
             members = list(_regular_members(tar, directory))
             _check_limits(directory, len(members), sum(m.size for m in members))
-            # Reviewed (B202): members come from _regular_members; "data" also drops special mode bits
-            # (feature-detected: Python 3.11 before 3.11.4 lacks the filter)
-            options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
-            tar.extractall(directory, members=members, **options)  # nosec B202
-    except tarfile.TarError as exc:
+            for member in members:
+                _write_member(tar, member, directory)
+    except (tarfile.TarError, FileExistsError, IsADirectoryError, NotADirectoryError) as exc:
         logger.warning("Archive extraction failed: %s", log_safe(exc))
         raise PublicError("The archive is damaged or not in a supported format") from exc

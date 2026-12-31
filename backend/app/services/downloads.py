@@ -158,7 +158,6 @@ def fetch(url: str, target: str, *, max_bytes: int, sha256: Optional[str] = None
                 raise PublicError("The download is incomplete")
         if sha256 and not hmac.compare_digest(digest.hexdigest(), sha256.lower()):
             raise PublicError("The downloaded file does not match its checksum")
-        os.chmod(partial, 0o640)
         os.replace(partial, target)
         logger.info("Downloaded %s (%d bytes)", log_safe(os.path.basename(target)), size)
         return Downloaded(size, digest.hexdigest())

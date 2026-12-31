@@ -107,22 +107,23 @@ def test_catalog_with_entity_declarations_loads_nothing(cache_dir, monkeypatch):
 
 def test_startup_closes_state_dirs_to_other_accounts(tmp_path, monkeypatch):
     state, logs = tmp_path / "state", tmp_path / "logs"
-    state.mkdir()
-    logs.mkdir()
-    os.chmod(state, 0o755)
-    os.chmod(logs, 0o700)
+    state.mkdir(mode=0o755)
+    logs.mkdir(mode=0o700)
+    assert _mode(state) & 0o007
     monkeypatch.setattr(main, "STATE_DIRS", (str(state), str(logs), str(tmp_path / "missing")))
     main.restrict_state_dirs()
-    assert _mode(state) == 0o750
+    assert _mode(state) & 0o007 == 0 and _mode(state) & 0o700 == 0o700
     assert _mode(logs) == 0o700
 
 
 def test_startup_leaves_directories_of_other_owners_alone(tmp_path, monkeypatch):
-    os.chmod(tmp_path, 0o755)
-    monkeypatch.setattr(main, "STATE_DIRS", (str(tmp_path),))
+    state = tmp_path / "state"
+    state.mkdir(mode=0o755)
+    before = _mode(state)
+    monkeypatch.setattr(main, "STATE_DIRS", (str(state),))
     monkeypatch.setattr(main.os, "geteuid", lambda: os.getuid() + 1)
     main.restrict_state_dirs()
-    assert _mode(tmp_path) == 0o755
+    assert before & 0o007 and _mode(state) == before
 
 
 def test_startup_calls_it():

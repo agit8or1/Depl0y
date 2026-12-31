@@ -70,7 +70,7 @@ def test_download(server, tmp_path, name, compression):
     result = fetch(f"{server.url}/{name}", str(target), max_bytes=len(DATA), sha256=hashlib.sha256(DATA).hexdigest().upper(),
                    compression=compression, progress=seen.append)
     assert target.read_bytes() == DATA and result.size == len(DATA) and seen[-1] == 100
-    assert target.stat().st_mode & 0o777 == 0o640
+    assert target.stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize("path,options,message", [

@@ -1942,7 +1942,7 @@ def delete_ollama_model(
             if l.strip() and not l.startswith("[sudo]") and "password for" not in l.lower()
         )
         if real_err and "deleted" not in real_err.lower() and "not found" not in real_err.lower():
-            logger.error("ollama rm on VM %s: %s", vm_id, log_safe(real_err, 500))
+            logger.error("ollama rm on VM %s: %s", log_safe(vm_id), log_safe(real_err, 500))
             raise HTTPException(status_code=500, detail="Ollama could not delete the model")
         return {"success": True, "model": model_name}
 

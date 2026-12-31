@@ -191,6 +191,25 @@ def test_extract_refuses_member_through_preexisting_symlink(tmp_path):
     assert os.listdir(outside) == []
 
 
+def test_extract_ignores_modes_and_reports_conflicting_names(tmp_path):
+    def with_modes(tar):
+        info = tarfile.TarInfo("sub/tool.vmdk")
+        info.size, info.mode = 1, 0o6777
+        tar.addfile(info, io.BytesIO(b"x"))
+
+    dest = tmp_path / "modes"
+    vis.extract_archive(_ova(tmp_path, with_modes), str(dest))
+    assert (dest / "sub" / "tool.vmdk").read_bytes() == b"x"
+    assert (dest / "sub" / "tool.vmdk").stat().st_mode & 0o7111 == 0
+
+    def conflicting(tar):
+        _add_bytes(tar, "a", b"file")
+        _add_bytes(tar, "a/b", b"needs a to be a folder")
+
+    with pytest.raises(PublicError):
+        vis.extract_archive(_ova(tmp_path, conflicting), str(tmp_path / "conflict"))
+
+
 def test_extract_zip_fallback_refuses_traversal(tmp_path):
     path = tmp_path / "in.ova"
     with zipfile.ZipFile(path, "w") as zf:
